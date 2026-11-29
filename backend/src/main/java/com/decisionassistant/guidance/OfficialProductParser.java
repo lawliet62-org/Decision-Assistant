@@ -46,10 +46,14 @@ final class OfficialProductParser {
         var doc = Jsoup.parse(page.html(), requestedUrl);
         if (SamsungBuds4Verifier.URL.equals(requestedUrl)) {
             if (!catalog) return Result.rejected(Rejection.UNREGISTERED_STORE);
-            var price=SamsungBuds4Verifier.price(page.html(),fetchedAt).orElse(null);
-            if(price==null) return Result.rejected(Rejection.PRICE_CONTEXT_MISSING);
+            var verified=SamsungBuds4Verifier.verify(page.html(),fetchedAt).orElse(null);
+            if(verified==null) return Result.rejected(Rejection.PRICE_CONTEXT_MISSING);
+            var price=verified.price();
             return new Result(new OfficialProduct(SamsungBuds4Verifier.NAME,"samsung-kr:"+SamsungBuds4Verifier.SKU,
-                    new OfficialOffer(requestedUrl,store.name(),price,"KRW",null,fetchedAt,"공식 화이트 SKU 1개의 즉시 할인·카드 미적용 금액을 대조한 가격",OfficialStorePolicy.VERSION),"","즉시 할인 적용가 "+price+"원"),null);
+                    new OfficialOffer(requestedUrl,store.name(),price,"KRW",null,fetchedAt,verified.discounted()
+                            ? "공식 화이트 SKU 1개의 즉시 할인·카드 미적용 금액을 대조한 가격"
+                            : "공식 화이트 SKU 1개의 즉시 할인 없는 기준가·카드 미적용 금액을 대조한 가격",OfficialStorePolicy.VERSION),"",
+                    (verified.discounted() ? "즉시 할인 적용가 " : "즉시 할인 없는 기준가 ")+price+"원"),null);
         }
         var canonical = doc.selectFirst("link[rel=canonical]");
         if (canonical != null && !samePage(requestedUrl, canonical.absUrl("href"))) return Result.rejected(Rejection.CANONICAL_URL_MISMATCH);
@@ -150,7 +154,10 @@ final class OfficialProductParser {
             if (row.has("priceSpecification") || row.has("eligibleCustomerType") || row.has("eligibleQuantity")
                     || row.has("validForMemberTier") || row.has("businessFunction")) return Result.rejected(Rejection.CONDITIONAL_PRICE);
             var availability = row.path("availability").asText("");
-            if (!availability.isBlank() && !availability.endsWith("/InStock") && !availability.endsWith("/OnlineOnly")) return Result.rejected(Rejection.UNAVAILABLE);
+            if (!availability.isBlank() && !availability.endsWith("/InStock") && !availability.endsWith("/OnlineOnly")) {
+                if (store.id().equals("marshall-kr")) logMarshallAvailability(product.path("sku").asText(""), availability);
+                return Result.rejected(Rejection.UNAVAILABLE);
+            }
             var condition = row.path("itemCondition").asText("");
             if (!condition.isBlank() && !condition.endsWith("/NewCondition")) return Result.rejected(Rejection.NOT_NEW);
             if (row.has("url") && !samePage(requestedUrl, row.path("url").asText())) return Result.rejected(Rejection.OFFER_URL_MISMATCH);
@@ -200,6 +207,15 @@ final class OfficialProductParser {
                 ProductEvidence.extract(doc, product, requestedUrl, name, identity));
     }
 
+    private static final Set<String> AVAILABILITY = Set.of("OutOfStock", "SoldOut", "Discontinued", "PreOrder", "PreSale",
+            "BackOrder", "LimitedAvailability", "InStoreOnly", "OnlineOnly", "InStock", "Reserved", "MadeToOrder");
+    // 등록된 Marshall SKU와 schema.org 재고 값만 고정 집합으로 기록한다. 그 밖의 값과 페이지 원문은 남기지 않는다.
+    private static void logMarshallAvailability(String sku, String availability) {
+        var token = availability.substring(availability.lastIndexOf('/') + 1);
+        org.slf4j.LoggerFactory.getLogger(OfficialProductParser.class).warn("marshall_offer_check sku={} stage=UNAVAILABLE availability={}",
+                Set.of("1006450", "1006653").contains(sku) ? sku : "OTHER",
+                availability.matches("https?://schema\\.org/[A-Za-z]+") && AVAILABILITY.contains(token) ? token : "OTHER");
+    }
     private static List<JsonNode> iterable(JsonNode node) { var items = new ArrayList<JsonNode>(); node.forEach(items::add); return items; }
     private static Result inspectSony(org.jsoup.nodes.Document doc, String url, OfficialStorePolicy.Store store, Instant at) {
         var regions = doc.select(".product_view_about");

@@ -51,6 +51,33 @@ public class SamsungBuds4VerifierTest {
         assertThat(SamsungBuds4Verifier.price(HTML,Instant.parse("2026-11-21T00:00:00Z"))).isEmpty();
     }
 
+    @Test void baseLabelIsAcceptedOnlyWithoutAnyInstantDiscount() {
+        // 2026-11-29 렌더링 관측: 즉시 할인이 끝나 혜택가 라벨이 기준가로 바뀌고 할인 0원, 기준가=총액이 됐다. 금액은 fixture 값이다.
+        var none = HTML.replace("\"price\":\"220200\"", "\"price\":\"250000\"").replace("<span id='bcOrgPrice'>259,000", "<span id='bcOrgPrice'>250,000")
+                .replace("<dt id='bcPriceNm'>혜택가", "<dt id='bcPriceNm'>기준가").replace("data-price='220200'>220,200", "data-price='250000'>250,000")
+                .replace("data-discount-amount='38800'", "data-discount-amount='0'").replace("<em>-38,800</em>", "<em>-0</em>")
+                .replace("<p>기간 : 2026.11.01 ~ 2026.11.22</p>", "");
+        assertThat(SamsungBuds4Verifier.price(none, AT)).contains(new java.math.BigDecimal("250000"));
+        assertThat(SamsungBuds4Verifier.price(none, Instant.parse("2026-11-29T09:40:00Z"))).contains(new java.math.BigDecimal("250000"));
+        var product = OfficialProductParser.inspect(SamsungBuds4Verifier.URL, new WebEvidenceProvider.Page("", "", none, SamsungBuds4Verifier.URL), AT, true).product();
+        assertThat(product.priceQuote()).isEqualTo("즉시 할인 없는 기준가 250000원");
+        assertThat(product.offer().priceBasis()).doesNotContain("즉시 할인·");
+        assertThat(OfficialProductParser.inspect(SamsungBuds4Verifier.URL, new WebEvidenceProvider.Page("", "", HTML, SamsungBuds4Verifier.URL), AT, true)
+                .product().priceQuote()).isEqualTo("즉시 할인 적용가 220200원");
+        try (var logs = new LogCapture(SamsungBuds4Verifier.class)) {
+            // 기준가 라벨에 할인 금액이 함께 있으면 할인 여부가 모순되므로 거절한다.
+            assertThat(SamsungBuds4Verifier.price(HTML.replace("<dt id='bcPriceNm'>혜택가", "<dt id='bcPriceNm'>기준가"), AT)).isEmpty();
+            assertThat(SamsungBuds4Verifier.price(none.replace("<span id='bcOrgPrice'>250,000", "<span id='bcOrgPrice'>260,000"), AT)).isEmpty();
+            assertThat(SamsungBuds4Verifier.price(none.replace("<dt id='bcPriceNm'>기준가", "<dt id='bcPriceNm'>최대 혜택가"), AT)).isEmpty();
+            assertThat(SamsungBuds4Verifier.price(none.replace("data-price='250000'>250,000</em><em id='bcTotalPrice' data-price='250000'>250,000",
+                    "data-price='250000'>250,000</em><em id='bcTotalPrice' data-price='240000'>240,000"), AT)).isEmpty();
+            assertThat(SamsungBuds4Verifier.price(none.replace("금액대 미달성", "할인 적용"), AT)).isEmpty();
+            assertThat(logs.messages()).containsExactly("samsung_buds4_price_check stage=BASE_LABEL_WITH_DISCOUNT",
+                    "samsung_buds4_price_check stage=DISCOUNT_CALCULATION", "samsung_buds4_price_check stage=PRICE_LABEL",
+                    "samsung_buds4_price_check stage=PUBLIC_PRICE_OR_TOTAL", "samsung_buds4_price_check stage=CARD_BENEFIT_UNVERIFIED");
+        }
+    }
+
     @Test void onlyExactCatalogUrlAndItsKnownCanonicalAreAllowed() {
         var p=new WebEvidenceProvider.Page("","",HTML,SamsungBuds4Verifier.URL);
         assertThat(OfficialProductParser.inspect(SamsungBuds4Verifier.URL,p,AT,true).product()).isNotNull();
