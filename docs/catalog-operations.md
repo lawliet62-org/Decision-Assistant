@@ -14,7 +14,7 @@
 
 QCY T13 Pro의 ANC·호환성·방수, QCY HT16과 HT10 Hi-Res의 ANC, T17 APP·T29 APP·HT20의 형태, HT19의 ANC·방수, Apple AirPods Pro 3와 AirPods 5 무선 충전 케이스 모델의 ANC·방수, Marshall MOTIF II A.N.C.의 ANC 및 젠하이저 MOMENTUM True Wireless 5의 ANC·이어버드 IP54는 모델·항목·값이 일치하면 확인 시각을 자동 갱신할 수 있다. HT16, HT10 Hi-Res, T17 APP, T29 APP과 HT20은 국내 공식 판매 페이지의 제품명과 상품 번호를 함께 확인한다. HT19는 제조사 페이지에서 MeloBuds N60과 HT19의 연결 및 ANC 지원을 확인하고, 방수는 사양표의 IPX5도 대조한다. 소니 Float Run의 단일 상품 DOM 가격 검증은 구현했지만 실제 Firecrawl 응답에서 검증에 실패하여 상품을 비활성으로 유지한다.
 
-사양 확인 시각은 manifest와 별도의 DB 필드에 저장한다. 동일 revision의 manifest 재등록은 확인 시각을 보존하고, revision이 바뀌면 이전 확인 시각을 제거한다. `DECISION_ASSISTANT_CATALOG_SPEC_REFRESH_ENABLED=true`로 활성화하면 QCY T13 Pro, HT16, HT10 Hi-Res, HT20, T17 APP, T29 APP, HT19, Apple AirPods Pro 3 및 AirPods 5, Marshall MOTIF II A.N.C.와 젠하이저 MOMENTUM True Wireless 5의 공식 페이지를 각각 7일 간격으로 확인한다. 기본값은 false다. 모델명과 사양 영역의 항목·값·기존 출처 및 인용이 일치한 항목만 갱신한다. QCY ANC는 같은 모델의 제품명과 공식 페이지 설명을 대조한다. 통신 실패·변경·불일치는 시각을 갱신하지 않는다. 확인 가능한 사양이 있을 때만 요청 전에 시도를 DB에 기록해 재시작이나 동시 실행에도 간격을 유지한다. 자동 확인 범위 밖의 사양은 기존 수동 검토 대상이다.
+사양 확인 시각은 manifest와 별도의 DB 필드에 저장한다. 동일 revision의 manifest 재등록은 확인 시각을 보존하고, revision이 바뀌면 이전 확인 시각을 제거한다. `DECISION_ASSISTANT_CATALOG_SPEC_REFRESH_ENABLED=true`로 활성화하면 QCY T13 Pro, HT16, HT10 Hi-Res, HT20, T17 APP, T29 APP, HT19, Apple AirPods Pro 3 및 AirPods 5, Marshall MOTIF II A.N.C.와 젠하이저 MOMENTUM True Wireless 5의 공식 페이지를 각각 7일 간격으로 확인한다. 기본값은 false다. 모델명과 사양 영역의 항목·값·기존 출처 및 인용이 일치한 항목만 갱신한다. QCY ANC는 같은 모델의 제품명과 공식 페이지 설명을 대조한다. 통신 실패·변경·불일치는 시각을 갱신하지 않는다. 확인 가능한 사양이 있을 때만 요청 전에 시도를 DB에 기록해 재시작이나 동시 실행에도 간격을 유지한다. 자동 확인 범위 밖의 사양은 기존 수동 검토 대상이다. HT10 Hi-Res는 2026-11-29 비활성화 이후 활성 제품이 아니므로 worker가 예약·조회하지 않는다.
 
 GitHub Actions의 출처 점검은 운영 DB에 접근하지 않으므로 자동 갱신된 DB 시각을 알지 못하고 manifest의 원래 시각 기준으로 기한 경고를 표시할 수 있다. 해당 경고를 DB 확인 결과와 대조한다. 개발 환경에서는 실제 QCY와 Apple 페이지 조회 후 각각 두 항목의 확인 시각과 다음 시도 시각이 PostgreSQL에 저장되는 것을 확인했다. 별도 개발 시험 DB에서는 실제 페이지 조회로 QCY T13 Pro의 ANC·호환성·방수, HT19의 ANC·방수와 Apple의 ANC·방수 확인 시각 및 다음 시도 시각이 저장됐다.
 
@@ -38,7 +38,7 @@ QCY CT06의 오픈형은 국내 공식 상품명·상품 번호와 구조화 상
 
 별도 PostgreSQL 시험에서 실제 제조사 페이지를 조회해 P41i의 ANC와 리버티 5 프로의 ANC·IP55 확인 시각 및 각 제품의 다음 주간 시도를 저장했다. 이는 일회성 시험이며 장기 예약 실행의 안정성을 입증하지 않는다.
 
-기본 추천은 활성 이어폰 25개(QCY 9개, Apple 한국 스토어 2개, Marshall 2개, 젠하이저 1개, BOSE 1개, 앤커코리아 5개, 오디오테크니카 2개, Sony 1개, JBL 1개, Samsung 1개)를 사용한다. BOSE QC 이어버드 아이스 블루의 ANC 지원은 국내 공식몰의 제품명·색상과 제조사의 같은 제품·색상 설명을 대조해 등록한다. 제조사 페이지의 고정 주소·모델·색상과 제품 설명이 일치하면 확인 시각을 주간 갱신하며 출처 점검에도 포함한다. 판매 종료된 QCY T13 ANC는 revision 2에서 비활성화했고 등록 이력은 유지한다. 별도 캐시·관리 UI는 없으며 `backend/src/main/resources/catalog/earbuds.json`이 검토 가능한 등록 원본이다. 정책은 [ADR 0016](decisions/0016-curated-catalog.md), 초기 근거와 성능은 [평가](evaluations/catalog-2026-10-06/README.md)를 따른다.
+기본 추천은 활성 이어폰 24개(QCY 8개, Apple 한국 스토어 2개, Marshall 2개, 젠하이저 1개, BOSE 1개, 앤커코리아 5개, 오디오테크니카 2개, Sony 1개, JBL 1개, Samsung 1개)를 사용한다. BOSE QC 이어버드 아이스 블루의 ANC 지원은 국내 공식몰의 제품명·색상과 제조사의 같은 제품·색상 설명을 대조해 등록한다. 제조사 페이지의 고정 주소·모델·색상과 제품 설명이 일치하면 확인 시각을 주간 갱신하며 출처 점검에도 포함한다. 판매 종료된 QCY T13 ANC는 revision 2에서 비활성화했고 등록 이력은 유지한다. QCY HT10 Hi-Res는 고정 주소 404와 국내 공식몰 판매 목록 부재를 확인해 revision 2에서 비활성화했다. 제조사 단종은 확인하지 않았다([2026-11-29 갱신](evaluations/catalog-refresh-2026-11-29/README.md)). 별도 캐시·관리 UI는 없으며 `backend/src/main/resources/catalog/earbuds.json`이 검토 가능한 등록 원본이다. 정책은 [ADR 0016](decisions/0016-curated-catalog.md), 초기 근거와 성능은 [평가](evaluations/catalog-2026-10-06/README.md)를 따른다.
 
 오디오테크니카 ATH-SQ1TW2NC의 ANC 지원은 [국내 공식 수입원의 출시 안내](https://audio-technica.co.kr/board/news/read.html?board_no=8&no=11458)와 [제조사 출시 안내](https://www.audio-technica.co.jp/corp/news/detail/1350)에서 확인했다. 제조사 안내의 모델 제목과 명시적인 ANC 문구가 일치하면 사양 확인 시각을 주간 갱신하고, GitHub Actions 출처 점검에도 포함한다.
 
@@ -85,6 +85,8 @@ DECISION_ASSISTANT_CATALOG_MONTHLY_LIMIT=700
 DECISION_ASSISTANT_WEB_ENABLED=true
 FIRECRAWL_SECRET_VERSION=1
 ```
+
+운영 Cloud Run에서는 Web 서비스가 아닌 카탈로그 갱신 job이 월 상한 500회로 갱신하기로 했다([ADR 0026](decisions/0026-catalog-refresh-job-and-claude-provider.md), 구현 전).
 
 기본 월 시도 상한은 700회다. 30개 제품의 31일 48시간 간격 시도에는 약 465회가 필요하다. 이 상한은 Firecrawl 계정 전체의 크레딧이나 금액 상한이 아니므로 사용자 수집·다른 프로그램의 사용량과 계정 잔여량도 확인한다.
 
@@ -141,7 +143,7 @@ node scripts/catalog/report.mjs observations.json products.json
 ## 성능과 장애 대응
 
 - 가격 worker는 관측의 성공 또는 실패를 `catalog_refresh` 로그에 제품 ID와 결과 코드로 남긴다. 마지막으로 사용할 수 있는 가격 대비 2배 이상 또는 절반 이하인 새 가격은 `catalog_price_change` 경고를 추가하지만 자동으로 거절하지 않는다. 할인 등 정상 변동도 포함될 수 있어 경고는 원인 확인 신호다. DB 관측 기록이 최종 결과의 기준이며 로그는 별도 알림 시스템이 아니다.
-- `DECISION_ASSISTANT_CATALOG_MONTHLY_LIMIT=700`은 승인된 월 시도 상한이다. 48시간 간격의 정상 주기만 계산하면 31일에 제품당 최대 16회다. 활성 25개는 최대 400회, 상한 30개는 최대 480회이며 수동 진단·신규 등록에 따른 추가 시도는 별도다. 실패도 한도를 소비하며 Firecrawl 계정의 다른 사용량은 별도로 확인한다.
+- `DECISION_ASSISTANT_CATALOG_MONTHLY_LIMIT=700`은 승인된 월 시도 상한이다. 48시간 간격의 정상 주기만 계산하면 31일에 제품당 최대 16회다. 활성 24개는 최대 384회, 상한 30개는 최대 480회이며 수동 진단·신규 등록에 따른 추가 시도는 별도다. 실패도 한도를 소비하며 Firecrawl 계정의 다른 사용량은 별도로 확인한다.
 
 - `CatalogApiIntegrationTest.measureDatabaseBaselineAtFiveAndThirtyProductsWithoutCache`는 제품 5/30개, 동시 요청 1/5개에서 비교 생성 API를 측정하고 `backend/build/reports/catalog-benchmark.json`을 만든다. 운영 트래픽·브라우저 지연을 포함하지 않는다.
 - `catalog.db.read`, `catalog.discovery` Micrometer timer로 DB 조회와 전체 후보 생성을 구분한다. 외부에 metrics endpoint를 새로 노출하지 않는다. 운영 지연이 관찰되면 DB 시간과 요청 전체 시간부터 확인하고 캐시 효과를 별도 비교한다.

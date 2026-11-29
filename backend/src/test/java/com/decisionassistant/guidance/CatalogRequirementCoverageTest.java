@@ -37,8 +37,8 @@ class CatalogRequirementCoverageTest {
                 }
                 if (CompatibilityMatcher.check(EARBUDS, "멀티포인트", facts, null, true).status() == RequirementStatus.MEETS) multipoint++;
             }
-            assertThat(active).isEqualTo(25);
-            assertThat(anc).isEqualTo(18);
+            assertThat(active).isEqualTo(24);
+            assertThat(anc).isEqualTo(17);
             assertThat(compatibility).isEqualTo(8);
             assertThat(multipoint).isEqualTo(1);
         }
