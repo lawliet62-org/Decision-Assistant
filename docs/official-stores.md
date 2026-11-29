@@ -12,7 +12,7 @@
 | 삼성닷컴 JBL 공식 판매 | [JBL 한국 제조사 제품 페이지](https://kr.jbl.com/TUNE-BEAM-2.html?dwvar_TUNE-BEAM-2_color=Black-APAC-Current)가 연결한 [TUNE BEAM 2 블랙](https://www.samsung.com/sec/harman-life-style-audio/jbl-earphone-tunebeam2-d2c/JBLTBEAM2BLKAS/) 단일 SKU만 허용. 다른 하만 경로·색상·query는 미지원 |
 | 삼성닷컴 버즈4 화이트 | [고정 구매 페이지](https://www.samsung.com/sec/buds/galaxy-buds4/buy/?modelCode=SM-R540NZWAKOO)의 SM-R540NZWAKOO 한 SKU에 한정. 기존 개별 상품 canonical과 선택 모델·색상을 대조하며 다른 modelCode·추가 query는 미지원 |
 | 소니 한국 공식 스토어 | [공식 이어폰 목록](https://store.sony.co.kr/products/audio/wireless_earphones)에서 연결한 `store.sony.co.kr/product-view/128838586`의 WF-C710N 글래스 블루는 실제 검증 후 활성 등록. `109871591`의 Float Run은 실제 구매 영역 검증 실패로 비활성 유지 |
-| Marshall 한국 공식 스토어 | [공식 이어폰 목록](https://www.marshall.com/kr/ko/headphones/earbuds)에서 연결한 MOTIF II A.N.C. 블랙(`pid=1006450`)과 MINOR IV 블랙(`pid=1006653`)에 한정. 실제 응답과 검증 범위는 [평가](evaluations/catalog-2026-10-29/README.md)에 기록 |
+| Marshall 한국 공식 스토어 | [공식 이어폰 목록](https://www.marshall.com/kr/ko/headphones/earbuds)에서 연결한 MOTIF II A.N.C. 블랙(`pid=1006450`)과 MINOR IV 블랙(`pid=1006653`)에 한정. MINOR IV는 2026-11-29 품절 상태 연속 확인으로 비활성. 실제 응답과 검증 범위는 [평가](evaluations/catalog-2026-10-29/README.md)에 기록 |
 | BOSE 한국 공식 온라인 스토어 | [QC 이어버드(New) 아이스 블루](https://www.bose.co.kr/357/?idx=307) 한 상품에 한정. 단일 색상·상품 번호·구매 가격을 검증하며 사양은 미확인 |
 | 앤커코리아 공식 스토어 | [P31i(R60i NC) D1202](https://ankerkorea.co.kr/product/detail.html?product_no=43), [P41i A3937](https://ankerkorea.co.kr/product/detail.html?product_no=91), [에어로클립 A3388](https://ankerkorea.co.kr/product/detail.html?product_no=45), [리버티 5 A3957](https://ankerkorea.co.kr/product/detail.html?product_no=40), [리버티 5 프로 D1203](https://ankerkorea.co.kr/product/detail.html?product_no=154)에 한정. 상품 구성과 할인 판매가를 대조하고 사양은 각각 동일 모델 공식 페이지에서 확인 |
 | 젠하이저 한국 공식 스토어 | [공식 스토어](https://kr.sennheiser-hearing.com/)의 MOMENTUM True Wireless 5 상품 731과 해당 색상 구성에 한정. 가격 검증은 카탈로그 전용이며 해당 상품을 활성 등록 |
@@ -38,7 +38,7 @@ v2는 JSON-LD 금액을 같은 상품 구매 영역의 라벨·금액과 대조�
 
 소니 Float Run은 JSON-LD가 없는 예외로, 단일 구매 영역과 고정된 상품명·구매 버튼·단일 판매가를 확인하고 색상이나 추가 선택 항목이 나타나면 거절한다. 조건부 가격·불명확한 모델도 제외한다. 검증되지 않은 파서는 카탈로그 갱신에서만 실행하며 기존 실시간 탐색에서는 공식 가격으로 승격하지 않는다. 단위 fixture만 통과했으며 실제 Firecrawl 응답에서 구매 영역을 단일하게 식별하지 못해 판매가 검증은 아직 성공하지 않았다.
 
-Marshall MOTIF II A.N.C.와 MINOR IV 블랙은 고정된 SKU·상품명·재고와 구조화 가격을 확인하고 같은 금액의 정상 가격 및 장바구니 영역 표시를 대조한다. 다른 SKU·가격·비활성 버튼은 거절한다. 이미지는 별도 CDN 권한 검토 전까지 사용하지 않는다.
+Marshall MOTIF II A.N.C.와 MINOR IV 블랙의 검증기는 고정된 SKU·상품명·재고와 구조화 가격을 확인하고 같은 금액의 정상 가격 및 장바구니 영역 표시를 대조한다. 다른 SKU·가격·비활성 버튼은 거절한다. MINOR IV는 2026-11-29 비활성화 이후 가격을 조회하지 않는다. 이미지는 별도 CDN 권한 검토 전까지 사용하지 않는다.
 
 BOSE 상품 307은 단일 아이스 블루 옵션의 코드와 표시가, 상품 구조화 가격·재고, 구매 영역의 상품 코드를 대조한다. 옵션이나 판매 화면이 달라지면 가격을 보류하며, 이미지와 미확인 사양은 제공하지 않는다.
 
