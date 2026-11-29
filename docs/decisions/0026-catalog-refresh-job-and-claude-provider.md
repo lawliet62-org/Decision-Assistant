@@ -30,19 +30,19 @@
 
 ## 운영 job 설계
 
-결정 1의 구현 수준 제안이다. 확정은 후속 구현 PR과 운영자 작업에서 한다.
+결정 1의 구현 수준 설계다. "확정"으로 적은 항목은 후속 구현 순서 1의 PR에서 코드·template으로 정했고, 나머지는 운영자 작업에서 확정한다. 운영 절차는 [Cloud Run 배포 문서](../../deploy/cloudrun/README.md#카탈로그-갱신-job)에 있다.
 
 | 항목 | 제안 | 근거와 상태 |
 | --- | --- | --- |
-| job mode 값 | `refresh-catalog` | 이름은 후속 PR에서 확정한다. `JobMode.SUPPORTED`에 추가하고 알 수 없는 값의 기동 거부는 유지한다 |
-| Cloud Run Job 이름 | `decision-assistant-catalog-refresh` | 기존 `decision-assistant-purge`·`-backup`과 같은 형식 |
-| 하는 일 | 기한이 된 가격 갱신을 최대 30개 처리한 뒤, 기한이 된 Java 사양 확인을 한 번씩 실행하고 종료 | job mode에서는 `@Scheduled`가 없으므로 job runner가 기존 `refreshDue`와 각 사양 worker를 직접 호출해야 한다. 사양 worker 24개를 어떻게 모아 호출할지는 후속 PR의 설계 항목 |
+| job mode 값 | `refresh-catalog` | 확정. `JobMode.SUPPORTED`에 추가했고 알 수 없는 값의 기동 거부는 유지한다 |
+| Cloud Run Job 이름 | `decision-assistant-catalog-refresh` | 확정(template과 배포 workflow의 job image 갱신 대상). 기존 `decision-assistant-purge`·`-backup`과 같은 형식 |
+| 하는 일 | 기한이 된 가격 갱신을 최대 30개 처리한 뒤, 기한이 된 Java 사양 확인을 한 번씩 실행하고 종료 | 확정. job mode에서는 `@Scheduled`가 없으므로 job runner(`CatalogRefreshJob`)가 기존 가격 처리와 각 사양 worker를 직접 호출한다. 사양 worker 24개는 공통 interface(`CatalogSpecificationRefresh`)를 구현하고 runner가 목록으로 주입받아 순서대로 호출한다. worker 하나의 예외는 나머지 실행을 막지 않는다 |
 | 실행 주기 | 6시간마다, 예: `45 */6 * * *`(UTC, 00:45·06:45·12:45·18:45) | 아래 "주기 근거" |
 | Scheduler | 무료 3개 중 마지막 1개를 쓴다 | 가격과 사양을 Scheduler job 둘로 나누면 무료 범위를 넘는다. 그래서 한 job이 둘 다 처리한다. 이후 다른 예약 기능을 추가하려면 job 통합이나 비용을 다시 결정해야 한다 |
 | env | `DECISION_ASSISTANT_CATALOG_ENABLED=true`, `DECISION_ASSISTANT_CATALOG_REFRESH_ENABLED=true`, `DECISION_ASSISTANT_CATALOG_SPEC_REFRESH_ENABLED=true`, `DECISION_ASSISTANT_WEB_ENABLED=true`, `FIRECRAWL_SECRET_VERSION=<숫자>`, `DECISION_ASSISTANT_CATALOG_MONTHLY_LIMIT=500`, AI·search·reminders는 `false` | purge job과 같은 DB·Auth0·Secret 구성을 쓴다. Hikari pool은 작게(예: 2) 둔다. CT06 직접 HTTP(`DECISION_ASSISTANT_CATALOG_QCY_DIRECT_ENABLED`)는 운영에서 켜지 않는다(미결 결정 3) |
 | Firecrawl 키 | Prod Secret Manager에 `firecrawl-api-key`를 새로 만들고 job 실행 계정에 그 secret 하나에 대한 접근만 준다 | Secret 생성과 IAM 변경은 운영자(human 승인) 작업이다. 실행 계정은 기존 runtime 계정을 재사용한다(Firecrawl 결제 수단 조건은 미결 결정 4) |
-| 재시도·시간 상한 | `maxRetries: 1`, `timeoutSeconds`는 purge의 600초보다 크게(예: 3600초) | 최대 30개 × Firecrawl timeout 45초만 해도 약 22.5분이라 600초가 부족할 수 있다(계산). 재시도는 `claimNext`로 아직 기한인 제품만 고르므로 이미 시도한 제품을 다시 호출하지 않는다(코드 기준 추론). 중단된 제품은 `ATTEMPTED` 관측과 예약 1회를 남기며 48시간 뒤 다시 시도된다 |
-| 종료 코드 | 실행 자체가 끝나면 0(개별 제품의 검증 실패 포함), DB·Secret·기동 실패는 1 | 검증 실패는 정상 결과로 관측에 남는다. 확정은 후속 PR |
+| 재시도·시간 상한 | `maxRetries: 1`, `timeoutSeconds: 3600` | 확정. 최악의 경우 가격 30개 × (Firecrawl 응답 대기 50초 + 연결 3초) = 1,590초, 사양 24개 × 15초 = 360초, 기동 약 60초로 합계 약 2,010초다(설정값 기준 계산). 재시도는 `claimNext`로 아직 기한인 제품만 고르고, 사양은 7일 예약을 외부 요청 전에 commit하므로 이미 시도한 제품을 다시 호출하지 않는다(코드 기준). 중단된 제품은 `ATTEMPTED` 관측과 예약 1회를 남기며 48시간 뒤 다시 시도된다 |
+| 종료 코드 | 실행 자체가 끝나면 0(개별 제품의 검증 실패 포함), DB·Secret·기동 실패는 1 | 확정. 검증 실패는 정상 결과로 관측에 남는다. 가격 단계나 사양 worker 밖으로 나온 예외(source 예외는 worker 안에서 흡수되므로 DB 오류 등), 월 사용량 조회 실패가 있으면 나머지 단계를 실행한 뒤 1이다 |
 | manifest | job은 manifest를 등록하지 않고 Web 서비스가 등록한 DB 상태를 쓴다 | job mode에서 `CatalogImporter`가 꺼져 있다. 배포 workflow는 공개 주소 smoke 통과 뒤 job image를 바꾸므로 그때는 새 revision이 이미 기동해 manifest를 등록했다고 본다(추론, 확인 필요) |
 
 ### 주기 근거
@@ -55,7 +55,7 @@
 
 ### 관측과 실패 확인
 
-- 제품별 결과는 기존 `catalog_refresh product_id=… outcome=…`, 큰 가격 변동은 `catalog_price_change`, 사양은 `catalog_spec_refresh … outcome=…` 로그로 Cloud Logging에 남는다. 후속 PR에서 실행 요약 한 줄(예: `product_event=catalog_refresh_run`, 시도·성공·실패 수, 월 예약 수)을 추가하는 것을 권고한다. 로그에는 제품 ID와 결과 코드만 남기고 원문·비밀을 남기지 않는다.
+- 제품별 결과는 기존 `catalog_refresh product_id=… outcome=…`, 큰 가격 변동은 `catalog_price_change`, 사양은 `catalog_spec_refresh … outcome=…` 로그로 Cloud Logging에 남는다. 실행 요약 한 줄 `product_event=catalog_refresh_run`(가격 시도·검증 성공·실패 수, 사양 worker 수·실패 수, 월 예약 수와 상한)을 추가했다. 로그에는 제품 ID와 결과 코드만 남기고 원문·비밀을 남기지 않는다.
 - 운영자는 `gcloud run jobs executions list`와 task 시도 수(첫 시도 실패 뒤 재시도 성공은 execution 성공으로 보인다), `gcloud logging read`로 위 로그를 확인한다. 최종 결과의 기준은 DB의 `catalog_observations`다.
 - 별도 알림 시스템은 추가하지 않는다. execution 실패 알림이 필요하면 후속으로 정한다.
 
