@@ -8,7 +8,7 @@ import org.springframework.transaction.PlatformTransactionManager;
 import java.util.*;
 
 @Component
-public class Ht16SpecificationRefreshWorker {
+public class Ht16SpecificationRefreshWorker implements CatalogSpecificationRefresh {
     private static final String ID = "qcy-ht16";
     private static final String URL = "https://qcystore.co.kr/product/detail.html?product_no=990";
     private static final Map<String, List<String>> CHECKS = Map.of(

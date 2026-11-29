@@ -1,7 +1,7 @@
 package com.decisionassistant.guidance;
 
 @org.springframework.stereotype.Component
-public class JblTuneBeam2SpecificationRefreshWorker {
+public class JblTuneBeam2SpecificationRefreshWorker implements CatalogSpecificationRefresh {
     private final SpecificationRefreshRunner runner;
     public JblTuneBeam2SpecificationRefreshWorker(
             @org.springframework.beans.factory.annotation.Value("${decision-assistant.catalog.spec-refresh-enabled:false}") boolean enabled,

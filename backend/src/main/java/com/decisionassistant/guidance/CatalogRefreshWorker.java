@@ -34,15 +34,35 @@ public class CatalogRefreshWorker {
         tx.setPropagationBehavior(org.springframework.transaction.TransactionDefinition.PROPAGATION_REQUIRES_NEW);
     }
     record Work(String id, String url, String identity, int revision, UUID observation) {}
+    /** 한 번의 처리에서 시도한 제품 수와 그중 검증에 성공한 수. 나머지는 검증 실패·수집 실패·등록 변경이다. */
+    public record RunSummary(int attempted, int verified) {
+        public int failed() { return attempted - verified; }
+    }
     @Scheduled(fixedDelayString = "${decision-assistant.catalog.poll-interval:3600000}")
-    public void refreshDue() {
-        for (int i = 0; i < 30 && refreshOne(); i++) { /* 기한이 된 제품만 순차 처리한다. */ }
+    public void refreshDue() { refreshDueSummary(); }
+    /** {@link #refreshDue()}와 같은 처리이며 카탈로그 갱신 job이 실행 요약을 남기도록 결과 수를 돌려준다. */
+    public RunSummary refreshDueSummary() {
+        int attempted = 0, verified = 0;
+        for (int i = 0; i < 30; i++) { // 기한이 된 제품만 순차 처리한다.
+            var outcome = refreshOne();
+            if (outcome == null) break;
+            attempted++;
+            if ("VERIFIED".equals(outcome)) verified++;
+        }
+        return new RunSummary(attempted, verified);
     }
     public void refreshNext() {
         refreshOne();
     }
-    private boolean refreshOne() {
-        if (!config.enabled() || !config.refreshEnabled() || (!web.configured() && !directEnabled) || config.monthlyLimit() <= 0) return false;
+    /** 이번 UTC 달에 예약된 시도 수. */
+    public int monthlyCalls() {
+        var calls = jdbc.queryForList("select calls from catalog_monthly_usage where month = ?", Integer.class,
+                YearMonth.now(ZoneOffset.UTC).toString());
+        return calls.isEmpty() ? 0 : calls.get(0);
+    }
+    /** 처리한 제품의 최종 결과 코드, 처리할 제품이 없거나 예약하지 못했으면 null. */
+    private String refreshOne() {
+        if (!config.enabled() || !config.refreshEnabled() || (!web.configured() && !directEnabled) || config.monthlyLimit() <= 0) return null;
         var now = Instant.now();
         var work = tx.execute(status -> {
             var product = (web.configured() ? products.claimNext(now)
@@ -61,7 +81,7 @@ public class CatalogRefreshWorker {
                     observation, product.id(), java.sql.Timestamp.from(now));
             return new Work(product.id(), product.purchaseUrl(), product.expectedIdentity(), product.revision(), observation);
         });
-        if (work == null) return false;
+        if (work == null) return null;
         OfficialProductParser.Result inspected = null;
         String outcome;
         try {
@@ -76,7 +96,7 @@ public class CatalogRefreshWorker {
         }
         var result = inspected;
         var code = outcome;
-        tx.executeWithoutResult(status -> {
+        return tx.execute(status -> {
             var product = products.findById(work.id()).orElseThrow();
             var effective = product.revision() != work.revision() ? "REGISTRATION_CHANGED" : code;
             if ("VERIFIED".equals(effective)) {
@@ -94,7 +114,7 @@ public class CatalogRefreshWorker {
                     "VERIFIED".equals(effective) ? "KRW" : null, work.observation());
             if ("VERIFIED".equals(effective)) log.info("catalog_refresh product_id={} outcome={}", work.id(), effective);
             else log.warn("catalog_refresh product_id={} outcome={}", work.id(), effective);
+            return effective;
         });
-        return true;
     }
 }

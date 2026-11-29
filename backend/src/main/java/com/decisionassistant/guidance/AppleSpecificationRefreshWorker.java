@@ -8,7 +8,7 @@ import org.springframework.transaction.PlatformTransactionManager;
 import java.util.*;
 
 @Component
-public class AppleSpecificationRefreshWorker {
+public class AppleSpecificationRefreshWorker implements CatalogSpecificationRefresh {
     private static final String ID = "apple-airpods-pro-3";
     private static final String URL = "https://www.apple.com/kr/airpods-pro/specs/";
     private static final Map<String, List<String>> CHECKS = Map.of(

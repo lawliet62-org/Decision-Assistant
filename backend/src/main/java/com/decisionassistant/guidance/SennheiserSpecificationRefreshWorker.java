@@ -8,7 +8,7 @@ import org.springframework.transaction.PlatformTransactionManager;
 import java.util.*;
 
 @Component
-public class SennheiserSpecificationRefreshWorker {
+public class SennheiserSpecificationRefreshWorker implements CatalogSpecificationRefresh {
     private static final String URL = "https://kr.sennheiser-hearing.com/product/detail.html?product_no=731";
     private static final Map<String, List<String>> CHECKS = Map.of(
             "ANC 지원", List.of("지원", "하이브리드 적응형 ANC"),

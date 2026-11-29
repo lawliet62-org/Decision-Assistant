@@ -8,7 +8,7 @@ import org.springframework.stereotype.Component;
 import org.springframework.transaction.PlatformTransactionManager;
 
 @Component
-public class BoseQcSpecificationRefreshWorker {
+public class BoseQcSpecificationRefreshWorker implements CatalogSpecificationRefresh {
     static final String QUOTE = "Active Noise Cancellation";
     private static final String DESCRIPTION = "New Bose QuietComfort Earbuds offer iconic audio, renowned noise cancellation";
     private final SpecificationRefreshRunner runner;

@@ -9,7 +9,7 @@ import java.util.*;
 
 /** 승인된 단일 모델의 명시된 사양만 재확인한다. */
 @Component
-public class QcySpecificationRefreshWorker {
+public class QcySpecificationRefreshWorker implements CatalogSpecificationRefresh {
     private static final String ID = "qcy-t13-pro";
     private static final String URL = "https://www.qcy.com/products/qcy-t13-pro";
     private static final Map<String, List<String>> CHECKS = Map.of(
