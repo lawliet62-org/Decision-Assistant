@@ -3,6 +3,7 @@
 - 상태: Accepted
 - 날짜: 2026-10-06
 - 승인 범위: 가격과 비가격 정보의 갱신 주기를 분리하고, 측정 결과에 따라 캐시 도입을 판단한다.
+- 후속: 운영 갱신의 실행 방식(Cloud Run Job), 운영 Firecrawl 상한, OpenAI 조사의 Claude API 전환은 [ADR 0026](0026-catalog-refresh-job-and-claude-provider.md)에 있다.
 
 ## 배경
 

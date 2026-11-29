@@ -44,6 +44,7 @@
 - [목록 관리·영구 삭제 결정](decisions/0018-decision-management-and-deletion.md)
 - [초대형 MVP 배포 준비 결정](decisions/0019-portfolio-deployment-preparation.md)
 - [Cloud Run·Neon 운영 전환 결정](decisions/0025-cloud-run-neon-deployment.md): sidecar 단일 서비스·싱가포르 DB·human 승인 수동 배포·일회 실행 purge와 백업, 전환 전 VM 유지
+- [운영 카탈로그 갱신 job과 Claude API 전환 결정](decisions/0026-catalog-refresh-job-and-claude-provider.md): Cloud Run Job(6시간 주기 제안)·운영 Firecrawl 월 500회·OpenAI 비활성화와 Claude 대체·PR만 올리는 Claude Code 예약 점검
 - [Cloud Run 배포 자산](../deploy/cloudrun/README.md): 승인 관문·WIF 신뢰 경계·수동 배포와 rollback·릴리스 노트 생성과 보완 규칙·서비스 정의 template
 
 - [조건 비교와 결정 당시 근거](decisions/0017-comparison-and-resolution-context.md): 같은 후보에서 조건 변경, 직접 확인, 보류·복원, 결정 snapshot
