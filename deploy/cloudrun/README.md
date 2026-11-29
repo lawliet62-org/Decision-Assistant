@@ -57,7 +57,7 @@
 3. `prepare` job이 끝나면 실행 화면의 job summary에 릴리스 노트 미리보기(배포 commit, 마이그레이션 포함 여부와 스키마 버전, 직전 tag 이후 변경 목록)가 나온다. 배포 결과 항목은 "배포 후 기록"으로 표시된다.
 4. required reviewer(human)가 미리보기를 보고 `production` 배포를 승인한다. 거절하거나 승인하지 않으면 아무것도 배포되지 않는다.
 5. `deploy` job: 실행을 시작한 commit(`github.sha`)을 build한다. 승인을 기다리는 동안 `main`이 앞서가도 배포 대상은 바뀌지 않는다.
-   1. Java 21로 backend `bootJar`, backend·frontend·backup image build(`linux/amd64`, frontend는 `BACKEND_URL=http://localhost:8080`, backup은 `deploy/cloudrun/backup`만 build context), tag는 commit SHA
+   1. Java 21로 backend `bootJar`, backend·frontend·backup image build(`linux/amd64`, frontend는 `BACKEND_URL=http://localhost:8080`, backup은 `deploy/cloudrun/backup`만 build context), tag는 commit SHA. `--provenance=false --sbom=false`로 attestation을 만들지 않아 tag마다 image index 없이 image manifest 하나만 push한다. 이전 build는 tag마다 image index·image manifest·약 1.5KB attestation manifest를 만들었다(Artifact Registry에서 관찰). 저장 용량이 1.34GB로 무료 범위 0.5GB를 넘어 cleanup policy로 줄여야 하는데, 최근 version 수를 기준으로 남기는 정책은 아직 쓰는 index의 tag 없는 하위 manifest를 지울 수 있다. 그래서 image 하나가 manifest 하나가 되도록 했다
    2. WIF 인증, Artifact Registry push, registry digest 확보
    3. 배포 전 traffic 100% revision을 log에 남김
    4. `gcloud run services update --no-traffic --tag candidate --container frontend --image <digest> --container backend --image <digest>`로 traffic 없는 새 revision 생성. 서비스 단위 flag는 첫 `--container` 앞에 둔다([사례](../../docs/troubleshooting/gcloud-run-container-flag-order.md)). 새 revision이 준비되지 않으면 여기서 실패한다
@@ -424,6 +424,7 @@ gcloud scheduler jobs describe decision-assistant-backup --project "$PROJECT" --
   - `v0.2.3` 배포(2026-11-28 14:48, revision `decision-assistant-00009-wit`): workflow의 job image 갱신이 처음으로 두 job 모두 "갱신함"이었고, 두 job의 image가 릴리스의 digest와 같았다. 배포용 계정의 job 수준 권한과 runner의 backup image build·push가 동작했다.
   - 세션 저장과 백업 제외(2026-11-28, `v0.2.3` 뒤): human이 로그인한 뒤 `spring_session`에 1행(principal 설정, `max_inactive_interval` 604800, attribute `SPRING_SECURITY_CONTEXT`)이 있었다. 새 image로 수동 실행한 backup의 `20261128T145311Z.dump`(92,039 byte)는 `pg_restore --list`에 두 세션 table의 TABLE·CONSTRAINT·INDEX·FK 항목이 있고 그 table의 TABLE DATA는 없었다(TABLE DATA 27개, table 29개). 실제 운영 DB의 세션 행이 백업에서 빠진다.
   - 첫 예약 실행(2026-11-29): backup은 execution 하나(`qvtr7`, 03:00:09 시작, Scheduler 시도 HTTP 200)로 `backups/neon/20261129T030029Z.dump`(92,039 byte)를 만들었다. purge는 execution 하나(`v8v2x`, 03:05:09 시작)가 두 번째 task 시도에서 성공했다. 첫 시도는 기동 중 DB 연결이 닫혀 실패했고 `maxRetries: 1`의 재시도가 흡수했다([사례](../../docs/troubleshooting/cloud-run-purge-neon-autosuspend.md)). 같은 날 purge 시각을 03:15로 옮겼다.
+- attestation 비활성화(2026-11-29, 에이전트가 로컬에서 확인. Windows, Docker 29.9.3, containerd image store): backup image를 같은 build 인자로 build해 로컬 registry에 push했다. 플래그 없이는 tag가 OCI image index(image manifest와 `attestation-manifest` 하나)였고, `--provenance=false --sbom=false`로는 OCI image manifest 하나였다. 후자에서 workflow와 같은 `RepoDigests` 추출(Git Bash. Windows 출력의 줄 끝 `\r`만 더 지웠다)이 registry의 `Docker-Content-Digest`와 같은 digest를 돌려줬다.
 
 미검증:
 
@@ -442,6 +443,6 @@ gcloud scheduler jobs describe decision-assistant-backup --project "$PROJECT" --
 - 실패 경로의 실제 동작: 후보 smoke 실패 시 traffic 유지, 공개 주소 smoke 실패 시의 안내, rollback 명령. 첫 두 실행은 이 경로를 지나지 않았다.
 - 새 revision에서의 로그아웃·재로그인, 계정 간 격리. workflow의 smoke는 `/login`과 미인증 `/api/v1/me`만 본다.
 - traffic이 특정 revision에 고정된 상태에서 `services replace`가 traffic을 어떻게 두는지.
-- runner의 Docker가 push하는 manifest 형식(로컬은 containerd image store라 OCI index였다).
+- runner에서 `--provenance=false --sbom=false`로 push한 tag가 image manifest 하나인지. 이전 build의 tag는 Artifact Registry에서 image index·image manifest·attestation manifest로 관찰됐다. 로컬 결과는 위 확인 항목에 있다.
 - `actionlint` 검사(PC에 없어 YAML parse와 기존 workflow 대조로 대신했다).
 - Artifact Registry 사용량. 저장소에는 cleanup policy(7일 지난 version 삭제, 최근 6개 version 유지)가 있다(2026-11-28 리드 관찰). 이 정책으로 저장량이 무료 범위 안에 머무는지는 확인하지 않았다.
