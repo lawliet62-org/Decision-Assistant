@@ -24,6 +24,10 @@ Sony는 OPTION_LIST_CHANGED였지만 당시 옵션 개수와 라벨별 일치 �
 
 Marshall의 `marshall_visible_price_check`는 기존 전용 구매 영역 대조가 통과하지 못했을 때 고정 SKU, 단계, 일치하는 정상 가격 영역 수와 구매 영역 수만 기록한다. `REGULAR_PRICE_AREA`는 구조화 가격과 일치하는 정상 가격 영역의 누락·중복, `PURCHASE_AREA`는 구매 영역의 누락·중복, `PURCHASE_PRICE_MISMATCH`는 구매 영역 금액 불일치, `BUTTON_PRICE_OR_LABEL_MISMATCH`는 버튼 금액·라벨 불일치, `BUTTON_DISABLED`는 버튼 비활성을 구분한다. 첫 불일치 단계이므로 후속 조건까지 정상이라는 의미는 아니다. 이 로그는 전용 분기의 진단이며, 이후 공통 검증과 worker의 최종 outcome도 함께 확인한다. `UNAVAILABLE`처럼 구매 영역 대조 전에 거절된 응답에는 이 진단이 없을 수 있다. 실제 품절·단종 여부나 Firecrawl 응답의 실패 원인을 로그 부재로 추정하지 않는다.
 
+[2026-11-29 실행](../evaluations/catalog-refresh-2026-11-29/README.md)에서 MOTIF II는 `stage=PURCHASE_AREA regularMatches=1 purchaseAreas=2`였다. 정상 가격 영역은 하나였고 구매 영역 후보가 둘이었다는 뜻이며, 두 영역의 금액이나 같은 상품 여부는 로그에 없다. MINOR IV는 다시 `UNAVAILABLE`이었고 이 로그는 없었다. Sony는 VERIFIED여서 옵션 목록 로그가 출력되지 않았다. 진단 로그는 실패한 회차에만 생기므로, 성공 회차로 이전 실패 원인을 소급해 확정하지 않는다.
+
+같은 실행에서 앤커 5개, 젠하이저, 삼성이 새로 `PRICE_CONTEXT_MISSING`이었다. 이들 검증기에는 거절 단계 로그가 없어 원인을 구분할 수 없다. 한 판매처의 여러 상품이 같은 회차에 함께 실패해도 공통 원인으로 단정하지 않는다. 다음 실패에 대비한 단계 진단은 수용 조건을 바꾸지 않는 별도 변경으로 다룬다.
+
 ## 원본 DB와 API 검증 분리
 
 최신 서버 기동에는 현재 작업과 다른 migration·정리 스케줄도 포함될 수 있다. 가격 갱신만 확인하는 이번 작업에서는 기존 worker와 CatalogProduct JPA만 실행하고 schema validate를 사용했다. 사양 예약·실제 clock·기존 결정 데이터 보존을 별도로 대조했다.
