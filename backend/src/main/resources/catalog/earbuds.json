@@ -99,7 +99,7 @@
     "id": "qcy-t13-pro",
     "brandName": "QCY",
     "brandStatus": "KNOWN",
-    "revision": 2,
+    "revision": 3,
     "name": "QCY T13PRO ANC 블르투스 6.0 무선  커널형 이어폰",
     "purchaseUrl": "https://qcystore.co.kr/product/qcy-t13pro-anc-%EB%B8%94%EB%A5%B4%ED%88%AC%EC%8A%A4-60-%EB%AC%B4%EC%84%A0-%EC%BB%A4%EB%84%90%ED%98%95-%EC%9D%B4%EC%96%B4%ED%8F%B0/1033/category/134/display/1/",
     "expectedIdentity": "qcy-kr:color-model:qcyt13proanc블르투스60무선커널형이어폰",
@@ -122,7 +122,7 @@
           "value": "iOS / Android",
           "sourceUrl": "https://www.qcy.com/products/qcy-t13-pro",
           "quote": "Compatible Systems: iOS / Android",
-          "fetchedAt": "2026-10-28T16:45:45.617Z",
+          "fetchedAt": "2026-11-29T09:45:04Z",
           "verificationStatus": "UNREVIEWED",
           "normalizationVersion": null
         },
@@ -386,7 +386,7 @@
     "id": "qcy-ht10-hires",
     "brandName": "QCY",
     "brandStatus": "KNOWN",
-    "revision": 1,
+    "revision": 2,
     "name": "QCY HT10 Hi-Res ANC APP 노이즈캔슬링 블루투스 이어폰 LDAC / 블랙",
     "purchaseUrl": "https://qcystore.co.kr/product/detail.html?product_no=924",
     "expectedIdentity": "qcy-kr:color-model:qcyht10hiresancapp노이즈캔슬링블루투스이어폰ldac",
@@ -404,7 +404,7 @@
         "cycle": "HARDWARE"
       }
     ],
-    "active": true
+    "active": false
   },
   {
     "id": "marshall-minor-iv-black",

@@ -29,7 +29,7 @@ OpenAI 경로는 비활성화하고 Claude API로 대체하기로 했다([ADR 00
 
 ## 현재 상태와 미완료 항목
 
-첫 조사 결과는 [조사 기록](evaluations/catalog-research-2026-11-13/README.md)에 당시 실패·미확인 상태로 보존한다. 이후 Sony WF-C710N, JBL TUNE BEAM 2, Samsung 버즈4의 실제 가격·사양·API 검증을 수행했다. 통합 manifest와 개발 DB는 활성 25개·10개 브랜드이며, [통합 평가](evaluations/catalog-mainstream-2026-11-13/README.md)에서 조합을 확인한다.
+첫 조사 결과는 [조사 기록](evaluations/catalog-research-2026-11-13/README.md)에 당시 실패·미확인 상태로 보존한다. 이후 Sony WF-C710N, JBL TUNE BEAM 2, Samsung 버즈4의 실제 가격·사양·API 검증을 수행했다. 통합 manifest는 2026-11-29 HT10 Hi-Res 비활성화 이후 활성 24개·10개 브랜드이며(개발 DB는 다음 기동 때 반영), [통합 평가](evaluations/catalog-mainstream-2026-11-13/README.md)에서 조합을 확인한다.
 
 이 수는 모든 필수 조건을 충족하는 후보 수가 아니다. 가격·호환성·ANC가 확인되지 않은 항목은 UNKNOWN이며 실제 추천 결과로 유용성을 판단한다. 기존 제품의 가격 검증 실패와 예약된 실제 반복 조회, human 병합·운영 설계는 남아 있다. Jabra와 CT06의 예약 간격을 단축하지 않는다.
 
