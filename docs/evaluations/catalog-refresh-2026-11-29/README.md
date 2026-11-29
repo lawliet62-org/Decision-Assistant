@@ -133,3 +133,7 @@ manifest 변경은 개발 DB에 반영하지 않았다. 원본 DB에서는 impor
 - 이번 결과는 개발 DB의 단일 실행이다. 운영 환경의 상시 갱신을 활성화하거나 입증한 것이 아니다. 운영 Cloud Run·Neon에는 접근하지 않았다.
 
 원문 HTML·비밀·원본 사용자 데이터는 보존하지 않았다. 재사용할 진단은 [운영 검증 troubleshooting](../../troubleshooting/catalog-refresh-invariants.md)에 반영했다.
+
+## 후속 결정: Marshall MINOR IV 비활성화
+
+2026-11-29 repository owner가 `marshall-minor-iv-black`의 비활성화를 결정했다. 11-17·11-29 개발 DB 가격 조회가 연속 `UNAVAILABLE`이었고, 같은 날 공식몰 직접 확인에서 구조화 데이터 Offer가 `OutOfStock`이며 화면에는 `품절`과 `알림받기`만 있고 장바구니가 없었다. 일시 품절인지 판매 종료인지는 확인하지 않았다. 판매처 측 상태라 parser 수정 대상이 아니므로 ADR 0026 결정 3에 따라 재조회하지 않고, 후속 비활성화 PR에서 revision 1→2, `active:false`로 바꿨다. 활성 제품은 23개(Marshall 1개)이며, 테스트 기대값은 `CatalogPolicyTest`·`CatalogRequirementCoverageTest` 활성 24→23, `CatalogSchedulingIntegrationTest` 사양 예약 20→19만 바뀌었다. 등록 이력과 `check-sources.mjs`의 고정 주소는 유지한다(비활성 제품은 점검하지 않는다). 개발 DB에는 다음 기동 때 importer가 반영한다.
