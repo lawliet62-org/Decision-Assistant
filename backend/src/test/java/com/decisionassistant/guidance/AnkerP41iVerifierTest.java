@@ -30,6 +30,18 @@ public class AnkerP41iVerifierTest {
                 page.replace("구매하기", "품절"),page.replace("<a><span", "<a style='display:none'><span")})
             assertThat(AnkerP41iVerifier.price(invalid, now)).isEmpty();
     }
+    @Test void rejectionLogsOnlyFixedProductNumberAndStage() {
+        var page = page(); var now = Instant.parse("2026-10-30T00:00:00Z");
+        try (var logs = new LogCapture(AnkerP41iVerifier.class)) {
+            assertThat(AnkerP41iVerifier.price(page, now)).isPresent();
+            assertThat(AnkerP41iVerifier.price(page.replace("2030-12-31 00:00", "2026-11-01 23:00"), now)).isEmpty();
+            assertThat(AnkerP41iVerifier.price(page.replace("stock_number\\\":71", "stock_number\\\":0"), now)).isEmpty();
+            assertThat(AnkerP41iVerifier.price(page.replace("A3937", "A3936"), now)).isEmpty();
+            assertThat(logs.messages()).containsExactly("anker_price_check product_no=91 stage=PRICE_VALID_UNTIL",
+                    "anker_price_check product_no=91 stage=STOCK_STATE", "anker_price_check product_no=91 stage=PAGE_IDENTITY");
+            assertThat(logs.messages()).allSatisfy(text -> assertThat(text).doesNotContain("69,900", "129,990", "<"));
+        }
+    }
     @Test void manufacturerSpecRequiresModelAndAdaptiveFeature() {
         var spec = spec(); assertThat(AnkerP41iVerifier.specification(spec)).isTrue();
         assertThat(AnkerP41iVerifier.specification(spec.replace("a3937", "a3936"))).isFalse();

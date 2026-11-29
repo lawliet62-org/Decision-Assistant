@@ -174,7 +174,7 @@ npm run catalog:sony:check는 두 공식 페이지의 읽기 전용 실시간 �
 
 ## Samsung 버즈4 운영 범위
 
-화이트 SKU SM-R540NZWAKOO는 대기 후 단일 Firecrawl snapshot을 검증한다. 초기 rawHtml로 대체하거나 수량 input에 기대값을 주입하지 않는다. 수량 알림·단가·총액과 선택 모델·색상, 즉시 할인·카드 미적용 상태를 교차 대조한다. 알려진 다른 canonical은 이 SKU의 고정 별칭만 인정한다.
+화이트 SKU SM-R540NZWAKOO는 대기 후 단일 Firecrawl snapshot을 검증한다. 초기 rawHtml로 대체하거나 수량 input에 기대값을 주입하지 않는다. 수량 알림·단가·총액과 선택 모델·색상, 즉시 할인·카드 미적용 상태를 교차 대조한다. 즉시 할인이 끝나 혜택가 라벨이 기준가로 바뀐 상태는 할인 0원일 때만 수용한다([진단](troubleshooting/catalog-price-rejection-stages.md)). 알려진 다른 canonical은 이 SKU의 고정 별칭만 인정한다.
 
 사양은 같은 고정 페이지를 Java로 직접 조회해 모델·제목·canonical과 정확한 근거를 확인한다. 기존 7일 사전 예약·spec-refresh-enabled 플래그를 사용하며 값·가격은 바꾸지 않는다. OS 독립 문구는 등록 카탈로그의 Android/iOS 기본 블루투스 연결만 판정하고 앱·고급 설정의 지원으로 확대하지 않는다. GitHub Actions는 제목·인용의 존재만 점검한다.
 
