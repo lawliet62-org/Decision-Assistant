@@ -42,6 +42,7 @@ ADR 0019의 단일 VM은 image 전달·Compose 기동·백업 timer·TLS 인증�
 
 - 최초 공개 범위(초대 사용자, 등록 이어폰 카탈로그와 직접 비교)와 비활성 기능(AI·실시간 검색/수집·메일·가격 및 사양 갱신)
 - 추가 유료 지출 월 0원
+  - 2026-11-29 human 명확화: 엄격히 0원을 지킨다는 뜻이 아니라 불필요한 지출을 최소화한다는 뜻이며, 월 25원 수준의 매우 적은 비용은 수용한다. 같은 날 이 기준으로 Artifact Registry 보존 개수를 2로 정했다(월 약 25원 추정, [Cloud Run 배포 문서](../../deploy/cloudrun/README.md)의 미검증 항목).
 - 백업 7일·로그 14일 보존
 - Auth0와 기존 Prod Secret Manager 사용, backend의 runtime Secret 직접 조회
 - 삭제 audit에 UUID·시각만 남기는 경계
