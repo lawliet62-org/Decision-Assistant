@@ -93,6 +93,7 @@
 - 권한: workflow token은 저장소 내용과 PR 생성에 필요한 최소 권한만 갖는다. `id-token: write`(WIF)와 `production` environment를 쓰지 않는다. 비밀은 Anthropic API 키, 전용 GitHub App private key, 카탈로그 읽기 role 자격 증명(내보내기 단계 전용)으로 한정한다(미결 결정 1·7-2). Claude Code 단계는 Anthropic API 키와 App token만 쓴다. `pull_request_target`처럼 외부 입력으로 비밀이 있는 job을 실행하는 trigger는 쓰지 않는다.
 - prompt injection: Claude Code는 외부 판매처·제조사 페이지를 읽으므로 페이지 내용이 지시처럼 동작할 위험이 있다. 완화는 (1) 최소 권한 token, (2) Claude Code 단계에는 Anthropic API 키와 App token만 두고 운영·DB 자격 증명은 두지 않음(결정 5, 미결 결정 1·2), (3) 결과는 PR이며 human 검토와 merge가 필수, (4) PR의 변경도 기존 CI `validate`와 manifest revision·검증 규칙을 통과해야 함이다. 그래도 PR 본문·변경에 조작된 내용이 들어갈 수 있으므로 검토자는 출처를 직접 확인한다. 사양 확인 시각은 PR 문구가 아니라 기존 검증 경로나 사람의 재검토로만 연장한다([카탈로그 운영](../catalog-operations.md#제품사양-관리)의 절차).
 - 비용 통제: 회당 상한(모델 선택, max turns, 실행 시간, 회당 약 $8), Anthropic Console의 용도별 workspace와 월 지출 한도(미결 결정 5). 모델·turn 수 같은 구체 값은 후속 PR에서 정한다.
+- 구현(후속 구현 순서 3, 확정): [`catalog-claude-review.yml`](../../.github/workflows/catalog-claude-review.yml), 절차는 [Claude Code 예약 점검](../catalog-claude-review.md). 화요일 09:23 UTC 예약과 `workflow_dispatch`, environment `claude-code-scheduled`. job을 preflight(키 등록 확인, 없으면 skip)·export(DB 읽기 secret만)·claude(Anthropic 키와 읽기 전용 기본 token만)·pull-request(App token만)로 나눴다. Claude Code는 commit·push하지 않고, pull-request job이 main의 검사 스크립트로 변경 경로·형식을 확인한 뒤 PR을 만든다. 모델 `claude-opus-5-5`(effort medium), `--max-turns 40`, `--max-budget-usd 6`, `timeout-minutes: 30`, 도구는 Read·Glob·Grep·Edit·Write·WebFetch(manifest 등록 host만)이고 Bash·웹 검색은 없다. 근거와 비용 추정은 절차 문서에 있다. 실제 실행은 아직 하지 않았다.
 - 기본 `GITHUB_TOKEN`으로 만든 PR은 다른 workflow를 트리거하지 않으므로 CI `validate`가 돌지 않을 수 있다. PR 생성 주체는 전용 GitHub App token으로 정했다(미결 결정 2). App token으로 만든 PR은 CI를 실행한다.
 
 ## ADR 0016·0019·0025와의 관계
@@ -113,7 +114,7 @@
 
 2026-11-29 repository owner가 아래와 같이 결정했다. 처음 ADR에 적은 미결 1-7을 대체하며, 본문에서는 "미결 결정 n"으로 가리킨다.
 
-1. **Claude Code가 운영 job 결과를 아는 방법.** 운영 자격 증명 제한은 쓰기·실행 권한에 적용하며 읽기 권한은 허용한다. 다만 Claude Code 단계에는 자격 증명을 주지 않는다. 같은 workflow의 앞 단계(고정 스크립트)가 카탈로그 table(`catalog_products`, `catalog_observations`, `catalog_monthly_usage`)만 `SELECT`할 수 있는 Neon 전용 읽기 role로 공개 카탈로그 결과를 JSON으로 내보내고, Claude Code 단계는 그 파일만 받는다. 사용자·결정 table은 role 권한 밖이다. 이 role의 자격 증명은 GitHub environment secret에 두고 내보내기 단계에서만 참조한다. GCP 읽기 권한(Cloud Logging 등)은 요청 정보가 섞일 수 있어 주지 않는다.
+1. **Claude Code가 운영 job 결과를 아는 방법.** 운영 자격 증명 제한은 쓰기·실행 권한에 적용하며 읽기 권한은 허용한다. 다만 Claude Code 단계에는 자격 증명을 주지 않는다. 같은 workflow의 앞 단계(고정 스크립트)가 카탈로그 table(`catalog_products`, `catalog_observations`, `catalog_monthly_usage`, `catalog_spec_attempts`)만 `SELECT`할 수 있는 Neon 전용 읽기 role로(`catalog_spec_attempts`는 사양 다음 시도 시각 확인용으로 2026-11-29 owner가 role 권한에 더했다) 공개 카탈로그 결과를 JSON으로 내보내고, Claude Code 단계는 그 파일만 받는다. 사용자·결정 table은 role 권한 밖이다. 이 role의 자격 증명은 GitHub environment secret에 두고 내보내기 단계에서만 참조한다. GCP 읽기 권한(Cloud Logging 등)은 요청 정보가 섞일 수 있어 주지 않는다.
 2. **Claude Code PR 생성 주체와 CI 트리거.** Claude Code 전용 GitHub App을 새로 만든다. 권한은 `contents`·`pull_requests` 쓰기만이며 `workflows` 권한은 주지 않는다. private key는 GitHub environment secret에 두고 `actions/create-github-app-token`으로 실행마다 짧은 수명의 token을 발급한다. App token으로 만든 PR은 CI `validate`를 실행한다. 기존 dev agent App(KMS 서명) 재사용은 Actions에서 dev 프로젝트로의 WIF가 새로 필요해 채택하지 않는다.
 3. **운영 CT06 직접 HTTP 수집.** 켜지 않는다. 월 16회 감소는 크지 않다. CT06도 Firecrawl 경로로 조회하며, 이 경로의 통과 여부는 확인되지 않았으므로 운영 job 첫 실행 결과로 다시 판단한다.
 4. **job 실행 서비스 계정.** 기존 runtime 서비스 계정을 재사용한다. 같은 계정의 Web 서비스는 이미 더 민감한 `db-password`·`auth0-client-secret`을 읽으며, 휴지통 삭제·백업 job도 같은 선례(2026-11-28)를 따른다. 단, Firecrawl 계정에 결제 수단이 등록돼 있으면 키 유출 시 과금 위험이 있으므로 운영자가 이를 확인하고, 등록돼 있으면 전용 계정으로 바꾼다.
@@ -125,4 +126,4 @@
 
 1. 카탈로그 갱신 job mode(`refresh-catalog` 제안)와 Cloud Run Job template, 배포 workflow의 job image 갱신 추가, 운영 절차 문서. 결정 3의 실패 원인 수정은 제품별로 별도 PR에서 할 수 있다. 실제 job·Scheduler·Secret·IAM 생성은 그 뒤 운영자가 human 승인 아래 한다.
 2. OpenAI 경로 비활성화와 Claude adapter·조사 실행기. 실제 Claude API 호출 검증은 2026-12-03 KST 이후.
-3. Claude Code 예약 workflow(미결 결정 1·7-2 반영). 전용 GitHub App, Neon 읽기 role, environment secret 생성은 운영자(human 승인) 작업이다.
+3. Claude Code 예약 workflow(미결 결정 1·7-2 반영). 전용 GitHub App, Neon 읽기 role, environment secret 생성은 운영자(human 승인) 작업이다. workflow와 절차는 구현했고([Claude Code 예약 점검](../catalog-claude-review.md)), environment `claude-code-scheduled`·App·읽기 role과 그 secret은 운영자가 만들었다. `ANTHROPIC_API_KEY` 등록과 첫 수동 실행은 2026-12-03 KST 이후다.

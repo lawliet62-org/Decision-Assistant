@@ -108,6 +108,8 @@ Apple AirPods 5·Pro 3의 iOS 기본 연결도 기존 공식 사양 URL에서 �
 
 작업 요약에서 `QUOTE_PRESENT`는 단순 문구 존재, `QUOTE_MISSING`은 미발견, `UNAVAILABLE`은 접근 실패, `UNSUPPORTED_SOURCE`는 허용된 고정 주소가 아닌 사양이다. 제목은 등록된 예상 제목과 비교하며 `MATCH`, `MISMATCH`, `UNAVAILABLE`로 표시한다. 문구가 다른 상품·추천 영역에 나타날 수도 있고 제목만으로 모델을 확정할 수 없으므로 **제목과 문구 일치는 동일 모델이나 사양의 정확성을 검증하지 않는다**. 점검 기한이 7일 이내이거나 제목 불일치·문구 미발견·접근 실패가 있으면 작업을 실패로 표시한다. 광고 문구 등 제목의 무해한 변경도 경고가 될 수 있으므로 실제 모델을 확인한 뒤 예상 제목을 수정한다. 수집 실패의 HTTP 상태와 크기 초과는 간단한 코드만 남긴다. GitHub 알림 수신 여부는 계정 설정에 달려 있으며 예약 자체가 누락된 경우 이 workflow가 알림을 보장하지 않는다.
 
+운영 DB 결과를 읽어 만료 사양 재검토·비활성화 제안·검증 실패 진단을 PR로 올리는 주간 점검은 별도 workflow인 [Claude Code 예약 점검](catalog-claude-review.md)이 맡는다.
+
 GitHub Actions 점검은 `fetchedAt`이나 manifest·DB를 수정하지 않는다. 자동 갱신 범위 밖의 항목은 요약에서 점검 기한과 실패 항목을 확인하고 실제 모델·구성·원문을 점검한 뒤 아래 절차로 revision을 올린다. 이미 생성한 개인 비교는 당시 snapshot으로 유지한다.
 
 1. 공식 제품명·세대·구성·판매 URL과 `OfficialProductParser`의 identity를 대조한다. 유사한 제품명이나 지역별 별칭만으로 사양을 복사하지 않는다.
