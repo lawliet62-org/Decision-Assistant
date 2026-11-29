@@ -1,0 +1,192 @@
+{
+  "activeProductsAtRun": 25,
+  "activeProductsAfterManifest": 24,
+  "price": {
+    "workerAttempts": 25,
+    "verified": 15,
+    "failed": [
+      {
+        "id": "anker-aeroclip-a3388",
+        "outcome": "PRICE_CONTEXT_MISSING"
+      },
+      {
+        "id": "anker-liberty5-a3957",
+        "outcome": "PRICE_CONTEXT_MISSING"
+      },
+      {
+        "id": "anker-liberty5-pro-d1203",
+        "outcome": "PRICE_CONTEXT_MISSING"
+      },
+      {
+        "id": "anker-p31i-d1202",
+        "outcome": "PRICE_CONTEXT_MISSING"
+      },
+      {
+        "id": "anker-p41i-a3937",
+        "outcome": "PRICE_CONTEXT_MISSING"
+      },
+      {
+        "id": "marshall-minor-iv-black",
+        "outcome": "UNAVAILABLE"
+      },
+      {
+        "id": "marshall-motif-ii-anc",
+        "outcome": "PRICE_CONTEXT_MISSING"
+      },
+      {
+        "id": "qcy-ht10-hires",
+        "outcome": "PRODUCT_MISSING"
+      },
+      {
+        "id": "samsung-galaxy-buds4-white",
+        "outcome": "PRICE_CONTEXT_MISSING"
+      },
+      {
+        "id": "sennheiser-momentum-tw5",
+        "outcome": "PRICE_CONTEXT_MISSING"
+      }
+    ],
+    "firecrawlCalls": 24,
+    "directCalls": 1,
+    "secondRunCalls": 0,
+    "monthlyBefore": 104,
+    "monthlyAfter": 129,
+    "dueAfter": 0,
+    "diagnostics": [
+      "marshall_visible_price_check sku=1006450 stage=PURCHASE_AREA regularMatches=1 purchaseAreas=2"
+    ],
+    "priceChangeWarnings": 0,
+    "nextPriceKst": [
+      "2026-12-01T18:37:18.227929+09:00",
+      "2026-12-01T18:40:26.202215+09:00"
+    ]
+  },
+  "credit": {
+    "before": {
+      "checkedAt": "2026-11-29T09:37:01.055632200Z",
+      "httpStatus": 200,
+      "remainingCredits": 957,
+      "planCredits": 1000,
+      "billingPeriodStart": "2026-11-09T12:27:48.457Z",
+      "billingPeriodEnd": "2026-12-09T12:27:48.457Z"
+    },
+    "after": {
+      "checkedAt": "2026-11-29T09:40:48.069642900Z",
+      "httpStatus": 200,
+      "remainingCredits": 933,
+      "planCredits": 1000,
+      "billingPeriodStart": "2026-11-09T12:27:48.457Z",
+      "billingPeriodEnd": "2026-12-09T12:27:48.457Z"
+    },
+    "consumedDuringRun": 24,
+    "consumedOutsideAppSince20261117": 13
+  },
+  "spec": {
+    "javaWorkers": 24,
+    "sonyNodeHelper": {
+      "first": "VERIFIED",
+      "second": "SKIPPED_NOT_DUE"
+    },
+    "productsReserved": 25,
+    "verifiedFields": 37,
+    "failed": [
+      {
+        "id": "qcy-ht10-hires",
+        "outcome": "SOURCE_UNAVAILABLE"
+      }
+    ],
+    "secondPassAdditionalFetches": 0,
+    "nextSpecKst": [
+      "2026-12-06T18:41:03.211421+09:00",
+      "2026-12-06T18:41:26.539377+09:00"
+    ]
+  },
+  "invariants": {
+    "revisionsUnchanged": true,
+    "factsTextUnchanged": true,
+    "factReviewAnomalies": 0,
+    "unchangedReviews": {
+      "qcy-ht10-hires": [
+        "ANC 지원"
+      ]
+    },
+    "observationsAdded": 25,
+    "decisionsUnchanged": true,
+    "schemaVersion": 24,
+    "comparison": "JSON number source text + BigInt nanoseconds"
+  },
+  "sourceCheck": {
+    "runId": 45180050771,
+    "event": "schedule",
+    "createdAt": "2026-11-23T13:02:56Z",
+    "conclusion": "failure",
+    "rows": 38,
+    "quotePresent": 35,
+    "titleMismatch": 0,
+    "attention": [
+      "- qcy-t13-pro / 호환성: QUOTE_PRESENT, 제목 MATCH, 점검 기한 2026-11-27T16:45:45.617Z (7일 이내 점검 필요) · https://www.qcy.com/products/qcy-t13-pro",
+      "- qcy-ht10-hires / ANC 지원: UNAVAILABLE (HTTP_404), 제목 UNAVAILABLE, 점검 기한 2027-01-28T17:26:00.000Z · https://qcystore.co.kr/product/detail.html?product_no=924",
+      "- sony-wf-c710n-glass-blue / ANC 지원: UNAVAILABLE (HTTP_403), 제목 UNAVAILABLE, 점검 기한 2027-02-11T11:13:35.839Z · https://www.sony.co.kr/headphones/products/wf-c710n",
+      "- sony-wf-c710n-glass-blue / 호환성: UNAVAILABLE (HTTP_403), 제목 UNAVAILABLE, 점검 기한 2026-12-13T11:13:37.475Z · https://www.sony.co.kr/electronics/support/software/00369642"
+    ]
+  },
+  "manifest": {
+    "changed": [
+      {
+        "id": "qcy-t13-pro",
+        "revision": "2→3",
+        "field": "호환성",
+        "fetchedAt": "2026-10-28T16:45:45.617Z→2026-11-29T09:45:04Z"
+      },
+      {
+        "id": "qcy-ht10-hires",
+        "revision": "1→2",
+        "active": "true→false"
+      }
+    ],
+    "softwareDueByMidDecember": [
+      {
+        "id": "apple-airpods-pro-3",
+        "field": "호환성",
+        "manifestDue": "2026-12-13T16:27:36.731Z",
+        "dbReviewedAt": "2026-11-29T09:41:09.000Z"
+      },
+      {
+        "id": "apple-airpods-5-wireless",
+        "field": "호환성",
+        "manifestDue": "2026-12-13T16:27:37.299Z",
+        "dbReviewedAt": "2026-11-29T09:41:08.000Z"
+      },
+      {
+        "id": "anker-liberty5-a3957",
+        "field": "호환성",
+        "manifestDue": "2026-12-04T22:51:00.000Z",
+        "dbReviewedAt": "2026-11-29T09:41:07.000Z"
+      },
+      {
+        "id": "samsung-galaxy-buds4-white",
+        "field": "호환성",
+        "manifestDue": "2026-12-13T13:05:28.887Z",
+        "dbReviewedAt": "2026-11-29T09:41:17.000Z"
+      },
+      {
+        "id": "sony-wf-c710n-glass-blue",
+        "field": "호환성",
+        "manifestDue": "2026-12-13T11:13:37.475Z",
+        "dbReviewedAt": "2026-11-29T09:41:29.430Z"
+      },
+      {
+        "id": "jbl-tune-beam2-black",
+        "field": "호환성",
+        "manifestDue": "2026-12-13T12:25:02.769Z",
+        "dbReviewedAt": "2026-11-29T09:41:15.000Z"
+      }
+    ]
+  },
+  "api": {
+    "candidates": 24,
+    "recommended": 15,
+    "unknown": 9,
+    "deleteStatus": 204
+  }
+}
