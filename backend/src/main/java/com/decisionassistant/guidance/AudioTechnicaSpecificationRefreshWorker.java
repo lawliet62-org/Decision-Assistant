@@ -8,7 +8,7 @@ import org.springframework.transaction.PlatformTransactionManager;
 import org.jsoup.Jsoup;
 
 @Component
-public class AudioTechnicaSpecificationRefreshWorker {
+public class AudioTechnicaSpecificationRefreshWorker implements CatalogSpecificationRefresh {
     static final String QUOTE = "アクティブノイズキャンセリング（ANC）機能を新搭載";
     private final SpecificationRefreshRunner runner;
     public AudioTechnicaSpecificationRefreshWorker(@Value("${decision-assistant.catalog.spec-refresh-enabled:false}") boolean enabled,

@@ -1055,6 +1055,20 @@ class CatalogApiIntegrationTest {
         verify(web, times(1)).scrapeProduct(url(1));
         assertThat(jdbc.queryForObject("select sum(calls) from catalog_monthly_usage", Integer.class)).isEqualTo(1);
     }
+    @Test void dueRefreshSummaryCountsVerifiedAndFailedAttemptsAndMonthlyReservations() {
+        product(1, null); product(2, null);
+        when(web.scrapeProduct(url(1))).thenReturn(page(1, "Buds 1"));
+        when(web.scrapeProduct(url(2))).thenThrow(new IllegalStateException("private provider error"));
+        var summary = worker.refreshDueSummary();
+        assertThat(summary.attempted()).isEqualTo(2);
+        assertThat(summary.verified()).isEqualTo(1);
+        assertThat(summary.failed()).isEqualTo(1);
+        assertThat(worker.monthlyCalls()).isEqualTo(2);
+        // 두 제품 모두 48시간 뒤로 예약됐으므로 다시 실행해도 외부 요청 없이 끝난다(job 재시도와 같은 경로).
+        assertThat(worker.refreshDueSummary().attempted()).isZero();
+        verify(web, times(1)).scrapeProduct(url(1));
+        verify(web, times(1)).scrapeProduct(url(2));
+    }
     @Test void validatedPriceUpdatesWhileDifferentModelInvalidatesOldOffer() {
         product(1, Instant.now()); product(2, Instant.now());
         when(web.scrapeProduct(url(1))).thenReturn(page(1, "Buds 1"));

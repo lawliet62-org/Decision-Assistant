@@ -1,6 +1,6 @@
 package com.decisionassistant.guidance;
 @org.springframework.stereotype.Component
-public class SamsungBuds4SpecificationRefreshWorker {
+public class SamsungBuds4SpecificationRefreshWorker implements CatalogSpecificationRefresh {
     private final SpecificationRefreshRunner runner;
     public SamsungBuds4SpecificationRefreshWorker(
             @org.springframework.beans.factory.annotation.Value("${decision-assistant.catalog.spec-refresh-enabled:false}") boolean enabled,

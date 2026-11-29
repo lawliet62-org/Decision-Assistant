@@ -7,7 +7,7 @@ import org.springframework.stereotype.Component;
 import org.springframework.transaction.PlatformTransactionManager;
 
 @Component
-public class Ct06SpecificationRefreshWorker {
+public class Ct06SpecificationRefreshWorker implements CatalogSpecificationRefresh {
     private final SpecificationRefreshRunner runner;
     public Ct06SpecificationRefreshWorker(@Value("${decision-assistant.catalog.spec-refresh-enabled:false}") boolean enabled,
             CatalogProperties config, CatalogProductRepository products, JdbcTemplate jdbc,

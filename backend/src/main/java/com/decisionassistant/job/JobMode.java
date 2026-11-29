@@ -16,7 +16,9 @@ import java.util.Set;
 public final class JobMode {
     public static final String PROPERTY = "decision-assistant.job";
     public static final String PURGE_EXPIRED_DECISIONS = "purge-expired-decisions";
-    static final Set<String> SUPPORTED = Set.of(PURGE_EXPIRED_DECISIONS);
+    /** 기한이 된 카탈로그 가격·사양 확인을 한 번 처리하고 끝난다(ADR 0026). */
+    public static final String REFRESH_CATALOG = "refresh-catalog";
+    static final Set<String> SUPPORTED = Set.of(PURGE_EXPIRED_DECISIONS, REFRESH_CATALOG);
 
     private JobMode() {}
 

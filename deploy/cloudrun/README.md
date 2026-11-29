@@ -13,9 +13,10 @@
 | [`smoke.sh`](smoke.sh) | `/login` 200과 미인증 `/api/v1/me` 401을 제한 시간 안에 재시도하며 확인 |
 | [`purge-job.template.yaml`](purge-job.template.yaml) | 휴지통 만료 삭제 job(`decision-assistant-purge`) 정의 template. 운영자가 render해 `gcloud run jobs replace`로 적용 |
 | [`backup-job.template.yaml`](backup-job.template.yaml) | 백업 job(`decision-assistant-backup`) 정의 template. 적용 방식은 위와 같음 |
+| [`catalog-refresh-job.template.yaml`](catalog-refresh-job.template.yaml) | 카탈로그 가격·사양 갱신 job(`decision-assistant-catalog-refresh`) 정의 template. 적용 방식은 위와 같음([카탈로그 갱신 job 절](#카탈로그-갱신-job)) |
 | [`backup/`](backup/) | 백업 job image(`postgres:17-alpine` 기반)와 `pg_dump`·upload script |
 | [`restore-counts.sql`](restore-counts.sql) | 복원 시험에서 두 database의 Flyway 버전과 table별 행 수를 비교하는 읽기 전용 조회 |
-| [`update-job-images.sh`](update-job-images.sh) | workflow가 배포 뒤 두 job의 image만 이번 digest로 바꾸고 결과를 기록 |
+| [`update-job-images.sh`](update-job-images.sh) | workflow가 배포 뒤 job의 image만 이번 digest로 바꾸고 결과를 기록 |
 | [`scripts/release/notes.mjs`](../../scripts/release/notes.mjs) | version 결정과 규칙 기반 릴리스 노트 생성(Git 기록과 실행 결과만 사용) |
 
 리소스(2026-11-28 생성·관찰):
@@ -66,7 +67,7 @@
    7. traffic을 후보 revision 100%로 전환하고 실제 traffic이 그 revision 100%인지 확인
    8. 공개 주소에서 같은 smoke
    9. 후보 tag 제거(실패해도 job은 성공으로 두고 릴리스 노트에 결과를 남긴다)
-   10. 공개 주소 smoke가 통과했을 때만 `update-job-images.sh`로 `decision-assistant-purge` ← backend digest, `decision-assistant-backup` ← backup digest를 `gcloud run jobs update --image`로 바꾸고, 갱신 뒤 job의 container image가 그 digest인지 확인한다. job을 실행하지는 않는다. job 조회가 실패하면(없음, 또는 job 수준 권한이 없어 없는 job과 구분되지 않음) 경고를 남기고 "건너뜀"으로, 갱신 명령이 거부되거나 확인 값이 다르면 "실패"로 기록한다. 어느 경우에도 서비스는 되돌리지 않고 `deploy` job은 성공으로 둔다
+   10. 공개 주소 smoke가 통과했을 때만 `update-job-images.sh`로 `decision-assistant-purge` ← backend digest, `decision-assistant-backup` ← backup digest, `decision-assistant-catalog-refresh` ← backend digest를 `gcloud run jobs update --image`로 바꾸고, 갱신 뒤 job의 container image가 그 digest인지 확인한다. job을 실행하지는 않는다. job 조회가 실패하면(없음, 또는 job 수준 권한이 없어 없는 job과 구분되지 않음) 경고를 남기고 "건너뜀"으로, 갱신 명령이 거부되거나 확인 값이 다르면 "실패"로 기록한다. 어느 경우에도 서비스는 되돌리지 않고 `deploy` job은 성공으로 둔다
 6. `release` job: 배포 job이 성공했을 때만 실행된다. 같은 이름의 tag가 없음을 다시 확인하고 배포 commit에 tag를 만들며 GitHub Release를 게시한다. 기본 `GITHUB_TOKEN`을 쓴다.
 
 실행은 `concurrency`로 직렬화하고 진행 중인 실행을 취소하지 않는다. 승인을 기다리는 실행도 순서를 차지한다. 대기 중인 실행은 GitHub 동작상 하나만 남고 더 새 실행이 들어오면 대체된다.
@@ -95,7 +96,7 @@
 - 배포 대상: 서비스·리전·새 revision·배포 전 traffic revision·backend·frontend·backup image digest.
 - 포함된 변경: 직전 tag 이후 `main`의 first-parent commit. `제목 (#번호)`는 `#번호 제목`으로, `풀 리퀘스트 병합 #번호`는 본문의 `* ` 항목 중 첫째를 제목으로 쓰고 나머지는 "외 N건"으로 적는다. 그 밖의 commit은 짧은 SHA와 제목이다.
 - 확인한 항목: workflow 실행 결과에서 온 값(smoke 마지막 줄, traffic 확인 값, tag 제거 결과, job별 image 갱신 결과 "갱신함(job 이름)"·"건너뜀(...)"·"실패(...)")만 쓴다. 값이 없으면 "기록 없음"으로 남기며 성공으로 채우지 않는다.
-- 미검증 항목: 자동 배포가 확인하지 않는 것(실제 로그인, 계정 간 격리, 쓰기 흐름, rollback 가능 여부, 두 job의 실제 실행 결과와 백업 복원, 로그 보존·비용)을 고정 목록으로 적는다. workflow는 job image만 바꾸고 job을 실행하지 않는다.
+- 미검증 항목: 자동 배포가 확인하지 않는 것(실제 로그인, 계정 간 격리, 쓰기 흐름, rollback 가능 여부, 각 job의 실제 실행 결과와 백업 복원, 로그 보존·비용)을 고정 목록으로 적는다. workflow는 job image만 바꾸고 job을 실행하지 않는다.
 
 로컬 확인: `node scripts/release/notes.mjs version [--input=vX.Y.Z]`, `node scripts/release/notes.mjs notes --preview --commit=HEAD --version=vX.Y.Z`. 규칙의 자동 시험은 `scripts/release/notes.test.mjs`, job template의 정적 검사(placeholder, digest placeholder image, purge env와 서비스 backend env의 차이, secret 참조, backup script의 세션 table 데이터 제외)는 `scripts/cloudrun-templates.test.mjs`이며 둘 다 `npm run check:quick`에 포함된다.
 
@@ -392,6 +393,93 @@ gcloud scheduler jobs describe decision-assistant-backup --project "$PROJECT" --
 
 2026-11-28 복원 시험(관찰): 첫 복원 시험은 위 절차가 아니라 human이 그날 고른 방법으로 실행했다. dump `backups/neon/20261128T124826Z.dump`를 운영자 PC로 내려받아 외부 연결이 없는(`--network none`) 일회용 `postgres:17-alpine` container에 복원했고, 결과는 위 `--no-acl` 설명과 같다. 시험 뒤 dump, container, 임시 파일을 지웠다. 이 dump는 세션 제외 전 image가 만들었으므로 위 3단계의 세션 table 0행 확인은 해당하지 않는다. 문서의 기준 절차는 그대로 Cloud Shell과 Neon restore branch이며, 이 절차 자체는 아직 실행하지 않았다(아래 미검증).
 
+## 카탈로그 갱신 job
+
+[ADR 0026](../../docs/decisions/0026-catalog-refresh-job-and-claude-provider.md) 결정 1-3의 구현이다. 운영 Web 서비스의 `@Scheduled` 가격·사양 갱신은 계속 꺼 두고, 같은 backend image를 `DECISION_ASSISTANT_JOB=refresh-catalog`로 6시간마다 한 번 실행한다. 이 저장소에는 정의(template)와 절차만 있다. job, Scheduler, Secret, IAM은 아직 만들지 않았으며 아래 절차는 human 승인 뒤 운영자가 실행한다.
+
+| 항목 | 값 |
+|---|---|
+| Cloud Run Job | `decision-assistant-catalog-refresh`([template](catalog-refresh-job.template.yaml)), 서비스와 같은 backend image |
+| 하는 일 | 기한이 된 가격 확인을 기존 `CatalogRefreshWorker`로 최대 30개 처리한 뒤 사양 확인 worker를 하나씩 실행하고 끝난다. manifest는 등록하지 않고 Web 서비스가 등록한 DB 상태를 쓴다 |
+| 실행 시각(UTC) | `45 */6 * * *`(00:45·06:45·12:45·18:45). 03:00 backup, 03:15 purge, Neon 자동 일시중지 시각과 겹치지 않게 했다 |
+| 종료 코드 | 실행이 끝나면 0(개별 제품의 검증 실패 포함). 가격 단계나 사양 worker 밖으로 나온 예외, 월 사용량 조회 실패가 있으면 나머지 단계를 실행한 뒤 1. 기동 실패(Secret, DB)도 1 |
+| 실행 요약 | `product_event=catalog_refresh_run outcome=success\|failed price_outcome=… price_attempted=<n> price_verified=<n> price_failed=<n> spec_workers=<n> spec_failed=<n> monthly_calls=<n> monthly_limit=500` 한 줄. 사양 worker 예외는 `catalog_spec_refresh_failed worker=<class> error=<예외 class>`. 제품별 결과는 기존 `catalog_refresh`·`catalog_price_change`·`catalog_spec_refresh` 줄이다 |
+| 재시도·시간 상한 | `maxRetries: 1`, `timeoutSeconds: 3600`. 계산과 재시도가 외부 요청을 반복하지 않는 근거는 template 주석에 있다 |
+
+### 카탈로그 갱신 job의 신뢰 경계
+
+- **Firecrawl 키.** Prod Secret Manager에 `firecrawl-api-key`를 새로 만든다. backend의 Secret bootstrap이 `DECISION_ASSISTANT_WEB_ENABLED=true`일 때만 `FIRECRAWL_SECRET_VERSION`의 숫자 version을 읽는다. 이 job이 더 요구하는 secret은 없다. AI·검색·메일은 꺼져 있어 `gemini`·`openai`·`serper`·`resend` 키를 읽지 않는다.
+- **사용자 URL 수집.** job mode에는 HTTP API와 `@Scheduled` 작업이 없어 `WEB_ENABLED=true`여도 사용자 URL 수집(`EvidenceWorkflowWorker`, 직접 확인 API)은 실행되지 않는다. Firecrawl에는 운영자가 manifest에 등록한 공개 판매 URL만 보낸다. 운영 Web 서비스의 `WEB_ENABLED`는 계속 `false`다.
+- **실행 계정.** 기존 runtime 서비스 계정을 재사용하고, 그 계정에 `firecrawl-api-key` 하나에 대한 `roles/secretmanager.secretAccessor`만 더한다(ADR 0026 미결 결정 4). 단, **Firecrawl 계정에 결제 수단이 등록돼 있으면** 키 유출 때 과금 위험이 있으므로 전용 서비스 계정을 만든다. 그때는 그 계정에 `db-password`·`auth0-client-secret`·`firecrawl-api-key` 각각의 secret 수준 accessor를 주고, 배포용 계정에 그 계정에 대한 `roles/iam.serviceAccountUser`를 줘야 image 갱신이 허용된다(Cloud Run이 job 갱신에 `actAs`를 요구한다는 일반 동작에 근거한 추정, 미확인). render할 때 `RUNTIME_SERVICE_ACCOUNT`에 그 계정을 넣는다.
+- **배포용 계정과 Scheduler 호출 계정.** 기존 두 job과 같다. 배포용 계정에는 이 job 수준 `roles/run.developer`, Scheduler 호출 계정에는 이 job 수준 `roles/run.invoker`만 준다.
+
+### 운영 절차(운영자, human 승인 뒤)
+
+아래 변수와 `render`·`schedule` 함수는 위 [render 절](#job-정의-render와-적용운영자), [IAM 절](#iam리드가-human-승인-아래-부여), [Cloud Scheduler 절](#cloud-scheduler운영자-human-승인-뒤)의 것을 쓴다.
+
+1. Firecrawl 결제 수단을 Firecrawl 대시보드에서 확인한다. 등록돼 있으면 위 신뢰 경계대로 전용 계정을 쓰기로 하고 계정 생성과 권한을 따로 human 승인받는다.
+2. Secret을 만들고 version을 확인한다. 키는 화면에 표시하지 않고 표준 입력으로만 넣는다.
+
+   ```bash
+   gcloud secrets create firecrawl-api-key --project "$PROJECT" --replication-policy automatic
+   read -rs FIRECRAWL_KEY; printf '%s' "$FIRECRAWL_KEY" | gcloud secrets versions add firecrawl-api-key --project "$PROJECT" --data-file=-; unset FIRECRAWL_KEY
+   gcloud secrets versions list firecrawl-api-key --project "$PROJECT" --format 'value(name,state)'
+   gcloud secrets add-iam-policy-binding firecrawl-api-key --project "$PROJECT" \
+     --member "serviceAccount:$RUNTIME" --role roles/secretmanager.secretAccessor
+   ```
+
+3. 비공개 env 파일에 `FIRECRAWL_SECRET_VERSION=<숫자>`를 더하고 render·적용한다. `BACKEND_IMAGE`는 `refresh-catalog` mode가 포함된 backend digest여야 하며, 서비스의 현재 backend digest(릴리스 노트의 "backend image" 또는 위 render 절의 `describe` 결과)를 쓰면 서비스와 같은 code가 된다. 이후 배포는 이 job의 image도 이번 backend digest로 바꾼다.
+
+   ```bash
+   set -a; . ~/decision-assistant/cloudrun.env; set +a
+   out="$(mktemp -d)"
+   render deploy/cloudrun/catalog-refresh-job.template.yaml "$out/catalog-refresh-job.yaml" RUNTIME_SERVICE_ACCOUNT BACKEND_IMAGE \
+     DEV_PROJECT_ID PROD_PROJECT_ID DB_SECRET_VERSION AUTH0_SECRET_VERSION FIRECRAWL_SECRET_VERSION AUTH0_CLIENT_ID \
+     AUTH0_ISSUER_URI ALLOWED_EMAILS NEON_HOST DB_USERNAME
+   gcloud run jobs replace "$out/catalog-refresh-job.yaml" --project "$PROJECT" --region "$REGION"
+   rm -r "$out"
+   ```
+
+4. job 수준 IAM을 준다. 배포용 계정 권한이 없으면 workflow는 이 job 갱신을 "건너뜀"으로 기록한다.
+
+   ```bash
+   CATALOG_JOB=decision-assistant-catalog-refresh
+   gcloud run jobs add-iam-policy-binding "$CATALOG_JOB" --project "$PROJECT" --region "$REGION" \
+     --member "serviceAccount:$DEPLOYER" --role roles/run.developer
+   gcloud run jobs add-iam-policy-binding "$CATALOG_JOB" --project "$PROJECT" --region "$REGION" \
+     --member "serviceAccount:$INVOKER" --role roles/run.invoker
+   ```
+
+5. 첫 실행을 수동으로 하고 확인한다. 이 실행부터 Firecrawl 크레딧을 쓴다(활성 제품 수만큼).
+
+   ```bash
+   gcloud run jobs execute "$CATALOG_JOB" --project "$PROJECT" --region "$REGION" --wait
+   gcloud run jobs executions list --job "$CATALOG_JOB" --project "$PROJECT" --region "$REGION" --limit 5
+   gcloud logging read "resource.type=\"cloud_run_job\" AND resource.labels.job_name=\"$CATALOG_JOB\" AND (\"catalog_refresh\" OR \"catalog_spec_refresh\" OR \"catalog_price_change\")" \
+     --project "$PROJECT" --freshness 1d --limit 100 --format json | jq -r '.[] | "\(.timestamp) \(.textPayload // .jsonPayload.message // "")"'
+   ```
+
+   - `catalog_refresh_run`의 `outcome`과 숫자를 본다. `price_attempted`가 활성 제품 수와 같고 `monthly_calls`가 그만큼 늘었는지 확인한다. 제품별 `catalog_refresh … outcome=`의 실패 코드는 [카탈로그 운영](../../docs/catalog-operations.md)의 원인 진단 대상이다(ADR 0026 결정 3).
+   - 최종 결과의 기준은 DB의 `catalog_observations`다. Firecrawl 대시보드의 사용량이 시도 수와 맞는지도 본다.
+   - 실패한 task는 한 번 재시도된다. 재시도로 성공하면 execution은 성공으로 보이므로 task 시도 수를 함께 본다.
+
+6. Scheduler job을 만든다. 무료 3개 중 마지막 하나를 쓴다.
+
+   ```bash
+   schedule decision-assistant-catalog-refresh '45 */6 * * *'
+   gcloud scheduler jobs describe decision-assistant-catalog-refresh --project "$PROJECT" --location "$REGION" \
+     --format 'value(state,schedule,timeZone)'
+   ```
+
+7. 운영 job이 예약 실행되기 시작하면 개발 DB의 정기 가격 갱신을 멈춘다. 개발과 운영이 같은 Firecrawl 무료 계정을 쓰기 때문이다(ADR 0026 결정 2). 개발 환경에서는 `DECISION_ASSISTANT_CATALOG_REFRESH_ENABLED=false`로 두고, 진단용 단발 실행은 사용량 원장(ADR 0026 미결 결정 7)에 기록한다.
+
+### 중단과 되돌리기
+
+- 일시 중단: `gcloud scheduler jobs pause decision-assistant-catalog-refresh --project "$PROJECT" --location "$REGION"`(다시 켤 때는 `resume`). 실행 중인 execution은 `gcloud run jobs executions cancel`로 멈춘다. 중단된 제품은 예약 1회를 소비하고 48시간 뒤 다시 시도된다.
+- 가격만 끄기: template의 `DECISION_ASSISTANT_CATALOG_REFRESH_ENABLED`를 `false`로 render해 `jobs replace`한다. 사양 확인만 끄려면 `DECISION_ASSISTANT_CATALOG_SPEC_REFRESH_ENABLED`를 같은 방식으로 바꾼다.
+- 가격은 72시간 뒤 자연 만료되어 확인 필요로 표시되고 DB 이력은 지우지 않는다([카탈로그 운영](../../docs/catalog-operations.md#성능과-장애-대응)).
+- 완전히 되돌리려면 Scheduler job과 Cloud Run Job을 삭제하고, 필요하면 runtime 계정의 `firecrawl-api-key` accessor를 회수한다. 배포 workflow는 job이 없으면 "건너뜀(job 없음)"으로 기록하고 계속한다.
+
 ## 확인한 항목과 미검증 항목
 
 확인함:
@@ -428,6 +516,7 @@ gcloud scheduler jobs describe decision-assistant-backup --project "$PROJECT" --
 
 미검증:
 
+- 카탈로그 갱신 job 전체(2026-11-29 기준 job·Scheduler·Secret·IAM 미생성). template과 [절차](#카탈로그-갱신-job)는 정적 검사(`scripts/cloudrun-templates.test.mjs`)와 backend의 job mode 테스트까지만 확인했다. `gcloud run jobs replace`의 YAML 해석, 절차의 `gcloud secrets`·`scheduler jobs pause`·`run jobs executions cancel` 인자 해석, Cloud Run에서 공식 사양 페이지 직접 조회가 막히지 않는지, 실제 실행 시간이 `timeoutSeconds: 3600` 안에 드는지, Firecrawl 무료 플랜의 운영 사용 조건은 확인하지 않았다.
 - Cloud Run Job 전반에서 아직 실제로 확인하지 않은 것:
   - purge 시각 변경(03:15)의 효과. 변경 뒤의 예약 실행을 아직 관찰하지 않았다.
   - 강제 실행(`scheduler jobs run`)이 execution을 두 개 만든 원인. 예약 실행에서는 하나였다.

@@ -6,7 +6,7 @@ import org.springframework.stereotype.Component;
 import org.springframework.transaction.PlatformTransactionManager;
 
 @Component
-public class AnkerLibertySpecificationRefreshWorker {
+public class AnkerLibertySpecificationRefreshWorker implements CatalogSpecificationRefresh {
     private final SpecificationRefreshRunner runner;
     public AnkerLibertySpecificationRefreshWorker(@Value("${decision-assistant.catalog.spec-refresh-enabled:false}") boolean enabled,
             CatalogProperties config, CatalogProductRepository products, JdbcTemplate jdbc,

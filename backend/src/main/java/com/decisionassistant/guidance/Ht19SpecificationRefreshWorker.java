@@ -8,7 +8,7 @@ import org.springframework.transaction.PlatformTransactionManager;
 import java.util.*;
 
 @Component
-public class Ht19SpecificationRefreshWorker {
+public class Ht19SpecificationRefreshWorker implements CatalogSpecificationRefresh {
     private static final String ID = "qcy-ht19";
     private static final String URL = "https://www.qcy.com/products/qcy-melobuds-n60";
     private static final Map<String, List<String>> CHECKS = Map.of(

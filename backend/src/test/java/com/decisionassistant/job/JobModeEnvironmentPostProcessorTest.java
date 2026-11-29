@@ -30,6 +30,16 @@ class JobModeEnvironmentPostProcessorTest {
         assertThat(env.getProperty("spring.autoconfigure.exclude")).isEqualTo(OAUTH2_CLIENT);
     }
 
+    @Test void catalogRefreshJobUsesTheSameNonWebSwitch() {
+        var env = new MockEnvironment().withProperty(JobMode.PROPERTY, "refresh-catalog")
+                .withProperty("spring.flyway.enabled", "true");
+        processor.postProcessEnvironment(env, null);
+        assertThat(JobMode.REFRESH_CATALOG).isEqualTo("refresh-catalog");
+        assertThat(env.getProperty("spring.main.web-application-type")).isEqualTo("none");
+        assertThat(env.getProperty("spring.flyway.enabled")).isEqualTo("false");
+        assertThat(env.getProperty("spring.autoconfigure.exclude")).isEqualTo(OAUTH2_CLIENT);
+    }
+
     @Test void keepsExistingAutoConfigurationExclusions() {
         var env = new MockEnvironment().withProperty(JobMode.PROPERTY, JobMode.PURGE_EXPIRED_DECISIONS)
                 .withProperty("spring.autoconfigure.exclude", "com.example.Other");
@@ -41,6 +51,7 @@ class JobModeEnvironmentPostProcessorTest {
         var env = new MockEnvironment().withProperty(JobMode.PROPERTY, "purge-everything");
         assertThatThrownBy(() -> processor.postProcessEnvironment(env, null))
                 .isInstanceOf(IllegalStateException.class)
-                .hasMessageContaining("purge-everything").hasMessageContaining(JobMode.PURGE_EXPIRED_DECISIONS);
+                .hasMessageContaining("purge-everything").hasMessageContaining(JobMode.PURGE_EXPIRED_DECISIONS)
+                .hasMessageContaining(JobMode.REFRESH_CATALOG);
     }
 }

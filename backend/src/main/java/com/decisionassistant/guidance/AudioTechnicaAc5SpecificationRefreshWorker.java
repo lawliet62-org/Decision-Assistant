@@ -9,7 +9,7 @@ import org.springframework.transaction.PlatformTransactionManager;
 import tools.jackson.databind.json.JsonMapper;
 
 @Component
-public class AudioTechnicaAc5SpecificationRefreshWorker {
+public class AudioTechnicaAc5SpecificationRefreshWorker implements CatalogSpecificationRefresh {
     static final String QUOTE = "무선 오픈이어 이어폰";
     private static final JsonMapper JSON = JsonMapper.builder().build();
     private final SpecificationRefreshRunner runner;

@@ -7,7 +7,7 @@ import org.springframework.stereotype.Component;
 import org.springframework.transaction.PlatformTransactionManager;
 
 @Component
-public class Ht08SpecificationRefreshWorker {
+public class Ht08SpecificationRefreshWorker implements CatalogSpecificationRefresh {
     private static final String URL = "https://qcystore.co.kr/article/%EB%A7%A4%EA%B1%B0%EC%A7%84/8/16170/";
     private final SpecificationRefreshRunner runner;
     public Ht08SpecificationRefreshWorker(@Value("${decision-assistant.catalog.spec-refresh-enabled:false}") boolean enabled,

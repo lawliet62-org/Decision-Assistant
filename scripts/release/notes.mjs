@@ -133,6 +133,7 @@ export function renderNotes({ version, commit, previousTag, migration, changes, 
     `- 후보 tag 제거: ${value(checks.tagCleanup)}`,
     `- 휴지통 만료 삭제 job image 갱신(backend image): ${value(checks.purgeJob)}`,
     `- 백업 job image 갱신(backup image): ${value(checks.backupJob)}`,
+    `- 카탈로그 갱신 job image 갱신(backend image): ${value(checks.catalogRefreshJob)}`,
     "",
     "미검증 항목(자동 배포가 확인하지 않음):",
     "",
@@ -140,6 +141,7 @@ export function renderNotes({ version, commit, previousTag, migration, changes, 
     "- 계정 간 데이터 격리, CSRF, 결정 생성·수정·삭제 같은 쓰기 흐름",
     "- 이전 revision이 현재 DB schema에서 동작하는지(rollback 가능 여부)",
     "- 백업 job과 휴지통 만료 삭제 job의 실제 실행 결과, 백업 복원(workflow는 job image만 바꾸고 job을 실행하지 않음)",
+    "- 카탈로그 갱신 job의 실제 실행 결과(가격·사양 확인, Firecrawl 사용량)",
     "- 로그 보존, 비용·사용량",
     GENERATED_END,
     "",
@@ -183,7 +185,7 @@ function main(argv) {
     const option = { type: "string" };
     const names = ["commit", "version", "started", "finished", "service", "region", "revision", "previous-revision",
       "backend-image", "frontend-image", "backup-image", "candidate-smoke", "traffic", "public-smoke", "tag-cleanup",
-      "purge-job", "backup-job"];
+      "purge-job", "backup-job", "catalog-refresh-job"];
     const options = { ...Object.fromEntries(names.map(name => [name, option])), preview: { type: "boolean", default: false } };
     const { values } = parseArgs({ args: rest, options });
     if (!values.commit || !values.version) throw new Error("--commit과 --version이 필요합니다.");
@@ -202,7 +204,7 @@ function main(argv) {
         revision: values.revision ? `${values.revision} 생성·준비 완료, 서비스 template image가 이번 build digest와 일치` : "",
         candidateSmoke: values["candidate-smoke"], traffic: values.traffic,
         publicSmoke: values["public-smoke"], tagCleanup: values["tag-cleanup"],
-        purgeJob: values["purge-job"], backupJob: values["backup-job"],
+        purgeJob: values["purge-job"], backupJob: values["backup-job"], catalogRefreshJob: values["catalog-refresh-job"],
       },
     }));
     return;

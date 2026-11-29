@@ -1,0 +1,64 @@
+# 운영 카탈로그 가격·사양 갱신 Cloud Run Job 정의 template(ADR 0026). 운영자가 render해 `gcloud run jobs replace`로 적용한다.
+# 서비스와 같은 backend image를 일회 실행 mode(DECISION_ASSISTANT_JOB)로 실행한다. web server, 예약 작업, Flyway,
+# manifest 등록(CatalogImporter)과 기동 시 가격 확인은 그 mode에서 실행되지 않는다. job은 Web 서비스가 등록한 DB 상태를 쓴다.
+# 기한이 된 가격 확인(최대 30개)을 처리한 뒤 사양 확인 worker를 하나씩 실행하고 끝난다. 개별 제품의 검증 실패는 0,
+# worker 밖으로 나온 예외(DB 오류 등)가 있으면 나머지를 실행한 뒤 1로 끝난다.
+# 따옴표 안의 대문자 placeholder는 README의 render 절차(envsubst)로 채운다. render 결과는 저장소 밖에만 만든다.
+# env 이름과 값은 service.template.yaml의 backend container와 같게 두고, 공개 주소처럼 화면·redirect에만 쓰는 값은 뺀다.
+# 서비스와 다른 값은 갱신 switch 세 개와 Firecrawl 수집, 월 시도 상한, 연결 수뿐이다. AI·검색·메일은 끈다.
+# CT06 직접 HTTP 수집(DECISION_ASSISTANT_CATALOG_QCY_DIRECT_ENABLED)은 운영에서 켜지 않으므로 두지 않는다(기본 false).
+# 이 주석에는 placeholder 표기를 쓰지 않는다.
+apiVersion: run.googleapis.com/v1
+kind: Job
+metadata:
+  name: decision-assistant-catalog-refresh
+spec:
+  template:
+    spec:
+      taskCount: 1
+      parallelism: 1
+      template:
+        spec:
+          serviceAccountName: '${RUNTIME_SERVICE_ACCOUNT}'
+          # 재시도는 외부 요청을 반복하지 않는다. 가격은 제품을 고른 transaction에서 다음 시도를 48시간 뒤로 정하고
+          # 월 예약과 ATTEMPTED 관측을 외부 요청 전에 commit하며, 재실행의 claimNext는 아직 기한인 제품만 고른다.
+          # 사양은 worker마다 catalog_spec_attempts의 7일 예약을 외부 요청 전에 commit한다. 따라서 재시도는 첫 시도가
+          # 아직 고르지 않은 제품만 요청한다. 중단된 제품은 예약 1회를 소비하고 48시간 뒤 다시 시도된다.
+          maxRetries: 1
+          # 최악의 경우 계산: 가격 30개 x (Firecrawl 응답 대기 50초 = 요청 timeout 45초 + 5초, 연결 3초) = 1590초,
+          # 사양 24개 x 공식 페이지 15초(연결 포함 전체 상한, worker마다 요청 1회) = 360초, JVM 기동과 Neon 재개 약 60초.
+          # 합계 약 2010초에 여유를 둔다.
+          timeoutSeconds: 3600
+          containers:
+            - name: catalog-refresh
+              image: '${BACKEND_IMAGE}'
+              env:
+                - { name: DECISION_ASSISTANT_JOB, value: refresh-catalog }
+                - { name: SPRING_PROFILES_ACTIVE, value: oidc }
+                - { name: SPRING_DOCKER_COMPOSE_ENABLED, value: 'false' }
+                - { name: DECISION_ASSISTANT_SECRETS_MODE, value: gcp }
+                - { name: DECISION_ASSISTANT_SECRETS_DEV_PROJECT_ID, value: '${DEV_PROJECT_ID}' }
+                - { name: DECISION_ASSISTANT_SECRETS_PROD_PROJECT_ID, value: '${PROD_PROJECT_ID}' }
+                - { name: DB_SECRET_VERSION, value: '${DB_SECRET_VERSION}' }
+                - { name: AUTH0_SECRET_VERSION, value: '${AUTH0_SECRET_VERSION}' }
+                # Prod Secret Manager의 firecrawl-api-key version. Secret bootstrap이 WEB_ENABLED=true일 때만 읽는다.
+                - { name: FIRECRAWL_SECRET_VERSION, value: '${FIRECRAWL_SECRET_VERSION}' }
+                - { name: AUTH0_CLIENT_ID, value: '${AUTH0_CLIENT_ID}' }
+                - { name: AUTH0_ISSUER_URI, value: '${AUTH0_ISSUER_URI}' }
+                - { name: DECISION_ASSISTANT_ALLOWED_EMAILS, value: '${ALLOWED_EMAILS}' }
+                - { name: DB_URL, value: 'jdbc:postgresql://${NEON_HOST}/decision_assistant?sslmode=require' }
+                - { name: DB_USERNAME, value: '${DB_USERNAME}' }
+                # 서비스 인스턴스와 동시에 실행될 수 있어 연결 수를 작게 둔다.
+                - { name: SPRING_DATASOURCE_HIKARI_MAXIMUM_POOL_SIZE, value: '2' }
+                - { name: DECISION_ASSISTANT_CATALOG_ENABLED, value: 'true' }
+                - { name: DECISION_ASSISTANT_CATALOG_REFRESH_ENABLED, value: 'true' }
+                - { name: DECISION_ASSISTANT_CATALOG_SPEC_REFRESH_ENABLED, value: 'true' }
+                # 운영 job의 앱 월 시도 상한(ADR 0026 결정 2). Firecrawl 계정 전체의 상한은 아니다.
+                - { name: DECISION_ASSISTANT_CATALOG_MONTHLY_LIMIT, value: '500' }
+                - { name: DECISION_ASSISTANT_AI_ENABLED, value: 'false' }
+                - { name: DECISION_ASSISTANT_SEARCH_ENABLED, value: 'false' }
+                # 등록 카탈로그 가격 수집에만 쓴다. job mode에는 HTTP API와 예약 작업이 없어 사용자 URL 수집 경로가 없다.
+                - { name: DECISION_ASSISTANT_WEB_ENABLED, value: 'true' }
+                - { name: DECISION_ASSISTANT_REMINDERS_ENABLED, value: 'false' }
+              resources:
+                limits: { cpu: '1', memory: 1Gi }

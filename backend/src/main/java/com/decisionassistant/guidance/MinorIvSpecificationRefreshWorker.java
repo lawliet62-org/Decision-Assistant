@@ -7,7 +7,7 @@ import org.springframework.stereotype.Component;
 import org.springframework.transaction.PlatformTransactionManager;
 
 @Component
-public class MinorIvSpecificationRefreshWorker {
+public class MinorIvSpecificationRefreshWorker implements CatalogSpecificationRefresh {
     private static final String URL = "https://www.marshall.com/kr/ko/product/minor-iv?pid=1006653";
     private final SpecificationRefreshRunner runner;
     public MinorIvSpecificationRefreshWorker(@Value("${decision-assistant.catalog.spec-refresh-enabled:false}") boolean enabled,

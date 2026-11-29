@@ -8,7 +8,7 @@ import org.springframework.transaction.PlatformTransactionManager;
 import java.util.*;
 
 @Component
-public class MarshallSpecificationRefreshWorker {
+public class MarshallSpecificationRefreshWorker implements CatalogSpecificationRefresh {
     private static final String ID = "marshall-motif-ii-anc";
     private static final String URL = "https://www.marshall.com/kr/ko/product/motif-ii-anc?pid=1006450";
     private static final Map<String, List<String>> CHECKS = Map.of(

@@ -5,7 +5,7 @@ import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.stereotype.Component;
 import org.springframework.transaction.PlatformTransactionManager;
 @Component
-public class AnkerP41iSpecificationRefreshWorker {
+public class AnkerP41iSpecificationRefreshWorker implements CatalogSpecificationRefresh {
     private final SpecificationRefreshRunner runner;
     public AnkerP41iSpecificationRefreshWorker(@Value("${decision-assistant.catalog.spec-refresh-enabled:false}") boolean enabled,
             CatalogProperties config, CatalogProductRepository products, JdbcTemplate jdbc,

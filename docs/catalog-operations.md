@@ -86,7 +86,7 @@ DECISION_ASSISTANT_WEB_ENABLED=true
 FIRECRAWL_SECRET_VERSION=1
 ```
 
-운영 Cloud Run에서는 Web 서비스가 아닌 카탈로그 갱신 job이 월 상한 500회로 갱신하기로 했다([ADR 0026](decisions/0026-catalog-refresh-job-and-claude-provider.md), 구현 전).
+운영 Cloud Run에서는 Web 서비스가 아닌 카탈로그 갱신 job이 월 상한 500회로 갱신하기로 했다([ADR 0026](decisions/0026-catalog-refresh-job-and-claude-provider.md)). job mode `refresh-catalog`와 job 정의는 구현했고, 실제 job·Scheduler·Secret 생성과 운영 절차(개발 DB 정기 갱신 중단 포함)는 [Cloud Run 배포 문서](../deploy/cloudrun/README.md#카탈로그-갱신-job)를 따른다(운영 리소스는 아직 만들지 않았다).
 
 기본 월 시도 상한은 700회다. 30개 제품의 31일 48시간 간격 시도에는 약 465회가 필요하다. 이 상한은 Firecrawl 계정 전체의 크레딧이나 금액 상한이 아니므로 사용자 수집·다른 프로그램의 사용량과 계정 잔여량도 확인한다.
 
