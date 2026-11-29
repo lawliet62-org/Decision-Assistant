@@ -86,6 +86,8 @@ DECISION_ASSISTANT_WEB_ENABLED=true
 FIRECRAWL_SECRET_VERSION=1
 ```
 
+운영 Cloud Run에서는 Web 서비스가 아닌 카탈로그 갱신 job이 월 상한 500회로 갱신하기로 했다([ADR 0026](decisions/0026-catalog-refresh-job-and-claude-provider.md), 구현 전).
+
 기본 월 시도 상한은 700회다. 30개 제품의 31일 48시간 간격 시도에는 약 465회가 필요하다. 이 상한은 Firecrawl 계정 전체의 크레딧이나 금액 상한이 아니므로 사용자 수집·다른 프로그램의 사용량과 계정 잔여량도 확인한다.
 
 2026-10-30 기준 [Firecrawl 공개 요금표](https://www.firecrawl.dev/pricing)는 Free 플랜의 월 1,000크레딧과 기본 Scrape 페이지당 1크레딧을 안내한다. 현재 가격 요청은 Markdown과 rawHtml을 사용하며 JSON 추출이나 Firecrawl Agent를 호출하지 않는다. 기본 단가가 적용된다고 가정하면 24시간 간격의 제품 6개는 월 약 180~186크레딧, 7개는 약 210~217크레딧, 8개는 약 240~248크레딧이다. 이는 시도 횟수를 기준으로 한 추산이다. 결과가 없는 요청은 과금되지 않을 수 있지만 403·404 응답 페이지는 과금될 수 있고, 다른 기능도 계정 크레딧을 공유한다. 실제 계정의 플랜·잔여량·다른 사용량과 추가 과금 여부는 확인되지 않았다.

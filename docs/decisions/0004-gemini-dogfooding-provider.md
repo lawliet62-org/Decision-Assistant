@@ -2,6 +2,7 @@
 
 - Status: Accepted
 - Date: 2026-08-24
+- 일부 대체: OpenAI를 대안 provider로 유지한다는 부분은 [ADR 0026](0026-catalog-refresh-job-and-claude-provider.md)이 Claude API로 대체한다(2026-11-29). Gemini 관련 결정은 유지한다.
 
 ## Context
 

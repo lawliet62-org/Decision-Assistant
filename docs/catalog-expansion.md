@@ -19,6 +19,8 @@
 
 ## 첫 OpenAI 비교 조사
 
+OpenAI 경로는 비활성화하고 Claude API로 대체하기로 했다([ADR 0026](decisions/0026-catalog-refresh-job-and-claude-provider.md), 구현 전). 아래는 현재 코드의 동작이다.
+
 개발 `local` 프로필에서 `DECISION_ASSISTANT_CATALOG_RESEARCH_ENABLED=true`, `DECISION_ASSISTANT_CATALOG_RESEARCH_TASK=SAMSUNG`을 명시하면 시작 시 한 과제만 실행한다. 기본은 비활성이고 운영 프로필에는 실행기가 없다. DB와 기존 Dev Secret Manager의 `openai-api-key`를 사용하며 AI·Firecrawl·검색·메일·가격/사양 refresh를 별도로 켤 필요가 없다.
 
 고정 과제는 SAMSUNG, SONY, JBL, QCY, ANKER다. UTC 월별 실행 슬롯 1~5를 한 번씩만 예약하며 최대 5회다. `DECISION_ASSISTANT_CATALOG_RESEARCH_SLOT`을 명시한다. 실패 슬롯은 재사용하지 않으며 다음 과제를 실행하려면 다른 미사용 슬롯을 명시해야 한다. 모델은 웹 검색 지원을 확인한 `gpt-5.4-mini-2026-03-17`, 최대 도구 호출 3회·출력 4,000토큰·자동 재시도 없음으로 제한한다. 모델 context와 도구 상한을 고려해 과제당 $1, 최초 비교 조사 전체 $5를 보수적인 예약 예산으로 잡는다. 이는 월 $100 크레딧 전체를 사용하는 승인이나 계정 전체의 과금 차단 기능이 아니다. 모델/도구 가격 변경과 실제 사용량을 확인하고, 실패·타임아웃으로 사용량을 모르면 예약을 되돌리지 않는다. 실제 API 호출 전 계정의 유효 크레딧·현재 공개 단가와 실행 설정을 확인한다.
