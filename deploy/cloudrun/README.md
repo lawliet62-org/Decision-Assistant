@@ -187,7 +187,7 @@ bash deploy/cloudrun/smoke.sh https://decision-assistant-277935636498.asia-south
 
 | job | image | 하는 일 | 실행 시각(UTC) |
 |---|---|---|---|
-| `decision-assistant-purge` | 서비스와 같은 backend image | `DECISION_ASSISTANT_JOB=purge-expired-decisions`로 web server·예약 작업·Flyway·카탈로그 기동 작업 없이 기동해 만료된 휴지통 결정을 남은 대상이 없을 때까지 삭제하고 끝난다. `product_event=decision_purge_run outcome=success\|incomplete\|failed purged=<n> remaining=<n\|unknown>`을 남기고 성공이면 0, 아니면 1로 끝난다 | 매일 03:15(2026-11-29 03:05에서 변경. 백업 뒤 Neon 자동 일시중지와 겹치지 않게 했다. [사례](../../docs/troubleshooting/cloud-run-purge-neon-autosuspend.md)) |
+| `decision-assistant-purge` | 서비스와 같은 backend image | `DECISION_ASSISTANT_JOB=purge-expired-decisions`로 web server·예약 작업·Flyway·카탈로그 기동 작업 없이 기동해 만료된 휴지통 결정을 남은 대상이 없을 때까지 삭제하고 끝난다. `product_event=decision_purge_run outcome=success\|incomplete\|failed purged=<n> remaining=<n\|unknown>`을 남기고 성공이면 0, 아니면 1로 끝난다 | 매일 03:15(2026-11-29 03:05에서 변경. 백업 뒤 Neon 자동 일시중지와 겹치지 않게 하려는 조치이며 효과는 아직 확인하지 않았다. [사례](../../docs/troubleshooting/cloud-run-purge-neon-autosuspend.md)) |
 | `decision-assistant-backup` | [`backup/`](backup/)의 image(`postgres:17-alpine` + `curl`·`jq`) | `pg_dump -Fc`(TLS `sslmode=require`)로 dump를 임시 파일에 받고(로그인 세션 table `public.spring_session`·`public.spring_session_attributes`는 구조만 넣고 행은 넣지 않는다. 아래 신뢰 경계), 비어 있지 않은지와 `pg_restore --list`로 읽히는지 확인한 뒤 `gs://<bucket>/backups/neon/<UTC 시각>.dump`로 올린다. 마지막 줄은 `backup_completed object=... bytes=<n>`, 실패하면 `backup_failed reason=...`과 1 | 매일 03:00 |
 
 일회 실행 mode는 backend의 별도 변경으로 들어간다. purge job은 그 변경이 포함된 backend image에서만 의도대로 동작한다.
@@ -310,7 +310,7 @@ gcloud storage ls -l "gs://$BACKUP_BUCKET/backups/neon/"
 ```
 
 - backup 성공은 `backup_completed` 줄과 bucket의 같은 이름 object 크기(`bytes`와 같음)로 판단한다. 실패하면 `backup_failed reason=` 값으로 단계(`pg_dump`, `empty_dump`, `unreadable_archive`, `metadata_token`, `upload_status status=<HTTP>`, `size_mismatch` 등)를 본다.
-- purge 결과는 `decision_purge_run`의 `outcome`·`purged`·`remaining`으로 판단한다. backend가 log를 text와 JSON 중 어느 형식으로 남기는지는 기록하지 않았으므로 위 `jq` 식은 두 형식을 모두 받는다.
+- purge 결과는 `decision_purge_run`의 `outcome`·`purged`·`remaining`으로 판단한다. 2026-11-28·29 조회에서 purge 요약 줄은 `textPayload`로 남았다(`textPayload:decision_purge_run` 필터로 찾음, 관찰). 위 `jq` 식은 backend log 설정이 JSON으로 바뀌는 경우에 대비해 `jsonPayload.message`도 받는다. 그 key 이름은 확인하지 않았다.
 - 실패한 task는 job 정의의 `maxRetries: 1`에 따라 한 번 더 실행된다. backup 재시도는 새 시각의 새 object를 만든다. 재시도로 성공하면 실행(execution)은 성공으로 끝나므로, 첫 시도의 실패는 task 시도 기록과 `Container called exit(1)` log로만 보인다([사례](../../docs/troubleshooting/cloud-run-purge-neon-autosuspend.md)).
 
 ### Cloud Scheduler(운영자, human 승인 뒤)
@@ -437,7 +437,6 @@ gcloud scheduler jobs describe decision-assistant-backup --project "$PROJECT" --
   - 기준 복원 절차(Cloud Shell과 Neon restore branch) 자체. Neon restore branch의 role이 `createdb`를 할 수 있는지 포함. 2026-11-28 시험은 다른 방법이었다.
   - 세션 제외 뒤 dump를 실제로 복원했을 때 세션 table이 0행으로 남는지. 운영 dump는 `pg_restore --list`까지만 확인했다(로컬 시험은 위 항목).
   - purge job의 `DECISION_ASSISTANT_ALLOWED_EMAILS`를 뺄 수 있는지. 비어 있으면 기동이 실패하는 bean이 있어 남겼고, 일회 실행 mode에서 해당 bean이 만들어지지 않으면 뺄 수 있다.
-  - backend가 purge log를 text와 JSON 중 어느 형식으로 남기는지.
 - 비용: job 실행의 vCPU·메모리 사용은 Cloud Run 무료 범위 안으로 예상하지만 측정하지 않았다. backup job(asia-southeast1)에서 bucket(US-CENTRAL1)으로의 지역 간 전송과 Neon의 외부 전송량이 0원으로 유지되는지는 확인하지 않았다.
 - workflow의 job 갱신이 "실패"일 때의 실제 기록과 동작. 실제로 기록된 결과는 `v0.2.2`의 "건너뜀(job 조회 실패: job이 없거나 조회 권한이 없음)"(job 생성 전)과 `v0.2.3`의 "갱신함(decision-assistant-purge)"·"갱신함(decision-assistant-backup)"뿐이다(두 Release의 릴리스 노트로 확인).
 - 실패 경로의 실제 동작: 후보 smoke 실패 시 traffic 유지, 공개 주소 smoke 실패 시의 안내, rollback 명령. 첫 두 실행은 이 경로를 지나지 않았다.
