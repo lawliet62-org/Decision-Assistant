@@ -39,12 +39,13 @@ test("Claude 인자는 모델·turn·비용 상한을 두고 Bash·웹 검색 �
   assert.deepEqual(schema.required, ["changed", "title", "body", "summary"]);
 });
 
-test("수정 허용 경로는 manifest·카탈로그 Java·문서 일부뿐이다", () => {
-  for (const path of ["backend/src/main/resources/catalog/earbuds.json", "backend/src/main/java/com/decisionassistant/guidance/OfficialProductParser.java",
+test("수정 허용 경로는 manifest와 카탈로그 문서 일부뿐이다", () => {
+  for (const path of ["backend/src/main/resources/catalog/earbuds.json",
     "docs/evaluations/catalog-review-2026-12-08/README.md", "docs/catalog-operations.md"]) assert.ok(isEditable(path), path);
   for (const path of [".github/workflows/ci.yml", ".github/claude/catalog-review.md", "scripts/catalog/check-sources.mjs", "scripts/catalog/claude-review.mjs",
     "AGENTS.md", "backend/AGENTS.md", "docs/evaluations/AGENTS.md", "package.json", "backend/build.gradle", "docs/decisions/0026-x.md",
-    "docs/evaluations/../../.github/x", "/etc/passwd", "backend/src/main/resources/application.yaml", ""]) assert.ok(!isEditable(path), path);
+    "docs/evaluations/../../.github/x", "/etc/passwd", "backend/src/main/java/com/decisionassistant/guidance/OfficialProductParser.java",
+    "backend/src/test/java/com/decisionassistant/guidance/OfficialProductParserTest.java", "backend/src/main/resources/application.yaml", ""]) assert.ok(!isEditable(path), path);
 });
 
 test("patch 검사는 허용 경로 밖·binary·mode·rename 우회를 거절한다", () => {

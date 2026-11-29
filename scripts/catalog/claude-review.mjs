@@ -13,11 +13,10 @@ export const BRANCH_PREFIX = "ops/catalog-review-";
 export const STATUS_DIR = ".catalog-review";
 export const MAX_PATCH_BYTES = 512 * 1024;
 
-// Claude가 수정할 수 있는 경로. workflow·지침·스크립트·의존성 정의는 포함하지 않는다.
+// Claude가 수정할 수 있는 경로. ADR 0026 결정 5의 범위(진단·사양 재검토·비활성화 제안·실패 원인 조사)에 맞춰 manifest와
+// 카탈로그 문서만 둔다. parser·테스트 같은 Java 코드, workflow·지침·스크립트·의존성 정의는 포함하지 않는다.
 export const EDITABLE_PATHS = [
   "backend/src/main/resources/catalog/earbuds.json",
-  "backend/src/main/java/com/decisionassistant/guidance/**",
-  "backend/src/test/java/com/decisionassistant/guidance/**",
   "docs/catalog-operations.md",
   "docs/evaluations/**",
   "docs/troubleshooting/**",
