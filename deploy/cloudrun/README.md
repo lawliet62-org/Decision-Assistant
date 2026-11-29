@@ -428,9 +428,11 @@ gcloud scheduler jobs describe decision-assistant-backup --project "$PROJECT" --
      --member "serviceAccount:$RUNTIME" --role roles/secretmanager.secretAccessor
    ```
 
-3. 비공개 env 파일에 `FIRECRAWL_SECRET_VERSION=<숫자>`를 더하고 render·적용한다. `BACKEND_IMAGE`는 `refresh-catalog` mode가 포함된 backend digest여야 한다.
+3. 비공개 env 파일에 `FIRECRAWL_SECRET_VERSION=<숫자>`를 더하고 render·적용한다. `BACKEND_IMAGE`는 `refresh-catalog` mode가 포함된 backend digest여야 하며, 서비스의 현재 backend digest(릴리스 노트의 "backend image" 또는 위 render 절의 `describe` 결과)를 쓰면 서비스와 같은 code가 된다. 이후 배포는 이 job의 image도 이번 backend digest로 바꾼다.
 
    ```bash
+   set -a; . ~/decision-assistant/cloudrun.env; set +a
+   out="$(mktemp -d)"
    render deploy/cloudrun/catalog-refresh-job.template.yaml "$out/catalog-refresh-job.yaml" RUNTIME_SERVICE_ACCOUNT BACKEND_IMAGE \
      DEV_PROJECT_ID PROD_PROJECT_ID DB_SECRET_VERSION AUTH0_SECRET_VERSION FIRECRAWL_SECRET_VERSION AUTH0_CLIENT_ID \
      AUTH0_ISSUER_URI ALLOWED_EMAILS NEON_HOST DB_USERNAME

@@ -79,7 +79,7 @@ class CatalogRefreshJobIntegrationTest {
         }
     }
 
-    @Test void webModeDoesNotRegisterTheCatalogJobAndKeepsScheduledRefresh() {
+    @Test void webModeDoesNotRegisterTheCatalogJobAndKeepsScheduledRefresh() throws Exception {
         // web mode에서는 manifest 등록과 예약 사양 확인이 실제로 돌므로 카탈로그와 갱신을 끈 채 등록만 본다.
         try (var context = start("--decision-assistant.catalog.enabled=false")) {
             assertThat(context).isInstanceOf(WebApplicationContext.class);
@@ -89,6 +89,10 @@ class CatalogRefreshJobIntegrationTest {
                     .map(task -> task.getTask().getRunnable().toString()).toList();
             assertThat(tasks).anyMatch(task -> task.contains("CatalogRefreshWorker.refreshDue"));
             assertThat(tasks).anyMatch(task -> task.contains("QcySpecificationRefreshWorker.refresh"));
+            // 예약된 사양 worker가 모두 공통 interface를 구현해야 job이 빠짐없이 실행한다.
+            var scheduledSpecWorkers = tasks.stream().filter(task -> task.contains("SpecificationRefreshWorker.refresh")).count();
+            assertThat(context.getBeanNamesForType(Class.forName("com.decisionassistant.guidance.CatalogSpecificationRefresh")))
+                    .hasSize((int) scheduledSpecWorkers).hasSize(24);
         }
     }
 

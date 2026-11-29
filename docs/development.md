@@ -265,6 +265,8 @@ cd backend
 java -jar build\libs\decision-assistant-api-0.0.1-SNAPSHOT.jar --spring.profiles.active=local --decision-assistant.job=purge-expired-decisions
 ```
 
+같은 switch의 `refresh-catalog`는 기한이 된 카탈로그 가격 확인(최대 30개)과 사양 확인 worker를 한 번씩 실행하고 종료한다([ADR 0026](decisions/0026-catalog-refresh-job-and-claude-provider.md)). manifest 등록은 하지 않는다. 결과는 `product_event=catalog_refresh_run` 한 줄로 남고, 개별 제품의 검증 실패는 종료 코드 0, worker 밖으로 나온 예외는 1이다. 가격·사양 갱신 flag와 Firecrawl 설정을 켜면 실제 외부 요청과 Firecrawl 크레딧이 쓰이므로 개발 DB에서 실행할 때는 사용량 원장 기록 규칙(ADR 0026 미결 결정 7)을 따른다. 운영 절차는 [Cloud Run 배포 문서](../deploy/cloudrun/README.md#카탈로그-갱신-job)에 있다.
+
 ## 문서 유지
 
 - 문서는 작성 주체의 관점이 드러나는 대화체 대신 프로젝트의 결정·근거·현재 동작을 직접 서술한다. 예를 들어 요청자를 제3자로 지칭해 결정 사항을 설명하지 않는다.
