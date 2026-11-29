@@ -30,58 +30,59 @@ final class AnkerP41iVerifier {
                 && e.select("p").size() == 1 && e.select("p").first().text().startsWith(QUOTE + "し、")).count() == 1;
     }
     private static Optional<tools.jackson.databind.JsonNode> product(String html) {
-        if (html == null || html.length() > 2_000_000) return Optional.empty();
+        if (html == null || html.length() > 2_000_000) return rejected("HTML_SIZE");
         var doc = Jsoup.parse(html, URL);
         var canonical = doc.select("link[rel=canonical]"); var headings = doc.select("h1");
         if (canonical.size() != 1 || !OfficialProductParser.samePage(URL, canonical.first().absUrl("href"))
-                || headings.size() != 1 || !NAME.equals(headings.first().text()) || !TITLE.equals(doc.title())) return Optional.empty();
+                || headings.size() != 1 || !NAME.equals(headings.first().text()) || !TITLE.equals(doc.title())) return rejected("PAGE_IDENTITY");
         var products = new ArrayList<tools.jackson.databind.JsonNode>();
         for (var script : doc.select("script[type=application/ld+json]")) {
             try { var item = JSON.readTree(script.data()); if ("Product".equals(item.path("@type").asText(""))) products.add(item); }
-            catch (RuntimeException ignored) { return Optional.empty(); }
+            catch (RuntimeException ignored) { return rejected("JSON_LD_PARSE"); }
         }
         if (products.size() != 1 || !NAME.equals(products.getFirst().path("name").asText(""))
-                || !"cafe24_ankerkr_1_91".equals(products.getFirst().path("sku").asText(""))) return Optional.empty();
+                || !"cafe24_ankerkr_1_91".equals(products.getFirst().path("sku").asText(""))) return rejected("PRODUCT_IDENTITY");
         return Optional.of(products.getFirst());
     }
     static Optional<BigDecimal> price(String html, Instant now) {
         var item = product(html).orElse(null);
-        if (item == null || now == null) return Optional.empty();
+        if (item == null) return Optional.empty();
+        if (now == null) return rejected("CLOCK_MISSING");
         var offer = item.path("offers");
         if (!"Offer".equals(offer.path("@type").asText("")) || !"KRW".equals(offer.path("priceCurrency").asText(""))
                 || !"https://schema.org/InStock".equals(offer.path("availability").asText(""))
                 || !OfficialProductParser.samePage(URL, offer.path("url").asText(""))
                 || offer.has("priceSpecification") || offer.has("eligibleCustomerType") || offer.has("eligibleQuantity")
                 || offer.has("validForMemberTier") || offer.has("businessFunction")
-                || offer.has("itemCondition") && !"https://schema.org/NewCondition".equals(offer.path("itemCondition").asText(""))) return Optional.empty();
+                || offer.has("itemCondition") && !"https://schema.org/NewCondition".equals(offer.path("itemCondition").asText(""))) return rejected("OFFER");
         BigDecimal regular;
         try {
             var offerUrl = URI.create(offer.path("url").asText(""));
-            if (offerUrl.getRawQuery() != null || offerUrl.getFragment() != null) return Optional.empty();
+            if (offerUrl.getRawQuery() != null || offerUrl.getFragment() != null) return rejected("OFFER_URL");
             var expiry = LocalDateTime.parse(offer.path("priceValidUntil").asText(""), DateTimeFormatter.ofPattern("uuuu-MM-dd HH:mm"));
-            if (expiry.atZone(ZoneId.of("Asia/Seoul")).toInstant().isBefore(now.plus(Duration.ofHours(72)))) return Optional.empty();
+            if (expiry.atZone(ZoneId.of("Asia/Seoul")).toInstant().isBefore(now.plus(Duration.ofHours(72)))) return rejected("PRICE_VALID_UNTIL");
             var raw = offer.path("price").asText("");
-            if (!raw.matches("[1-9][0-9]{0,7}")) return Optional.empty();
+            if (!raw.matches("[1-9][0-9]{0,7}")) return rejected("OFFER_PRICE_FORMAT");
             regular = new BigDecimal(raw);
-        } catch (RuntimeException ignored) { return Optional.empty(); }
+        } catch (RuntimeException ignored) { return rejected("OFFER_URL_OR_VALIDITY_PARSE"); }
         var doc = Jsoup.parse(html, URL);
-        if (!doc.select(".xans-product-detail select[product_type=product_option]").isEmpty()) return Optional.empty();
+        if (!doc.select(".xans-product-detail select[product_type=product_option]").isEmpty()) return rejected("OPTION_PRESENT");
         var regulars = doc.select(".xans-product-detail #span_product_price_text");
         var sales = doc.select(".xans-product-detail #span_optimum_discount_price");
         var buttons = doc.select(".xans-product-detail .productAction #actionBuy");
         if (regulars.size() != 1 || sales.size() != 1 || buttons.size() != 1 || !"구매하기".equals(buttons.first().text())
-                || !visible(regulars.first()) || !visible(sales.first()) || !visible(buttons.first())) return Optional.empty();
+                || !visible(regulars.first()) || !visible(sales.first()) || !visible(buttons.first())) return rejected("PURCHASE_AREA");
         var row = sales.first().closest("tr");
         if (row == null || row.select("th").size() != 1 || !"할인가".equals(row.select("th").first().text())
-                || row.text().matches("(?is).*(회원|쿠폰|카드|구독|월\\s*납|member|coupon).*")) return Optional.empty();
+                || row.text().matches("(?is).*(회원|쿠폰|카드|구독|월\\s*납|member|coupon).*")) return rejected("SALE_ROW");
         var reg = regulars.first().ownText().strip(); var rawSale = sales.first().ownText().strip();
-        if (!reg.matches("[0-9,]+원") || !rawSale.matches("[0-9,]+원")) return Optional.empty();
+        if (!reg.matches("[0-9,]+원") || !rawSale.matches("[0-9,]+원")) return rejected("DISPLAYED_PRICE_FORMAT");
         BigDecimal sale;
         try {
-            if (regular.compareTo(new BigDecimal(reg.replace(",", "").replace("원", ""))) != 0) return Optional.empty();
+            if (regular.compareTo(new BigDecimal(reg.replace(",", "").replace("원", ""))) != 0) return rejected("DISPLAYED_REGULAR_PRICE");
             sale = new BigDecimal(rawSale.replace(",", "").replace("원", ""));
-            if (sale.signum() <= 0 || sale.compareTo(regular) > 0) return Optional.empty();
-        } catch (RuntimeException ignored) { return Optional.empty(); }
+            if (sale.signum() <= 0 || sale.compareTo(regular) > 0) return rejected("DISPLAYED_SALE_PRICE");
+        } catch (RuntimeException ignored) { return rejected("DISPLAYED_PRICE_FORMAT"); }
         var stockPattern = Pattern.compile("\\bvar\\s+single_option_stock_data\\s*=\\s*'([^']*)'\\s*;");
         var salePattern = Pattern.compile("\\bvar\\s+product_sale_price\\s*=\\s*([0-9]+)\\s*;");
         var productCode = Pattern.compile("\\bvar\\s+product_code\\s*=\\s*'([^']*)'\\s*;");
@@ -94,15 +95,21 @@ final class AnkerP41iVerifier {
             m = productCode.matcher(script.data()); while (m.find()) productsFound.add(m.group(1));
             m = itemCode.matcher(script.data()); while (m.find()) itemsFound.add(m.group(1));
         }
-        if (stocks.size() != 1 || !productsFound.equals(List.of("P00000DN")) || !itemsFound.equals(List.of("P00000DN000A"))
-                || salesFound.isEmpty() || salesFound.stream().anyMatch(s -> s.length() > 8 || new BigDecimal(s).compareTo(sale) != 0)) return Optional.empty();
+        if (stocks.size() != 1) return rejected("STOCK_DATA");
+        if (!productsFound.equals(List.of("P00000DN")) || !itemsFound.equals(List.of("P00000DN000A"))) return rejected("ITEM_CODE");
+        if (salesFound.isEmpty() || salesFound.stream().anyMatch(s -> s.length() > 8 || new BigDecimal(s).compareTo(sale) != 0)) return rejected("SCRIPT_SALE_PRICE");
         try {
             var stock = JSON.readTree(stocks.getFirst().replace("\\\\", "\\").replace("\\\"", "\"").replace("\\/", "/"));
             if (!stock.path("use_stock").asBoolean(false) || !"T".equals(stock.path("use_soldout").asText(""))
                     || !stock.path("stock_number").isIntegralNumber() || stock.path("stock_number").asInt() <= 0
-                    || !"N".equals(stock.path("is_reserve_stat").asText(""))) return Optional.empty();
-        } catch (RuntimeException ignored) { return Optional.empty(); }
+                    || !"N".equals(stock.path("is_reserve_stat").asText(""))) return rejected("STOCK_STATE");
+        } catch (RuntimeException ignored) { return rejected("STOCK_PARSE"); }
         return Optional.of(sale);
+    }
+    // 고정 상품 번호와 단계만 기록한다. 페이지 문구·가격·원문은 로그에 넣지 않는다.
+    private static <T> Optional<T> rejected(String stage) {
+        org.slf4j.LoggerFactory.getLogger(AnkerP41iVerifier.class).warn("anker_price_check product_no=91 stage={}", stage);
+        return Optional.empty();
     }
     private static boolean visible(org.jsoup.nodes.Element element) {
         for (var e = element; e != null; e = e.parent()) {

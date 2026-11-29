@@ -10,7 +10,7 @@ import java.time.format.*;
 import java.util.*;
 import java.util.regex.Pattern;
 
-/** 버즈4 화이트의 공개 즉시 할인만 확인한다. 카드·구독·추가 구성 가격은 수용하지 않는다. */
+/** 버즈4 화이트의 공개 즉시 할인가 또는 즉시 할인이 없는 기준가만 확인한다. 카드·구독·추가 구성 가격은 수용하지 않는다. */
 final class SamsungBuds4Verifier {
     static final int MAX_PRICE_HTML = 3_000_000;
     static final String ID = "samsung-galaxy-buds4-white";
@@ -26,7 +26,14 @@ final class SamsungBuds4Verifier {
     private static final DateTimeFormatter DATE = DateTimeFormatter.ofPattern("uuuu.MM.dd").withResolverStyle(ResolverStyle.STRICT);
     private SamsungBuds4Verifier() {}
 
+    /** discounted=false는 즉시 할인 0원이고 기준가 라벨·금액이 모두 일치한 상태다. */
+    record Verified(BigDecimal price, boolean discounted) {}
+
     static Optional<BigDecimal> price(String html, Instant at) {
+        return verify(html, at).map(Verified::price);
+    }
+
+    static Optional<Verified> verify(String html, Instant at) {
         if (html == null || html.length() > MAX_PRICE_HTML) return rejected("HTML_SIZE");
         try {
             var doc = Jsoup.parse(html, URL);
@@ -59,8 +66,10 @@ final class SamsungBuds4Verifier {
                     || !"화이트".equals(colors.first().parent().select("label .color_txt").text())) return rejected("SELECTED_MODEL_OR_COLOR");
             if (!text(doc,"#buy_count_status","1") || doc.select("input#buy_count").size()!=1
                     || !Set.of("","1").contains(doc.selectFirst("input#buy_count").val())) return rejected("QUANTITY");
-            if (!text(doc,"#bcOrgPriceDt","기준가") || !text(doc,"#bcPriceNm","혜택가")
-                    || !amount(doc,"#bcPrice",price) || !amount(doc,"#bcTotalPrice",price)) return rejected("PUBLIC_PRICE_OR_TOTAL");
+            // 즉시 할인이 없는 상태에서는 판매처가 표시 라벨을 혜택가 대신 기준가로 바꾼다. 아래에서 할인 0원일 때만 수용한다.
+            var baseLabel = text(doc,"#bcPriceNm","기준가");
+            if (!text(doc,"#bcOrgPriceDt","기준가") || !(text(doc,"#bcPriceNm","혜택가") || baseLabel)) return rejected("PRICE_LABEL");
+            if (!amount(doc,"#bcPrice",price) || !amount(doc,"#bcTotalPrice",price)) return rejected("PUBLIC_PRICE_OR_TOTAL");
             var bases=doc.select("#bcOrgPrice");
             if(bases.size()!=1 || !bases.first().text().matches("[0-9]{1,3}(?:,[0-9]{3})+")) return rejected("BASE_PRICE");
             var base=new BigDecimal(bases.first().text().replace(",",""));
@@ -70,13 +79,14 @@ final class SamsungBuds4Verifier {
             if(!discountRaw.matches("[0-9]{1,8}") || !discountRaw.equals(discounts.first().select(".list_price em").text().replace(",","").replaceFirst("^-",""))) return rejected("DISCOUNT_AMOUNT");
             var discount=new BigDecimal(discountRaw);
             if(base.subtract(discount).compareTo(price)!=0 || discount.signum()<0) return rejected("DISCOUNT_CALCULATION");
+            if(baseLabel && (discount.signum()!=0 || base.compareTo(price)!=0)) return rejected("BASE_LABEL_WITH_DISCOUNT");
             var cards=doc.select("input#chkPayBenefitCard");
             if(cards.isEmpty() || cards.size()>10 || cards.stream().anyMatch(c->!c.hasAttr("disabled") || c.hasAttr("checked")
                     || !"금액대 미달성".equals(c.parent().select("span.price").text()))) return rejected("CARD_BENEFIT_UNVERIFIED");
             var buy=doc.select("button#btnDirect[data-cta-type=normal]");
             if(buy.size()!=1 || !"구매하기".equals(buy.first().text()) || unavailable(buy.first())) return rejected("PURCHASE_UNAVAILABLE");
             if(discount.signum()>0 && !promotionCovers(doc.text(),at)) return rejected("PROMOTION_HORIZON");
-            return Optional.of(price);
+            return Optional.of(new Verified(price, discount.signum()>0));
         } catch (RuntimeException e) { return rejected("PARSE_FAILED"); }
     }
 
@@ -123,7 +133,7 @@ final class SamsungBuds4Verifier {
                 || p.attr("style").matches("(?is).*(display\\s*:\\s*none|visibility\\s*:\\s*hidden).*")) return true;
         return false;
     }
-    private static Optional<BigDecimal> rejected(String stage) {
+    private static <T> Optional<T> rejected(String stage) {
         org.slf4j.LoggerFactory.getLogger(SamsungBuds4Verifier.class).warn("samsung_buds4_price_check stage={}",stage);
         return Optional.empty();
     }

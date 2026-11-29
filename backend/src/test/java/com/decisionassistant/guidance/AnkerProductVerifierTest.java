@@ -45,6 +45,31 @@ class AnkerProductVerifierTest {
                 + "<select product_type='product_option' option_product_no='" + number + "' option_title='" + dimension + "'>" + options + "</select>"
                 + "<div class='productAction'><a><span id='actionBuy'>구매하기</span></a></div></div>";
     }
+    @Test void rejectionLogsOnlyFixedProductNumberAndStage() {
+        var html = page();
+        try (var logs = new LogCapture(AnkerProductVerifier.class)) {
+            assertThat(AnkerProductVerifier.price(html, NOW)).isPresent();
+            assertThat(logs.messages()).isEmpty();
+            // 2026-11-29 관측: 블랙프라이데이 할인 기간 종료가 72시간 안이면 할인가를 수용하지 않는다.
+            assertThat(AnkerProductVerifier.price(html.replace("2030-12-31 00:00", "2026-10-31 00:00"), NOW)).isEmpty();
+            assertThat(AnkerProductVerifier.price(html.replace("구매하기", "품절"), NOW)).isEmpty();
+            assertThat(AnkerProductVerifier.price(html.replace("value='블랙'", "value='블랙' disabled"), NOW)).isEmpty();
+            assertThat(AnkerProductVerifier.price(html.replace("product_sale_price = 39900", "product_sale_price = 34000"), NOW)).isEmpty();
+            assertThat(AnkerProductVerifier.aeroclipPrice(html, NOW)).isEmpty();
+            assertThat(logs.messages()).containsExactly(
+                    "anker_price_check product_no=43 stage=PRICE_VALID_UNTIL", "anker_price_check product_no=43 stage=PURCHASE_AREA",
+                    "anker_price_check product_no=43 stage=OPTION_VALUE", "anker_price_check product_no=43 stage=SCRIPT_SALE_PRICE",
+                    "anker_price_check product_no=45 stage=CANONICAL");
+            assertThat(logs.messages()).allSatisfy(text -> assertThat(text).doesNotContain("39,900", "59,990", "블랙", "<"));
+        }
+    }
+    @Test void currentKoreanSlugCanonicalAndOfferUrlsAreAccepted() {
+        // 2026-11-29 직접 HTTP 응답의 canonical·Offer URL 형태만 축약했다. 가격은 fixture 값이다.
+        var slug = "https://ankerkorea.co.kr/product/앤커-사운드코어-p31ir60i-nc-노이즈캔슬링-무선-블루투스-이어폰-d1202/43/";
+        var html = page().replace("https://ankerkorea.co.kr/product/anker/43/", slug);
+        assertThat(AnkerProductVerifier.price(html, NOW)).hasValueSatisfying(p -> assertThat(p).isEqualByComparingTo("39900"));
+        assertThat(AnkerProductVerifier.price(html.replace("/43/?item_code", "/44/?item_code"), NOW)).isEmpty();
+    }
     @Test void libertyProRequiresItsOwnModelAndFourOptions() {
         var html = page(3);
         assertThat(AnkerProductVerifier.libertyProPrice(html, NOW)).hasValueSatisfying(p -> assertThat(p).isEqualByComparingTo("39900"));
