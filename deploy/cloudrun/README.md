@@ -1,6 +1,6 @@
 # Cloud Run 배포
 
-[ADR 0025](../../docs/decisions/0025-cloud-run-neon-deployment.md)의 Cloud Run 단일 서비스와 GitHub Actions 배포를 구현한 자산이다. 전환(cutover)이 끝날 때까지는 [단일 VM 문서](../README.md)의 구성과 절차가 운영 기준이며, 이 문서의 Cloud Run 서비스는 전환 전 검증 서비스다. 휴지통 만료 삭제 job과 백업 job은 이 디렉터리에 정의(template)가 있고, 실제 job과 Cloud Scheduler는 운영자가 human 승인 아래 [아래 절차](#cloud-run-job휴지통-만료-삭제백업)로 만든다. 도메인 연결은 아직 없다.
+[ADR 0025](../../docs/decisions/0025-cloud-run-neon-deployment.md)의 Cloud Run 단일 서비스와 GitHub Actions 배포를 구현한 자산이다. 전환(cutover)이 끝날 때까지는 [단일 VM 문서](../README.md)의 구성과 절차가 운영 기준이며, 이 문서의 Cloud Run 서비스는 전환 전 검증 서비스다. 휴지통 만료 삭제 job과 백업 job은 이 디렉터리에 정의(template)가 있고, 2026-11-28에 리드가 human 승인 아래 [아래 절차](#cloud-run-job휴지통-만료-삭제백업)로 실제 job과 Cloud Scheduler를 만들었다. 도메인 연결은 아직 없다.
 
 배포는 human이 승인한 수동 실행에서만 일어난다. `main` 병합은 배포를 일으키지 않는다(2026-11-28 human 결정).
 
@@ -21,13 +21,14 @@
 리소스(2026-11-28 생성·관찰):
 
 - GCP project `decision-assistant-prod`(number `277935636498`), 리전 `asia-southeast1`
-- Artifact Registry 저장소 `asia-southeast1-docker.pkg.dev/decision-assistant-prod/decision-assistant`, image `backend`·`frontend`
+- Artifact Registry 저장소 `asia-southeast1-docker.pkg.dev/decision-assistant-prod/decision-assistant`, image `backend`·`frontend`·`backup`(`backup`은 workflow가 push)
 - Cloud Run 서비스 `decision-assistant`, 공개 주소 `https://decision-assistant-277935636498.asia-southeast1.run.app`
 - runtime 서비스 계정 `decision-assistant-prod-backen@decision-assistant-prod.iam.gserviceaccount.com`
 - 배포용 서비스 계정 `github-deployer@decision-assistant-prod.iam.gserviceaccount.com`
 - WIF provider `projects/277935636498/locations/global/workloadIdentityPools/github/providers/decision-assistant`
-
-아직 만들지 않은 리소스(이 저장소에 정의·절차만 있음): Cloud Run Job `decision-assistant-purge`·`decision-assistant-backup`, Artifact Registry image `backup`(workflow가 처음 실행될 때 push), Cloud Scheduler job 두 개, Scheduler 호출용 서비스 계정 `decision-assistant-scheduler@decision-assistant-prod.iam.gserviceaccount.com`.
+- Cloud Run Job `decision-assistant-purge`(backend image)·`decision-assistant-backup`(backup image). 리드가 2026-11-28 human 승인 아래 template을 현재 서비스의 값으로 render해 만들었다. 둘 다 runtime 서비스 계정으로 실행하고 secret version은 `db-password` 2, `auth0-client-secret` 1이다(backup job은 `db-password`만 참조).
+- Scheduler 호출용 서비스 계정 `decision-assistant-scheduler@decision-assistant-prod.iam.gserviceaccount.com`(2026-11-28 생성, project 수준 역할 없음)
+- Cloud Scheduler HTTP job `decision-assistant-backup`(`0 3 * * *`)·`decision-assistant-purge`(`15 3 * * *`), 위치 `asia-southeast1`, 시간대 `Etc/UTC`. purge는 2026-11-28 `5 3 * * *`로 만들었고 2026-11-29 03:15로 옮겼다([Cloud Scheduler 절](#cloud-scheduler운영자-human-승인-뒤)).
 
 서비스 구조: `frontend` container(Next.js, port 3000)가 외부 요청을 받는 ingress이고 `backend` container(Spring Boot, 8080)는 같은 인스턴스의 sidecar다. frontend image는 `BACKEND_URL=http://localhost:8080`으로 build하며 rewrites가 이 주소에 고정된다. `container-dependencies`로 backend가 먼저 뜨고, backend startup probe(TCP 8080)는 최대 240초를 기다린다. 인스턴스는 0-1개, 요청이 없을 때 CPU를 할당하지 않는다.
 
@@ -41,7 +42,7 @@
 - **(라) 대리 승인 경로 없음.** "human이 명령하면 에이전트가 직접 승인·배포"하는 경로는 두지 않는다. 그런 경로는 에이전트의 자기 승인과 구분해 강제할 수 없기 때문이다.
 - environment 이름은 정확히 `production`이어야 한다. workflow가 존재하지 않는 environment 이름을 참조하면 GitHub가 **보호 규칙 없는 environment를 자동으로 만들어** 승인 없이 job이 실행된다. 이름을 바꾸거나 새 job에 environment를 붙일 때는 GitHub 설정에 같은 이름의 보호 규칙이 먼저 있어야 한다.
 - 서비스 계정 key와 GitHub secret은 없다. workflow에 적힌 project·리전·서비스·저장소·provider·계정 email은 식별자이며 비밀값이 아니다.
-- 배포용 서비스 계정의 권한은 Artifact Registry 저장소 수준 `roles/artifactregistry.writer`, Cloud Run 서비스 수준 `roles/run.developer`, runtime 서비스 계정에 대한 `roles/iam.serviceAccountUser`뿐이다. project 수준 역할과 user-managed key는 없다(2026-11-28 관찰). 두 job의 image를 바꾸려면 job 수준 `roles/run.developer`가 추가로 필요하며, 리드가 job을 만든 뒤 human 승인 아래 따로 부여한다([Cloud Run Job 절](#cloud-run-job휴지통-만료-삭제백업)). 부여 전에는 workflow가 job 갱신을 건너뛴다.
+- 배포용 서비스 계정의 권한은 Artifact Registry 저장소 수준 `roles/artifactregistry.writer`, Cloud Run 서비스 수준 `roles/run.developer`, runtime 서비스 계정에 대한 `roles/iam.serviceAccountUser`뿐이다. project 수준 역할과 user-managed key는 없다(2026-11-28 관찰). 두 job의 image를 바꾸는 데 쓰는 job 수준 `roles/run.developer`는 리드가 2026-11-28 job을 만든 뒤 human 승인 아래 따로 부여했다([Cloud Run Job 절](#cloud-run-job휴지통-만료-삭제백업)). 이 권한이 없으면 workflow는 job 갱신을 건너뛴다.
 - **승인된 배포는 임의의 code를 runtime 서비스 계정으로 실행할 수 있다(`actAs`).** runtime 계정은 Prod Secret(`db-password`, `auth0-client-secret`)을 읽으므로, workflow·backend code를 바꾸는 PR의 병합과 배포 승인은 Prod Secret 접근과 같은 무게로 검토한다. 병합과 승인은 human만 한다.
 - `roles/run.developer`는 IAM상 env·서비스 계정·scaling 같은 서비스·job 설정도 바꿀 수 있다. workflow가 image만 바꾸는 것은 IAM이 아니라 workflow 내용으로 지키는 약속이다. 이렇게 나눈 이유는 허용 email 목록 같은 비공개 값이 저장소와 Actions log에 들어가지 않게 하기 위해서다.
 - GitHub에 쓰는 권한(`contents: write`)은 `release` job에만 있고 이 job에는 클라우드 인증이 없다. 준비 job은 `contents: read`만 갖는다.
@@ -186,7 +187,7 @@ bash deploy/cloudrun/smoke.sh https://decision-assistant-277935636498.asia-south
 
 | job | image | 하는 일 | 실행 시각(UTC) |
 |---|---|---|---|
-| `decision-assistant-purge` | 서비스와 같은 backend image | `DECISION_ASSISTANT_JOB=purge-expired-decisions`로 web server·예약 작업·Flyway·카탈로그 기동 작업 없이 기동해 만료된 휴지통 결정을 남은 대상이 없을 때까지 삭제하고 끝난다. `product_event=decision_purge_run outcome=success\|incomplete\|failed purged=<n> remaining=<n\|unknown>`을 남기고 성공이면 0, 아니면 1로 끝난다 | 매일 03:05 |
+| `decision-assistant-purge` | 서비스와 같은 backend image | `DECISION_ASSISTANT_JOB=purge-expired-decisions`로 web server·예약 작업·Flyway·카탈로그 기동 작업 없이 기동해 만료된 휴지통 결정을 남은 대상이 없을 때까지 삭제하고 끝난다. `product_event=decision_purge_run outcome=success\|incomplete\|failed purged=<n> remaining=<n\|unknown>`을 남기고 성공이면 0, 아니면 1로 끝난다 | 매일 03:15(2026-11-29 03:05에서 변경. 백업 뒤 Neon 자동 일시중지와 겹치지 않게 하려는 조치이며 효과는 아직 확인하지 않았다. [사례](../../docs/troubleshooting/cloud-run-purge-neon-autosuspend.md)) |
 | `decision-assistant-backup` | [`backup/`](backup/)의 image(`postgres:17-alpine` + `curl`·`jq`) | `pg_dump -Fc`(TLS `sslmode=require`)로 dump를 임시 파일에 받고(로그인 세션 table `public.spring_session`·`public.spring_session_attributes`는 구조만 넣고 행은 넣지 않는다. 아래 신뢰 경계), 비어 있지 않은지와 `pg_restore --list`로 읽히는지 확인한 뒤 `gs://<bucket>/backups/neon/<UTC 시각>.dump`로 올린다. 마지막 줄은 `backup_completed object=... bytes=<n>`, 실패하면 `backup_failed reason=...`과 1 | 매일 03:00 |
 
 일회 실행 mode는 backend의 별도 변경으로 들어간다. purge job은 그 변경이 포함된 backend image에서만 의도대로 동작한다.
@@ -198,8 +199,9 @@ bash deploy/cloudrun/smoke.sh https://decision-assistant-277935636498.asia-south
 - **Cloud Storage 권한.** upload에는 bucket의 `storage.objects.create`만 쓴다. script는 object를 읽거나 나열하지 않으며 `ifGenerationMatch=0`으로 기존 object를 덮어쓰지 않는다. access token은 metadata server에서 받아 권한 077의 임시 header 파일로만 `curl`에 넘긴다.
 - **bucket.** 기존 비공개 bucket(US-CENTRAL1, uniform access, public access prevention, soft delete 끔, `backups/` 7일 삭제 lifecycle)을 그대로 쓴다. 새 object는 `backups/neon/` 아래에 쌓이고 같은 lifecycle로 지워진다. 전환 전까지 VM은 계속 `backups/<시각>.dump`를 쓴다(2026-11-28 human 결정).
 - **세션 데이터 제외.** `pg_dump`는 `--exclude-table-data=public.spring_session --exclude-table-data=public.spring_session_attributes`로 두 세션 table의 행을 넣지 않고 table·index·제약 정의만 넣는다(2026-11-28 human 결정, [ADR 0025](../../docs/decisions/0025-cloud-run-neon-deployment.md) 결정 5). 세션 행에는 직렬화된 Spring Security context(OIDC ID token, email claim 포함)가 들어 있다. 이유는 세 가지다. 세션은 복원할 가치가 없고(복구 절차가 세션 무효화를 요구한다), 백업에 담기는 개인정보를 줄이며, 복원 뒤 이미 로그아웃한 세션이 되살아나지 않게 한다. 따라서 이 백업에서 복원한 database에는 로그인 세션이 없고 모든 사용자가 다시 로그인한다. 다른 table을 빼려면 같은 방식으로 이름을 명시해 추가하며 wildcard는 쓰지 않는다. VM 백업(`deploy/backup.sh`)은 바꾸지 않는다. 2026-11-28 기준 VM은 #116 이전 image를 실행해 세션을 DB에 저장하지 않고, 전환 뒤 종료할 대상이다.
-- **배포용 계정.** workflow는 두 job의 image만 바꾸며 job을 실행하지 않는다. 그러려면 배포용 서비스 계정에 두 job 수준의 `roles/run.developer`가 있어야 하고, 리드가 job을 만든 뒤 human 승인 아래 따로 부여한다. 이 역할은 IAM상 job의 env·서비스 계정·secret 참조도 바꿀 수 있으며, image만 바꾸는 것은 서비스와 같이 workflow 내용으로 지키는 약속이다. 승인된 배포는 두 job에서도 임의의 code를 runtime 계정으로 실행할 수 있다(`actAs`).
-- **Scheduler 호출 계정.** 전용 서비스 계정 `decision-assistant-scheduler`에 두 job 수준의 `roles/run.invoker`만 준다. 이 계정은 job 실행만 요청할 수 있고 job 정의를 바꾸지 못한다.
+- **배포용 계정.** workflow는 두 job의 image만 바꾸며 job을 실행하지 않는다. 그러려면 배포용 서비스 계정에 두 job 수준의 `roles/run.developer`가 있어야 하고, 리드가 2026-11-28 job을 만든 뒤 human 승인 아래 따로 부여했다. 이 역할은 IAM상 job의 env·서비스 계정·secret 참조도 바꿀 수 있으며, image만 바꾸는 것은 서비스와 같이 workflow 내용으로 지키는 약속이다. 승인된 배포는 두 job에서도 임의의 code를 runtime 계정으로 실행할 수 있다(`actAs`).
+- **Scheduler 호출 계정.** 전용 서비스 계정 `decision-assistant-scheduler`에 두 job 수준의 `roles/run.invoker`만 준다(project 수준 역할 없음, 2026-11-28 관찰). 이 계정은 job 실행만 요청할 수 있고 job 정의를 바꾸지 못한다.
+- **운영자 계정의 임시 권한.** Scheduler job을 만들려면 명령을 실행하는 사람이 Scheduler 호출 계정을 `actAs`할 수 있어야 한다. 그래서 2026-11-28 운영자 개인 `gcloud` 계정에 이 서비스 계정 하나에 대한 `roles/iam.serviceAccountUser`를 부여했다(project 수준이 아니다). 이 계정을 쓰는 Scheduler job을 새로 만들거나 바꾸지 않는 한 필요 없으므로 전환 끝에 회수할 목록에 둔다([IAM 절](#iam리드가-human-승인-아래-부여)).
 - **시험용 endpoint 변경.** `backup.sh`는 로컬 시험에서만 `BACKUP_TEST_ENDPOINTS=1`과 `BACKUP_METADATA_BASE_URL`·`BACKUP_STORAGE_BASE_URL`로 metadata·Storage 주소를 바꿀 수 있다. job 정의에는 넣지 않는다. 이 값 없이 주소 변경 env만 있으면 script가 실패한다.
 
 ### job 정의 render와 적용(운영자)
@@ -212,7 +214,7 @@ BACKUP_BUCKET=<기존 비공개 backup bucket 이름>
 ```
 
 - `BACKEND_IMAGE`는 일회 실행 mode가 포함된 backend image digest여야 한다. 서비스의 현재 backend digest를 쓰면 서비스와 같은 code가 된다.
-- `BACKUP_IMAGE`는 workflow가 push한 digest를 쓴다. 이 저장소 변경 이후 첫 배포 실행이 `backup` image를 처음 push하며, 그 실행의 릴리스 노트 "backup image" 항목에 digest가 남는다. job이 아직 없으므로 그 실행의 job 갱신은 "건너뜀"으로 기록된다.
+- `BACKUP_IMAGE`는 workflow가 push한 digest를 쓴다. 릴리스 노트의 "backup image" 항목에 digest가 남는다. job이 있고 배포용 계정에 job 수준 권한이 있으면 이후 배포는 두 job의 image를 이번 digest로 바꾼다(2026-11-28 `v0.2.3`에서 처음 두 job 모두 "갱신함").
 - 이미 있는 job을 다시 render할 때는 현재 image를 넣는다. template에는 image도 들어 있어 다른 값을 넣으면 job code가 바뀐다.
 
 ```bash
@@ -275,6 +277,22 @@ gcloud storage buckets add-iam-policy-binding "gs://$BACKUP_BUCKET" \
 
 runtime 계정이 `db-password`·`auth0-client-secret`을 읽는 권한은 서비스 구성에서 이미 있다(위 신뢰 경계).
 
+2026-11-28 리드가 human 승인 아래 부여한 IAM(관찰):
+
+- 배포용 계정: 두 job 수준 `roles/run.developer`. `v0.2.3` 배포의 job image 갱신이 두 job 모두 "갱신함"이었다.
+- Scheduler 호출 계정: 두 job 수준 `roles/run.invoker`만([Cloud Scheduler 절](#cloud-scheduler운영자-human-승인-뒤)).
+- 운영자 개인 `gcloud` 계정: Scheduler 호출 계정 하나에 대한 `roles/iam.serviceAccountUser`. Scheduler job을 그 계정으로 만들기 위한 임시 권한이며 **전환 끝에 회수한다**(email은 저장소에 적지 않는다).
+
+runtime 계정의 bucket 권한은 수동 backup 실행의 upload 성공으로 object 생성이 허용됨을 확인했다. 어느 binding으로 허용되는지는 이 문서에 따로 기록하지 않았다.
+
+```bash
+# 운영자 계정의 임시 권한 부여와 회수. <운영자 email>은 저장소에 적지 않는다.
+gcloud iam service-accounts add-iam-policy-binding "$INVOKER" --project "$PROJECT" \
+  --member "user:<운영자 email>" --role roles/iam.serviceAccountUser
+gcloud iam service-accounts remove-iam-policy-binding "$INVOKER" --project "$PROJECT" \
+  --member "user:<운영자 email>" --role roles/iam.serviceAccountUser
+```
+
 ### 수동 실행과 결과 확인(운영자)
 
 Scheduler를 만들기 전에 각 job을 한 번 수동으로 실행해 확인한다. `--wait`는 실행이 끝날 때까지 기다린다.
@@ -292,8 +310,8 @@ gcloud storage ls -l "gs://$BACKUP_BUCKET/backups/neon/"
 ```
 
 - backup 성공은 `backup_completed` 줄과 bucket의 같은 이름 object 크기(`bytes`와 같음)로 판단한다. 실패하면 `backup_failed reason=` 값으로 단계(`pg_dump`, `empty_dump`, `unreadable_archive`, `metadata_token`, `upload_status status=<HTTP>`, `size_mismatch` 등)를 본다.
-- purge 결과는 `decision_purge_run`의 `outcome`·`purged`·`remaining`으로 판단한다. backend가 log를 text와 JSON 중 어느 형식으로 남기는지는 실행해 보고 위 `jq` 식을 맞춘다(미검증).
-- 실패한 task는 job 정의의 `maxRetries: 1`에 따라 한 번 더 실행된다. backup 재시도는 새 시각의 새 object를 만든다.
+- purge 결과는 `decision_purge_run`의 `outcome`·`purged`·`remaining`으로 판단한다. 2026-11-28·29 조회에서 purge 요약 줄은 `textPayload`로 남았다(`textPayload:decision_purge_run` 필터로 찾음, 관찰). 위 `jq` 식은 backend log 설정이 JSON으로 바뀌는 경우에 대비해 `jsonPayload.message`도 받는다. 그 key 이름은 확인하지 않았다.
+- 실패한 task는 job 정의의 `maxRetries: 1`에 따라 한 번 더 실행된다. backup 재시도는 새 시각의 새 object를 만든다. 재시도로 성공하면 실행(execution)은 성공으로 끝나므로, 첫 시도의 실패는 task 시도 기록과 `Container called exit(1)` log로만 보인다([사례](../../docs/troubleshooting/cloud-run-purge-neon-autosuspend.md)).
 
 ### Cloud Scheduler(운영자, human 승인 뒤)
 
@@ -317,16 +335,20 @@ schedule() {  # schedule <job 이름> <cron(UTC)>
     --oauth-token-scope https://www.googleapis.com/auth/cloud-platform
 }
 schedule decision-assistant-backup '0 3 * * *'
-schedule decision-assistant-purge '5 3 * * *'
+# backup이 깨운 Neon compute가 5분 유휴 뒤 일시중지되는 시각(03:05 무렵)을 피한다.
+schedule decision-assistant-purge '15 3 * * *'
 
-# 확인: 즉시 한 번 실행하고 상태를 본다.
+# 확인: 즉시 한 번 실행하고 상태를 본다. 강제 실행은 execution을 두 개 만들 수 있다(아래).
 gcloud scheduler jobs run decision-assistant-backup --project "$PROJECT" --location "$REGION"
 gcloud scheduler jobs describe decision-assistant-backup --project "$PROJECT" --location "$REGION" \
   --format 'value(state,lastAttemptTime,status)'
 ```
 
 - URI 형식(`https://run.googleapis.com/v2/projects/<project>/locations/<리전>/jobs/<job>:run`)과 `--http-method POST`·`--oauth-service-account-email`은 [Cloud Run 공식 문서 Execute jobs on a schedule](https://docs.cloud.google.com/run/docs/execute/jobs-on-schedule)의 예시와 같다. 그 문서에 따르면 Scheduler 리전은 job 리전과 같지 않아도 되지만, 여기서는 관리 위치를 줄이기 위해 같은 리전을 쓴다.
-- Scheduler의 재시도 설정은 기본값으로 둔다. 실패 재시도는 Cloud Run job의 `maxRetries`가 맡는다.
+- Scheduler의 재시도 설정은 기본값으로 둔다. 실패 재시도는 Cloud Run job의 `maxRetries`가 맡는다. 2026-11-28에 만든 두 Scheduler job에서 관찰한 기본값은 `attemptDeadline` 180s, `retryConfig`의 `maxRetryDuration` 0s, 최소 backoff 5s, 최대 backoff 3600s, `maxDoublings` 5다. Scheduler 호출 자체가 실패했을 때 이 값으로 어떻게 재시도하는지는 확인하지 않았다.
+- purge 시각 변경: 2026-11-28에는 purge를 `5 3 * * *`로 만들었다. 2026-11-29 첫 예약 실행에서 purge의 첫 task 시도가 기동 중 DB 연결 종료로 실패했고(재시도로 성공), 그 시각이 backup이 깨운 Neon compute의 자동 일시중지 시각과 같았다. 리드가 human 승인 아래 같은 날 기존 Scheduler job의 schedule을 `15 3 * * *`로 바꿨다(아래 update 명령, exit 0, 바꾼 뒤 다음 실행 예정 시각 `2026-11-30T03:15:00Z`를 조회로 확인). 새로 만들 때는 위 명령을, 이미 있는 job은 `gcloud scheduler jobs update http decision-assistant-purge --project "$PROJECT" --location "$REGION" --schedule '15 3 * * *'`를 쓴다. 경위와 판단 근거는 [사례](../../docs/troubleshooting/cloud-run-purge-neon-autosuspend.md)에 있다.
+- **강제 실행의 중복 execution(관찰, 원인 미상).** 2026-11-28 12:48 UTC 무렵 `gcloud scheduler jobs run`을 job마다 한 번씩 실행했더니 job마다 execution이 약 30초 간격으로 두 개 생겼다(backup `drqtt` 12:47:48·`crwmp` 12:48:20, purge `xwht8` 12:47:50·`2clrh` 12:48:20). 네 execution은 모두 성공했고 Scheduler log에는 job마다 시도가 두 번, 모두 HTTP 200으로 남았다. 2026-11-29 예약 실행은 job마다 execution이 하나였다. 강제 실행으로 확인할 때는 execution이 두 개 생길 수 있다고 보고 `executions list`로 개수를 확인한다.
+- 두 job은 중복 실행을 견딘다고 본다. backup은 실행마다 다른 시각 이름의 object를 `ifGenerationMatch=0`으로 새로 만들고, purge는 만료된 휴지통 결정만 지우므로 두 번째 실행은 남은 대상만 처리한다(코드와 위 관찰에서의 추론). 두 purge 실행이 겹쳐 같은 결정을 동시에 지우는 경우는 확인하지 않았다. 같은 날 직접 실행한 purge의 삭제 대상은 0건이었다.
 
 ### 복원 시험(운영자, Neon)
 
@@ -346,7 +368,7 @@ gcloud scheduler jobs describe decision-assistant-backup --project "$PROJECT" --
      pg_restore --exit-on-error --no-owner --no-acl --dbname=restore_check /work/backup.dump'
    ```
 
-   `--no-acl`이 필요한 이유(2026-11-28 관찰): 세션 제외 전 image가 만든 실제 Neon dump(`backups/neon/20261128T124826Z.dump`)를 일반 PostgreSQL 17에 `--exit-on-error --no-owner`로만 복원하면 `ALTER DEFAULT PRIVILEGES FOR ROLE cloud_admin IN SCHEMA public GRANT ALL ON SEQUENCES TO neon_superuser ...`에서 멈췄다. 이 문장은 Neon이 관리하는 role(`cloud_admin`, `neon_superuser`)을 참조하므로, 그 role이 없는 database에서는 실행할 수 없는 것으로 본다(추론, 오류 본문은 기록하지 않았다). `--no-acl`을 더하면 성공했고 table 29개의 행 수가 운영 DB와 같았다. `--no-acl`은 GRANT·REVOKE와 default privileges를 복원하지 않고, 객체 소유자를 복원을 실행한 role로 두는 것은 `--no-owner`다. 실제 장애 복구에서 원래 role에 준 권한 없이도 충분한지는 확인하지 않았다. [VM 문서](../README.md#백업복원과-삭제-재적용)의 복원 명령에는 `--no-owner`만 있다. Neon dump를 복원할 때는 이 명령을 쓴다.
+   `--no-acl`이 필요한 이유(2026-11-28 관찰): 세션 제외 전 image가 만든 실제 Neon dump(`backups/neon/20261128T124826Z.dump`)를 일반 PostgreSQL 17에 `--exit-on-error --no-owner`로만 복원하면 `ALTER DEFAULT PRIVILEGES FOR ROLE cloud_admin IN SCHEMA public GRANT ALL ON SEQUENCES TO neon_superuser ...`에서 멈췄다. 이 문장은 Neon이 관리하는 role(`cloud_admin`, `neon_superuser`)을 참조하므로, 그 role이 없는 database에서는 실행할 수 없는 것으로 본다(추론, 오류 본문은 기록하지 않았다). `--no-acl`을 더하면 성공했고 `public` table 29개의 행 수와 Flyway 버전 30이 운영 DB와 같았다(이 시험의 실행 방법은 아래 "2026-11-28 복원 시험" 참고). `--no-acl`은 GRANT·REVOKE와 default privileges를 복원하지 않고, 객체 소유자를 복원을 실행한 role로 두는 것은 `--no-owner`다. 실제 장애 복구에서 원래 role에 준 권한 없이도 충분한지는 확인하지 않았다. [VM 문서](../README.md#백업복원과-삭제-재적용)의 복원 명령에는 `--no-owner`만 있다. Neon dump를 복원할 때는 이 명령을 쓴다.
 
 3. branch에 원래 있던 `decision_assistant`와 복원한 `restore_check`의 table별 행 수와 Flyway 버전을 비교한다. branch는 백업 뒤에 만들었으므로 그 사이의 쓰기만큼 차이가 날 수 있다.
 
@@ -368,6 +390,8 @@ gcloud scheduler jobs describe decision-assistant-backup --project "$PROJECT" --
 
 4. 정리한다: `unset PGPASSWORD; rm -rf "$work"`, Neon console에서 restore branch를 삭제한다. 결과(대상 object, 복원 성공 여부, 차이)를 운영 기록에 남긴다.
 
+2026-11-28 복원 시험(관찰): 첫 복원 시험은 위 절차가 아니라 human이 그날 고른 방법으로 실행했다. dump `backups/neon/20261128T124826Z.dump`를 운영자 PC로 내려받아 외부 연결이 없는(`--network none`) 일회용 `postgres:17-alpine` container에 복원했고, 결과는 위 `--no-acl` 설명과 같다. 시험 뒤 dump, container, 임시 파일을 지웠다. 이 dump는 세션 제외 전 image가 만들었으므로 위 3단계의 세션 table 0행 확인은 해당하지 않는다. 문서의 기준 절차는 그대로 Cloud Shell과 Neon restore branch이며, 이 절차 자체는 아직 실행하지 않았다(아래 미검증).
+
 ## 확인한 항목과 미검증 항목
 
 확인함:
@@ -384,27 +408,38 @@ gcloud scheduler jobs describe decision-assistant-backup --project "$PROJECT" --
   - 배포 뒤 리드가 두 revision을 조회해 비교했다. spec에서 다른 값은 두 container의 image뿐이고 env 개수(backend 21, frontend 0), startup probe, `container-dependencies`, 최대 인스턴스 수, 서비스 계정이 같았다. `--container ... --image`만 지정한 update는 나머지 설정을 바꾸지 않았다.
   - 배포 뒤 서비스의 traffic 대상은 LATEST가 아니라 `decision-assistant-00003-yan`으로 고정돼 있다.
   - 배포 뒤 운영자가 새 revision을 로그인한 상태로 사용했다. 요청 log에는 결정 생성(201), 초안 저장과 추천 후보 변경(200), 페이지·API 조회(200)가 남았고 error 수준 container log는 없었다. 운영자는 이어서 예산 없이 만든 결정에서 비교 단계로 이동할 때 Next.js 기본 오류 화면이 나왔다고 보고했다. 원인 분석과 수정은 별도 PR에서 다룬다.
-- Cloud Run Job 자산(2026-11-28, 에이전트가 로컬과 인자 해석으로 확인. 실제 GCP 리소스는 만들지 않았다):
+- Cloud Run Job 자산(2026-11-28, 에이전트가 로컬과 인자 해석으로 확인. 이 확인 시점에는 실제 GCP 리소스를 만들지 않았다. 실제 구성의 확인은 아래 항목):
   - 로컬(Windows, Docker 29): backup image build, 실행 사용자 uid 10001. TLS를 켠 `postgres:17-alpine` container와 가짜 metadata·Storage server(Node)를 외부 연결이 없는 Docker network에 두고 실행했을 때 exit 0과 `backup_completed object=gs://test-bucket/backups/neon/<시각>.dump bytes=7309`. 가짜 server가 받은 요청은 `POST /upload/storage/v1/b/test-bucket/o?uploadType=media&ifGenerationMatch=0&name=backups%2Fneon%2F<시각>.dump`, `Authorization: Bearer <token>`, 본문 7309 byte였다. 받은 본문을 `pg_restore --exit-on-error --no-owner`로 새 database에 복원해 두 table의 행 수(120, 345)와 내용 hash가 원본과 같았다.
   - 실패 경로(모두 exit 1, upload 전 단계는 upload 요청 없음): 틀린 비밀번호(`reason=pg_dump`), Storage 412·403·500(`reason=upload_status status=<code>`), 응답 크기 불일치(`reason=size_mismatch`), 빈 dump(`reason=empty_dump`), archive가 아닌 dump(`reason=unreadable_archive`), `PGSSLMODE=disable`, 시험 flag 없는 주소 변경, 비밀번호 env 없음, metadata server 접속 불가.
   - gcloud 570.0.0(클라우드 작업 공간, API 접속 차단 환경)에서 가짜 값으로 render한 두 job 정의가 `gcloud run jobs replace`의 YAML·schema 해석을 통과해 API 호출 단계까지 갔다. 모르는 field를 넣으면 `Failed to parse value(s) in protobuf [Job]`로 거부되는 것도 확인했다. workflow의 `jobs describe --format=value(metadata.name)`, `jobs describe --format=json`, `jobs update --quiet --image <digest>`와 이 절의 `scheduler jobs create http`, `run jobs add-iam-policy-binding`, `run jobs execute --wait`, `run jobs executions list`, `scheduler jobs run`, `storage buckets add-iam-policy-binding`도 같은 방식으로 인자 해석을 통과했다.
   - `update-job-images.sh`를 가짜 `gcloud`로 실행: 정상 갱신, job 없음(`Cannot find job`), 권한 거부, 갱신 거부, 갱신 뒤 image 불일치를 각각 "갱신함"·"건너뜀(job 없음)"·"건너뜀(job 조회 실패...)"·"실패(...)"로 기록하고 항상 exit 0. describe의 env 값은 출력하지 않았다.
   - Git Bash에서 이 절의 `render` 함수(빈 값·남은 placeholder 메시지 포함)와 `restore-counts.sql`의 비교(같으면 "차이 없음", 행을 지우면 차이 감지)를 가짜 값과 로컬 DB로 실행했다.
 - 세션 데이터 제외(2026-11-28, 에이전트가 로컬에서 확인. Windows, Docker 29): 외부 연결이 없는 Docker network에 TLS를 켠 `postgres:17-alpine`과 가짜 metadata·Storage server를 두고, V3 migration과 같은 모양의 세션 두 table과 일반 table에 행을 넣은 뒤 새로 build한 backup image를 그대로 실행했다. exit 0, `backup_completed`. 받은 dump의 `pg_restore --list`에는 네 table 정의가 모두 있고 `TABLE DATA`는 세션이 아닌 두 table에만 있었다. `pg_restore --exit-on-error --no-owner --no-acl`로 새 database에 복원한 결과 `spring_session` 3 → 0, `spring_session_attributes` 6 → 0, `decisions` 5 → 5(내용 hash 같음), `flyway_schema_history` 1 → 1이었고 세션 table의 index 5개(PK index 2개 포함)와 제약 3개(PK 2개, FK 1개)가 남았다. 위 3단계 비교 명령의 `grep`·`diff` 부분은 클라우드 작업 공간의 bash에서 이 행 수 출력을 넣어 "세션 table 외 차이 없음"과 두 세션 table 0행을 내고, 일반 table 행 수를 바꾸면 차이를 내는 것을 확인했다.
+- Cloud Run Job·Scheduler 실제 구성(2026-11-28-29, 리드가 human 승인 아래 만들고 실행):
+  - 생성: 두 job을 template에서 현재 서비스의 값으로 render해 `jobs replace`로 만들었다. 실행 계정과 secret version, IAM은 위 [리소스 목록](#구성)과 [IAM 절](#iam리드가-human-승인-아래-부여)에 있다.
+  - backup 수동 실행(`jobs execute --wait`, 2026-11-28): 약 16초에 성공, `backup_completed object=gs://<bucket>/backups/neon/20261128T124438Z.dump bytes=92682`(bucket 이름은 이 문서에 적지 않는다). runtime 계정의 bucket 권한으로 `ifGenerationMatch=0` 생성 전용 upload가 허용됐고 응답 크기 확인(`size_mismatch` 없음)을 통과했다. `postgres:17-alpine`의 `pg_dump`가 Neon에 TLS로 접속했다.
+  - purge 수동 실행(`jobs execute --wait`, 2026-11-28): 성공. 실제 `oidc` profile과 `gcp` secrets mode로 28.6초에 기동했고 `product_event=decision_purge_run outcome=success purged=0 remaining=0`을 남겼다. Tomcat·Flyway log 줄은 없었다. 지금 env 구성으로 일회 실행 mode가 기동·종료된다.
+  - Scheduler 강제 실행(`scheduler jobs run`, 2026-11-28 12:48 UTC 무렵): job마다 execution이 두 개 생겼고 모두 성공했다(위 [Cloud Scheduler 절](#cloud-scheduler운영자-human-승인-뒤)). Scheduler 호출 계정의 job 수준 `roles/run.invoker`로 `asia-southeast1` Scheduler의 `:run` 호출(overrides 없음)이 HTTP 200으로 허용됐다.
+  - 복원 시험(2026-11-28): `20261128T124826Z.dump`를 운영자 PC의 일회용 container에 복원했다. `--no-owner`만으로는 Neon role의 default privileges 문장에서 실패했고 `--no-acl`을 더해 성공했으며, `public` table 29개의 행 수와 Flyway 버전 30이 운영 DB와 같았다([복원 시험 절](#복원-시험운영자-neon)).
+  - `v0.2.3` 배포(2026-11-28 14:48, revision `decision-assistant-00009-wit`): workflow의 job image 갱신이 처음으로 두 job 모두 "갱신함"이었고, 두 job의 image가 릴리스의 digest와 같았다. 배포용 계정의 job 수준 권한과 runner의 backup image build·push가 동작했다.
+  - 세션 저장과 백업 제외(2026-11-28, `v0.2.3` 뒤): human이 로그인한 뒤 `spring_session`에 1행(principal 설정, `max_inactive_interval` 604800, attribute `SPRING_SECURITY_CONTEXT`)이 있었다. 새 image로 수동 실행한 backup의 `20261128T145311Z.dump`(92,039 byte)는 `pg_restore --list`에 두 세션 table의 TABLE·CONSTRAINT·INDEX·FK 항목이 있고 그 table의 TABLE DATA는 없었다(TABLE DATA 27개, table 29개). 실제 운영 DB의 세션 행이 백업에서 빠진다.
+  - 첫 예약 실행(2026-11-29): backup은 execution 하나(`qvtr7`, 03:00:09 시작, Scheduler 시도 HTTP 200)로 `backups/neon/20261129T030029Z.dump`(92,039 byte)를 만들었다. purge는 execution 하나(`v8v2x`, 03:05:09 시작)가 두 번째 task 시도에서 성공했다. 첫 시도는 기동 중 DB 연결이 닫혀 실패했고 `maxRetries: 1`의 재시도가 흡수했다([사례](../../docs/troubleshooting/cloud-run-purge-neon-autosuspend.md)). 같은 날 purge 시각을 03:15로 옮겼다.
 
 미검증:
 
-- Cloud Run Job 전반: 실제 job 생성(`jobs replace`), 실제 실행, Scheduler 호출. 특히 다음은 실제 실행으로만 확인할 수 있다.
-  - `roles/storage.objectCreator`만으로 `ifGenerationMatch=0` upload가 허용되고 응답에 `size`가 오는지. 오지 않으면 script가 `size_mismatch`로 실패한다.
+- Cloud Run Job 전반에서 아직 실제로 확인하지 않은 것:
+  - purge 시각 변경(03:15)의 효과. 변경 뒤의 예약 실행을 아직 관찰하지 않았다.
+  - 강제 실행(`scheduler jobs run`)이 execution을 두 개 만든 원인. 예약 실행에서는 하나였다.
+  - runtime 계정의 bucket 권한이 `roles/storage.objectCreator` 하나뿐인지. upload 성공으로는 생성이 허용된다는 것만 안다.
   - 없는 job을 job 수준 권한만 가진 배포용 계정이 조회할 때의 오류가 NOT_FOUND인지 권한 거부인지(둘 다 "건너뜀"으로 기록하지만 문구가 다르다). 실제 NOT_FOUND 오류 문구(`Cannot find job`)도 확인하지 않았다.
-  - `gcloud run jobs update --image`가 image 외의 job 설정을 바꾸지 않는지(서비스는 두 번째 실행에서 확인했다).
-  - `roles/run.invoker`가 overrides 없는 `:run`만 허용하는지, Cloud Scheduler가 `asia-southeast1`에서 쓸 수 있는지, `gcloud run jobs execute --wait`가 실패한 실행에서 0이 아닌 값으로 끝나는지.
-  - Neon(PostgreSQL 17)에 `postgres:17-alpine`의 `pg_dump`가 TLS로 접속하는지, Neon restore branch의 role이 `createdb`를 할 수 있는지.
-  - 실제 운영 DB의 dump에서 세션 두 table의 행이 빠지는지. 승인된 다음 배포로 새 backup image가 job에 들어간 뒤 첫 실행과 복원 시험에서 확인한다.
-  - purge job의 env 구성이 일회 실행 mode에서 충분한지. 특히 `DECISION_ASSISTANT_ALLOWED_EMAILS`는 비어 있으면 기동이 실패하는 bean이 있어 남겼고, 그 mode에서 해당 bean이 만들어지지 않으면 뺄 수 있다.
+  - `gcloud run jobs update --image`가 image 외의 job 설정을 바꾸지 않는지(서비스는 두 번째 실행에서 확인했다). `v0.2.3`에서는 image가 digest와 같은 것만 확인했다.
+  - `roles/run.invoker`가 overrides 있는 `:run`을 거부하는지, `gcloud run jobs execute --wait`가 실패한 실행에서 0이 아닌 값으로 끝나는지, Scheduler 호출 자체가 실패했을 때의 재시도 동작.
+  - 기준 복원 절차(Cloud Shell과 Neon restore branch) 자체. Neon restore branch의 role이 `createdb`를 할 수 있는지 포함. 2026-11-28 시험은 다른 방법이었다.
+  - 세션 제외 뒤 dump를 실제로 복원했을 때 세션 table이 0행으로 남는지. 운영 dump는 `pg_restore --list`까지만 확인했다(로컬 시험은 위 항목).
+  - purge job의 `DECISION_ASSISTANT_ALLOWED_EMAILS`를 뺄 수 있는지. 비어 있으면 기동이 실패하는 bean이 있어 남겼고, 일회 실행 mode에서 해당 bean이 만들어지지 않으면 뺄 수 있다.
 - 비용: job 실행의 vCPU·메모리 사용은 Cloud Run 무료 범위 안으로 예상하지만 측정하지 않았다. backup job(asia-southeast1)에서 bucket(US-CENTRAL1)으로의 지역 간 전송과 Neon의 외부 전송량이 0원으로 유지되는지는 확인하지 않았다.
-- workflow의 job 관련 변경: runner에서의 backup image build·push, `Update job images` 단계, 그 결과가 `deploy` job output을 거쳐 릴리스 노트에 들어가는지. 승인된 실제 실행 전에는 확인할 수 없다.
-- 실패 경로의 실제 동작: 후보 smoke 실패 시 traffic 유지, 공개 주소 smoke 실패 시의 안내, rollback 명령. 두 실행 모두 이 경로를 지나지 않았다.
+- workflow의 job 갱신이 "실패"일 때의 실제 기록과 동작. 실제로 기록된 결과는 `v0.2.2`의 "건너뜀(job 조회 실패: job이 없거나 조회 권한이 없음)"(job 생성 전)과 `v0.2.3`의 "갱신함(decision-assistant-purge)"·"갱신함(decision-assistant-backup)"뿐이다(두 Release의 릴리스 노트로 확인).
+- 실패 경로의 실제 동작: 후보 smoke 실패 시 traffic 유지, 공개 주소 smoke 실패 시의 안내, rollback 명령. 첫 두 실행은 이 경로를 지나지 않았다.
 - 새 revision에서의 로그아웃·재로그인, 계정 간 격리. workflow의 smoke는 `/login`과 미인증 `/api/v1/me`만 본다.
 - traffic이 특정 revision에 고정된 상태에서 `services replace`가 traffic을 어떻게 두는지.
 - runner의 Docker가 push하는 manifest 형식(로컬은 containerd image store라 OCI index였다).
