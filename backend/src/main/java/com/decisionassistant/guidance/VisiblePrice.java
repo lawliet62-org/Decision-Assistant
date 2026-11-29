@@ -76,9 +76,12 @@ final class VisiblePrice {
                         : !button.text().equals(expected + " - 장바구니") ? "BUTTON_PRICE_OR_LABEL_MISMATCH" : "BUTTON_DISABLED";
             }
             // 고정 단계와 개수만 기록한다. 페이지 문구·가격·원문은 로그에 넣지 않는다.
+            // 같은 컨테이너의 정상·할인 가격 표시와 서로 다른 구매 영역을 구분할 수 있도록 개수만 추가한다.
+            var containers = purchase.stream().map(org.jsoup.nodes.Element::parent).distinct().count();
+            var discounted = doc.select("p[aria-label^='할인된 가격']").size();
             org.slf4j.LoggerFactory.getLogger(VisiblePrice.class).warn(
-                    "marshall_visible_price_check sku={} stage={} regularMatches={} purchaseAreas={}",
-                    sku, stage, regular.size(), purchase.size());
+                    "marshall_visible_price_check sku={} stage={} regularMatches={} purchaseAreas={} purchaseContainers={} pageDiscountLabels={}",
+                    sku, stage, regular.size(), purchase.size(), containers, discounted);
         }
         String confirmed = null;
         for (var text : rows) {

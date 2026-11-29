@@ -48,6 +48,27 @@ class SennheiserProductVerifierTest {
         assertThat(SennheiserProductVerifier.nameForCanonical(CANONICAL + "#other")).isEmpty();
         assertThat(OfficialProductParser.inspect(URL, new WebEvidenceProvider.Page("", "", event, URL), Instant.now()).product()).isNull();
     }
+    @Test void rejectionLogsOnlyFixedStageAndCounts() {
+        var html = fixture();
+        try (var logs = new LogCapture(SennheiserProductVerifier.class)) {
+            assertThat(SennheiserProductVerifier.price(html)).isPresent();
+            assertThat(logs.messages()).isEmpty();
+            // 직접 HTTP 응답처럼 판매처 script가 최종가를 아직 삽입하지 않은 경우
+            assertThat(SennheiserProductVerifier.price(html.replace("<span class='senn-final-price'>₩429,000</span>", ""))).isEmpty();
+            assertThat(SennheiserProductVerifier.price(html.replace("<span class='senn-final-price'>₩429,000</span>",
+                    "<span class='senn-final-price'>₩429,000</span><span class='senn-final-price'>₩429,000</span>"))).isEmpty();
+            assertThat(SennheiserProductVerifier.price(html.replace("₩429,000", "₩399,000"))).isEmpty();
+            assertThat(SennheiserProductVerifier.price(html.replaceFirst("InStock", "OutOfStock"))).isEmpty();
+            assertThat(SennheiserProductVerifier.price(html.replace("바로 구매하기", "품절"))).isEmpty();
+            assertThat(logs.messages()).containsExactly(
+                    "sennheiser_price_check product_no=731 stage=FINAL_PRICE_AREA finalPriceAreas=0",
+                    "sennheiser_price_check product_no=731 stage=FINAL_PRICE_AREA finalPriceAreas=2",
+                    "sennheiser_price_check product_no=731 stage=FINAL_PRICE_MISMATCH",
+                    "sennheiser_price_check product_no=731 stage=VARIANT_OFFER",
+                    "sennheiser_price_check product_no=731 stage=BUY_BUTTON buyButtons=1");
+            assertThat(logs.messages()).allSatisfy(text -> assertThat(text).doesNotContain("429,000", "399,000", "크림", "<"));
+        }
+    }
     @Test void requiresSameModelColorOptionsStockAndUnconditionalPrice() {
         var html = fixture();
         assertThat(inspect(html).product().offer().price()).isEqualByComparingTo("429000");

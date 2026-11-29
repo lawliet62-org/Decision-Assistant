@@ -50,6 +50,7 @@
 - [AI 품질 문제의 원인을 분리하는 방법](ai-quality-diagnosis.md): 수집·입력·추출·검증·표현을 구분하는 진단 절차
 
 - [공식 판매처의 페이지 변경과 실제 갱신 실패](catalog-source-drift.md): 판매 종료·상품명 identity 변경·구매 가격 표현을 구분한 진단
+- [가격 검증 실패의 거절 단계 진단](catalog-price-rejection-stages.md): 할인 기간 경계·할인 종료 라벨·같은 영역의 정상가와 할인가·품절 구분, 직접 HTTP·로컬 렌더링 대조와 단일 필드 치환
 
 ## 자율 작성 기준
 
