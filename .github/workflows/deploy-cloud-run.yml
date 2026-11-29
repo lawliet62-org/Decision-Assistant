@@ -138,17 +138,19 @@ jobs:
           backend/gradlew -p backend bootJar
 
       # GCP 인증 전에 build해 build context에 인증 파일(gha-creds-*.json)이 생기기 전 상태로 image를 만든다.
+      # --provenance=false --sbom=false: attestation manifest와 그것을 묶는 image index 없이 tag마다 image manifest
+      # 하나만 push해, cleanup policy가 세는 version 수가 릴리스 수와 같게 한다(deploy/cloudrun/README.md).
       - name: Build images
         run: |
-          docker build --platform linux/amd64 \
+          docker build --platform linux/amd64 --provenance=false --sbom=false \
             --label "org.opencontainers.image.revision=$GITHUB_SHA" \
             -t "$REPOSITORY/backend:$GITHUB_SHA" -f deploy/backend.Dockerfile .
-          docker build --platform linux/amd64 \
+          docker build --platform linux/amd64 --provenance=false --sbom=false \
             --label "org.opencontainers.image.revision=$GITHUB_SHA" \
             --build-arg BACKEND_URL=http://localhost:8080 \
             -t "$REPOSITORY/frontend:$GITHUB_SHA" -f deploy/frontend.Dockerfile .
           # 백업 job image. build context는 script가 있는 디렉터리뿐이다.
-          docker build --platform linux/amd64 \
+          docker build --platform linux/amd64 --provenance=false --sbom=false \
             --label "org.opencontainers.image.revision=$GITHUB_SHA" \
             -t "$REPOSITORY/backup:$GITHUB_SHA" -f deploy/cloudrun/backup/Dockerfile deploy/cloudrun/backup
 
