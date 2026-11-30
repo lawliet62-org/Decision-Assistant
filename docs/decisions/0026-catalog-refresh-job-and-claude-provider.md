@@ -1,6 +1,6 @@
 # ADR 0026: 운영 카탈로그 갱신 job, Claude API 전환과 Claude Code 예약 점검
 
-- 상태: Accepted (방향·정책), 구현·운영 활성화 미완료
+- 상태: Accepted (방향·정책), 구현·운영 활성화 일부 완료(2026-11-30 운영 카탈로그 갱신 job 생성·첫 실행. Claude adapter·조사 실행기와 Claude Code 예약 점검의 실제 실행은 미완료)
 - 날짜: 2026-11-29
 - 승인: repository owner(human)가 2026-11-29에 결정 1-5와 아래 미결 결정 1-7을 정했다. 운영 리소스 생성(Cloud Run Job, Cloud Scheduler, Secret, IAM)과 각 후속 구현 PR의 병합·배포는 이 ADR에 포함하지 않으며 각각 별도로 human이 승인한다.
 
@@ -40,7 +40,7 @@
 | 실행 주기 | 6시간마다, 예: `45 */6 * * *`(UTC, 00:45·06:45·12:45·18:45) | 아래 "주기 근거" |
 | Scheduler | 무료 3개 중 마지막 1개를 쓴다 | 가격과 사양을 Scheduler job 둘로 나누면 무료 범위를 넘는다. 그래서 한 job이 둘 다 처리한다. 이후 다른 예약 기능을 추가하려면 job 통합이나 비용을 다시 결정해야 한다 |
 | env | `DECISION_ASSISTANT_CATALOG_ENABLED=true`, `DECISION_ASSISTANT_CATALOG_REFRESH_ENABLED=true`, `DECISION_ASSISTANT_CATALOG_SPEC_REFRESH_ENABLED=true`, `DECISION_ASSISTANT_WEB_ENABLED=true`, `FIRECRAWL_SECRET_VERSION=<숫자>`, `DECISION_ASSISTANT_CATALOG_MONTHLY_LIMIT=500`, AI·search·reminders는 `false` | purge job과 같은 DB·Auth0·Secret 구성을 쓴다. Hikari pool은 작게(예: 2) 둔다. CT06 직접 HTTP(`DECISION_ASSISTANT_CATALOG_QCY_DIRECT_ENABLED`)는 운영에서 켜지 않는다(미결 결정 3) |
-| Firecrawl 키 | Prod Secret Manager에 `firecrawl-api-key`를 새로 만들고 job 실행 계정에 그 secret 하나에 대한 접근만 준다 | Secret 생성과 IAM 변경은 운영자(human 승인) 작업이다. 실행 계정은 기존 runtime 계정을 재사용한다(Firecrawl 결제 수단 조건은 미결 결정 4) |
+| Firecrawl 키 | Prod Secret Manager에 `firecrawl-api-key`를 새로 만들고 job 실행 계정에 그 secret 하나에 대한 접근만 준다 | Secret 생성과 IAM 변경은 운영자(human 승인) 작업이다. 실행 계정은 기존 runtime 계정 재사용이 기본안이고 Firecrawl 결제 수단이 등록돼 있으면 전용 계정을 쓴다(미결 결정 4). 2026-11-30 결제 수단이 등록돼 있어 전용 계정을 쓴다 |
 | 재시도·시간 상한 | `maxRetries: 1`, `timeoutSeconds: 3600` | 확정. 최악의 경우 가격 30개 × (Firecrawl 응답 대기 50초 + 연결 3초) = 1,590초, 사양 24개 × 15초 = 360초, 기동 약 60초로 합계 약 2,010초다(설정값 기준 계산). 재시도는 `claimNext`로 아직 기한인 제품만 고르고, 사양은 7일 예약을 외부 요청 전에 commit하므로 이미 시도한 제품을 다시 호출하지 않는다(코드 기준). 중단된 제품은 `ATTEMPTED` 관측과 예약 1회를 남기며 48시간 뒤 다시 시도된다 |
 | 종료 코드 | 실행 자체가 끝나면 0(개별 제품의 검증 실패 포함), DB·Secret·기동 실패는 1 | 확정. 검증 실패는 정상 결과로 관측에 남는다. 가격 단계나 사양 worker 밖으로 나온 예외(source 예외는 worker 안에서 흡수되므로 DB 오류 등), 월 사용량 조회 실패가 있으면 나머지 단계를 실행한 뒤 1이다 |
 | manifest | job은 manifest를 등록하지 않고 Web 서비스가 등록한 DB 상태를 쓴다 | job mode에서 `CatalogImporter`가 꺼져 있다. 배포 workflow는 공개 주소 smoke 통과 뒤 job image를 바꾸므로 그때는 새 revision이 이미 기동해 manifest를 등록했다고 본다(추론, 확인 필요) |
@@ -118,12 +118,13 @@
 2. **Claude Code PR 생성 주체와 CI 트리거.** Claude Code 전용 GitHub App을 새로 만든다. 권한은 `contents`·`pull_requests` 쓰기만이며 `workflows` 권한은 주지 않는다. private key는 GitHub environment secret에 두고 `actions/create-github-app-token`으로 실행마다 짧은 수명의 token을 발급한다. App token으로 만든 PR은 CI `validate`를 실행한다. 기존 dev agent App(KMS 서명) 재사용은 Actions에서 dev 프로젝트로의 WIF가 새로 필요해 채택하지 않는다.
 3. **운영 CT06 직접 HTTP 수집.** 켜지 않는다. 월 16회 감소는 크지 않다. CT06도 Firecrawl 경로로 조회하며, 이 경로의 통과 여부는 확인되지 않았으므로 운영 job 첫 실행 결과로 다시 판단한다.
 4. **job 실행 서비스 계정.** 기존 runtime 서비스 계정을 재사용한다. 같은 계정의 Web 서비스는 이미 더 민감한 `db-password`·`auth0-client-secret`을 읽으며, 휴지통 삭제·백업 job도 같은 선례(2026-11-28)를 따른다. 단, Firecrawl 계정에 결제 수단이 등록돼 있으면 키 유출 시 과금 위험이 있으므로 운영자가 이를 확인하고, 등록돼 있으면 전용 계정으로 바꾼다.
+   - 2026-11-30 human 결정: 운영자가 Firecrawl 계정에 결제 수단을 등록했으므로(human 제공 정보) 위 조건에 따라 전용 서비스 계정 `decision-assistant-catalog@decision-assistant-prod.iam.gserviceaccount.com`으로 실행한다. 이 계정에는 project 수준 역할 없이 `db-password`·`auth0-client-secret`·`firecrawl-api-key` 각각의 secret 수준 `roles/secretmanager.secretAccessor`만 주고, 배포용 계정에는 job image 갱신을 위해 이 계정 하나에 대한 `roles/iam.serviceAccountUser`를 준다. 기존 runtime 계정에는 Firecrawl 키 권한을 주지 않는다. 승인된 배포 workflow는 이 계정으로 code를 실행할 수 있어 결과적으로 Firecrawl 키에 접근할 수 있으며, 이는 기존 runtime 계정과 같은 수준이다. 배포용 계정의 `actAs`를 빼는 방식은 배포마다 job image 갱신이 실패하고 운영자가 수동으로 맞추지 않으면 schema 변경 뒤 job이 오래된 code로 실행될 위험이 있어 채택하지 않았다. 같은 날 운영자가 이 구성으로 job을 만들었다([Cloud Run 배포 문서](../../deploy/cloudrun/README.md#카탈로그-갱신-job)).
 5. **Claude 조사 실행기의 실행 상한.** Claude 단가 기준으로 다시 정한다. 과제당 예약 $0.5, 월 5개 슬롯, 조사 실행기 전체 월 $5. 월 $100의 배분 기준은 조사 실행기 $5, Claude Code 예약 실행 $40(주 1회, 회당 상한 약 $8), 결정 보조 AI $40, 여유 $15다. 용도별 Anthropic Console workspace와 월 지출 한도를 둔다. 금액은 2026-11-29 추정이며 웹 검색 단가 등은 구현 PR에서 공식 가격표로 확인한다.
 6. **Claude 사용 시 데이터 고지.** 데이터 이용 안내를 갱신한다. Claude adapter 구현 PR에서 Anthropic API의 보존 조건을 공식 문서로 확인해 반영하며, 운영 AI 활성화 전에 완료한다. `AiDataPolicy` 민감정보 확인의 적용 범위와 보존 조건 고지 방식은 개인정보·외부 전송 경계이므로 그 PR 전에 human 결정을 받는다(아직 미결).
 7. **개발 Firecrawl 사용 기록 위치.** 사용량 원장 `docs/evaluations/firecrawl-dev-usage.md`를 두고 실행마다 일시·목적·제품·호출 수·크레딧 전후·관련 PR을 한 줄씩 추가한다. 회차별 평가 문서는 서술과 분석을 담고 원장 항목을 링크한다. 원장은 Firecrawl `/team/credit-usage` 잔여량과 대조해 출처 미상 사용을 찾는 데 쓴다.
 
 ## 후속 구현 순서
 
-1. 카탈로그 갱신 job mode(`refresh-catalog` 제안)와 Cloud Run Job template, 배포 workflow의 job image 갱신 추가, 운영 절차 문서. 결정 3의 실패 원인 수정은 제품별로 별도 PR에서 할 수 있다. 실제 job·Scheduler·Secret·IAM 생성은 그 뒤 운영자가 human 승인 아래 한다.
+1. 카탈로그 갱신 job mode(`refresh-catalog` 제안)와 Cloud Run Job template, 배포 workflow의 job image 갱신 추가, 운영 절차 문서. 결정 3의 실패 원인 수정은 제품별로 별도 PR에서 할 수 있다. 실제 job·Scheduler·Secret·IAM 생성은 그 뒤 운영자가 human 승인 아래 한다. 2026-11-30 human 운영자가 전용 실행 계정과 IAM, Cloud Run Job, Cloud Scheduler job을 만들고 첫 수동 실행을 마쳤다(Secret은 이미 있었다. 결과는 [Cloud Run 배포 문서](../../deploy/cloudrun/README.md#카탈로그-갱신-job)).
 2. OpenAI 경로 비활성화와 Claude adapter·조사 실행기. 실제 Claude API 호출 검증은 2026-12-03 KST 이후.
 3. Claude Code 예약 workflow(미결 결정 1·7-2 반영). 전용 GitHub App, Neon 읽기 role, environment secret 생성은 운영자(human 승인) 작업이다. workflow와 절차는 구현했고([Claude Code 예약 점검](../catalog-claude-review.md)), environment `claude-code-scheduled`·App·읽기 role과 그 secret은 운영자가 만들었다. `ANTHROPIC_API_KEY` 등록과 첫 수동 실행은 2026-12-03 KST 이후다.
