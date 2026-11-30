@@ -1,5 +1,27 @@
 {
   "model": "opus",
+  "enabledMcpjsonServers": ["context7"],
+  "enabledPlugins": {
+    "browser-use@anthropic-plugin-directory": false,
+    "cowork-plugin-management@anthropic-plugin-directory": false,
+    "data@anthropic-plugin-directory": false,
+    "design@anthropic-plugin-directory": false,
+    "desktop-commander@anthropic-plugin-directory": false,
+    "engineering@anthropic-plugin-directory": false,
+    "exa@anthropic-plugin-directory": false,
+    "github@anthropic-plugin-directory": false,
+    "marketing@anthropic-plugin-directory": false,
+    "nimble@anthropic-plugin-directory": false,
+    "pdf-viewer@anthropic-plugin-directory": false,
+    "prisma@anthropic-plugin-directory": false,
+    "product-management@anthropic-plugin-directory": false,
+    "productivity@anthropic-plugin-directory": false,
+    "superpowers@anthropic-plugin-directory": false,
+    "twilio-developer-kit@anthropic-plugin-directory": false,
+    "wix@anthropic-plugin-directory": false,
+    "fastly-agent-toolkit@knowledge-work-plugins": false,
+    "learn-with-coursera@knowledge-work-plugins": false
+  },
   "hooks": {
     "SessionStart": [
       {

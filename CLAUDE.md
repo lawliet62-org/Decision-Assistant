@@ -12,6 +12,14 @@
 - subagent는 리드의 worktree를 공유한다. `isolation: worktree`는 쓰지 않는다. 리드가 subagent별 파일 소유 범위를 나눠 배정하고 통합을 책임진다.
 - 같은 worktree에서 Gradle 검증을 동시에 실행하지 않는다. 결과 파일이 충돌한다([사례](docs/troubleshooting/parallel-gradle-test-output.md)). subagent를 병렬로 돌릴 때는 리드가 검증 순서를 지정하고, 통합 후 전체 검증을 리드가 책임진다.
 
+## cloud 세션
+
+`CLAUDE_CODE_REMOTE=true`인 세션에만 적용한다. 근거는 [ADR 0027](docs/decisions/0027-claude-code-extensions-and-cloud-sessions.md)이다.
+
+- container가 세션 하나에 격리돼 있으므로 worktree를 만들지 않고, 하네스가 지정한 branch를 이름을 바꾸지 않고 쓴다. 위 절의 worktree 생성과 branch 이름 변경은 적용하지 않는다.
+- GitHub 인증은 `AGENTS.md`의 helper 대신 세션이 제공하는 이 repository 범위의 GitHub 프록시(`gh api`, `git fetch`·`push`)만 쓴다. commit 작성자는 세션 설정을 그대로 쓰고 bot 작성자를 적용하지 않는다.
+- GitHub MCP나 개인 token 같은 다른 경로는 쓰지 않는다.
+
 ## 리드 세션
 
 이 절은 리드 세션에만 적용하며 subagent에는 적용하지 않는다.
