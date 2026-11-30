@@ -1,0 +1,186 @@
+# ADR 0026 결정 5: Claude Code를 주 1회 실행해 카탈로그 점검 결과를 PR로만 남긴다. 절차는 docs/catalog-claude-review.md.
+# 비밀 격리: export job만 CATALOG_READER_DATABASE_URL, claude job은 ANTHROPIC_API_KEY와 읽기 전용 기본 token, pull-request job만 App key를 쓴다.
+# 이 파일의 job·secret·권한 경계는 scripts/catalog-claude-review-workflow.test.mjs가 검사한다.
+name: 카탈로그 Claude Code 점검
+on:
+  schedule:
+    # 화요일 09:23 UTC(18:23 KST). 운영 갱신 job(6시간마다 45분, 최대 1시간), 03:00 backup, 03:15 purge와 겹치지 않는다.
+    - cron: '23 9 * * 2'
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: catalog-claude-review
+  cancel-in-progress: false
+jobs:
+  preflight:
+    runs-on: ubuntu-latest
+    timeout-minutes: 2
+    environment: claude-code-scheduled
+    outputs:
+      enabled: ${{ steps.check.outputs.enabled }}
+    steps:
+      - name: Anthropic API 키 등록 여부 확인
+        id: check
+        env:
+          HAS_ANTHROPIC_KEY: ${{ secrets.ANTHROPIC_API_KEY != '' }}
+          IS_MAIN: ${{ github.ref == 'refs/heads/main' }}
+        run: |
+          if [ "$IS_MAIN" != "true" ]; then
+            echo "enabled=false" >> "$GITHUB_OUTPUT"
+            echo "::notice::main branch에서만 실행합니다. 점검을 건너뜁니다."
+          elif [ "$HAS_ANTHROPIC_KEY" != "true" ]; then
+            echo "enabled=false" >> "$GITHUB_OUTPUT"
+            echo "::notice::ANTHROPIC_API_KEY가 등록되지 않아 점검을 건너뜁니다."
+            echo "ANTHROPIC_API_KEY 미등록으로 건너뜀(DB 내보내기·Claude 실행 없음)" >> "$GITHUB_STEP_SUMMARY"
+          else
+            echo "enabled=true" >> "$GITHUB_OUTPUT"
+          fi
+
+  export:
+    needs: preflight
+    if: needs.preflight.outputs.enabled == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    environment: claude-code-scheduled
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: '22'
+      - name: 카탈로그 상태 읽기 전용 내보내기
+        env:
+          CATALOG_READER_DATABASE_URL: ${{ secrets.CATALOG_READER_DATABASE_URL }}
+        run: |
+          psql --version
+          mkdir -p "$RUNNER_TEMP/catalog-status"
+          node scripts/catalog/export-catalog-status.mjs "$RUNNER_TEMP/catalog-status/catalog-status.json"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: catalog-status
+          path: ${{ runner.temp }}/catalog-status/catalog-status.json
+          if-no-files-found: error
+          retention-days: 1
+
+  claude:
+    needs: export
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    environment: claude-code-scheduled
+    outputs:
+      has_changes: ${{ steps.collect.outputs.has_changes }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: catalog-status
+          path: .catalog-review
+      - name: 입력 파일을 변경 대상에서 제외하고 Claude 인자 준비
+        id: args
+        run: |
+          echo ".catalog-review/" >> .git/info/exclude
+          {
+            echo "value<<CLAUDE_ARGS_EOF"
+            node scripts/catalog/claude-review.mjs claude-args
+            echo "CLAUDE_ARGS_EOF"
+          } >> "$GITHUB_OUTPUT"
+      - name: Claude Code 점검
+        id: claude
+        uses: anthropics/claude-code-action@4411a9e9b0283becf4b924f7bce360fd7756c78c # v1.0.290
+        with:
+          anthropic_api_key: ${{ secrets.ANTHROPIC_API_KEY }}
+          # 기본 GITHUB_TOKEN(contents: read)만 준다. 생략하면 action이 OIDC(id-token: write)로 token을 받으려 한다.
+          github_token: ${{ github.token }}
+          prompt: |
+            운영 카탈로그 정기 점검을 수행한다. 먼저 .github/claude/catalog-review.md를 Read로 읽고 그 범위와 규칙을 따른다(같은 내용이 system prompt에도 덧붙어 있다).
+            입력은 .catalog-review/catalog-status.json과 저장소 파일이다. 마지막에 지정된 JSON 결과를 낸다.
+          claude_args: ${{ steps.args.outputs.value }}
+      - name: 변경 수집
+        id: collect
+        env:
+          RESULT: ${{ steps.claude.outputs.structured_output }}
+        run: |
+          mkdir -p "$RUNNER_TEMP/review"
+          printf '%s' "$RESULT" > "$RUNNER_TEMP/review/result.json"
+          if jq -e . "$RUNNER_TEMP/review/result.json" > /dev/null 2>&1; then
+            { echo "### Claude Code 점검 요약"; jq -r '.summary // ""' "$RUNNER_TEMP/review/result.json"; } >> "$GITHUB_STEP_SUMMARY"
+          fi
+          git add -A
+          git diff --cached --binary > "$RUNNER_TEMP/review/changes.patch"
+          if [ -s "$RUNNER_TEMP/review/changes.patch" ]; then
+            git diff --cached --stat
+            echo "has_changes=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "변경 없음: PR을 만들지 않습니다." >> "$GITHUB_STEP_SUMMARY"
+            echo "has_changes=false" >> "$GITHUB_OUTPUT"
+          fi
+      - if: steps.collect.outputs.has_changes == 'true'
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: catalog-review-result
+          path: |
+            ${{ runner.temp }}/review/changes.patch
+            ${{ runner.temp }}/review/result.json
+          if-no-files-found: error
+          retention-days: 1
+
+  pull-request:
+    needs: claude
+    if: needs.claude.outputs.has_changes == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    environment: claude-code-scheduled
+    steps:
+      - name: Claude Code 전용 App token 발급(이 저장소, contents·pull_requests 쓰기)
+        id: app-token
+        uses: actions/create-github-app-token@f418cff399f7aef4c2f0ad47e25ca7a6abbdd6fc # v3.4.0
+        with:
+          app-id: ${{ vars.CLAUDE_CODE_APP_ID }}
+          private-key: ${{ secrets.CLAUDE_CODE_APP_PRIVATE_KEY }}
+          permission-contents: write
+          permission-pull-requests: write
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ github.sha }}
+          token: ${{ steps.app-token.outputs.token }}
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: '22'
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: catalog-review-result
+          path: ${{ runner.temp }}/review
+      - name: 열린 점검 PR 확인
+        id: open
+        env:
+          GH_TOKEN: ${{ steps.app-token.outputs.token }}
+        run: |
+          count=$(gh pr list --state open --limit 100 --json headRefName --jq '[.[] | select(.headRefName | startswith("ops/catalog-review-"))] | length')
+          echo "count=$count" >> "$GITHUB_OUTPUT"
+          if [ "$count" != "0" ]; then
+            echo "::notice::열린 점검 PR이 있어 새 PR을 만들지 않습니다."
+            echo "열린 점검 PR이 있어 새 PR을 만들지 않음" >> "$GITHUB_STEP_SUMMARY"
+          fi
+      # patch를 적용하기 전에 main의 검사 스크립트를 실행한다. 허용 경로 밖·binary·mode 변경은 거절한다.
+      - name: 변경 경로와 PR 문구 검사
+        if: steps.open.outputs.count == '0'
+        run: node scripts/catalog/claude-review.mjs check-patch "$RUNNER_TEMP/review/changes.patch" "$RUNNER_TEMP/review/result.json" "$RUNNER_TEMP/pr"
+      - name: branch push와 PR 생성
+        if: steps.open.outputs.count == '0'
+        env:
+          GH_TOKEN: ${{ steps.app-token.outputs.token }}
+          APP_SLUG: ${{ steps.app-token.outputs.app-slug }}
+        run: |
+          branch=$(cat "$RUNNER_TEMP/pr/branch.txt")
+          user_id=$(gh api "/users/${APP_SLUG}%5Bbot%5D" --jq .id)
+          git config user.name "${APP_SLUG}[bot]"
+          git config user.email "${user_id}+${APP_SLUG}[bot]@users.noreply.github.com"
+          git switch -c "$branch"
+          git apply --index "$RUNNER_TEMP/review/changes.patch"
+          git commit -F "$RUNNER_TEMP/pr/title.txt"
+          git push origin "HEAD:refs/heads/$branch"
+          gh pr create --base main --head "$branch" --title "$(cat "$RUNNER_TEMP/pr/title.txt")" --body-file "$RUNNER_TEMP/pr/body.md"
