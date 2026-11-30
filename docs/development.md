@@ -11,13 +11,14 @@
 ## Golden path
 
 1. 변경 전 root와 scoped `AGENTS.md`, 관련 docs/ADR을 읽고 current branch, upstream, working tree를 확인한다.
-2. canonical default branch의 최신 기준에서 `<type>/<short-kebab-description>` 형식의 작업별 branch를 준비한다. 기존 branch의 목적과 변경이 현재 task와 명확히 같으면 session이 달라도 그 branch를 이어서 사용한다.
+2. canonical default branch의 최신 기준에서 `<type>/<short-kebab-description>` 형식의 작업별 branch를 준비한다. 기존 branch의 목적과 변경이 현재 task와 명확히 같으면 session이 달라도 그 branch를 이어서 사용한다. Claude Code cloud 세션은 하네스가 지정한 branch를 그대로 쓴다([ADR 0027](decisions/0027-claude-code-extensions-and-cloud-sessions.md)).
 3. 구현이 [Human Decision Gate](#human-decision-gate)에 해당하는지 확인하고, 해당하면 선택을 구현하기 전에 human의 결정을 받는다.
 4. 작은 단위로 구현하고 가까운 unit/type test를 실행한다.
 5. `npm run check:quick`으로 빠르게 검증하고, API/DB 변경 또는 완료 전에는 `npm run check`을 실행한다.
 6. 자기 변경만 stage하고 staged diff를 검토한 뒤 `<type>: <summary>` 형식으로 commit한다.
 7. repository를 변경한 구현 작업은 별도의 원격 전달 요청을 기다리지 않고 작업 branch를 remote에 push한 뒤 Pull Request를 생성한다. PR에는 목적, 주요 변경, 실행한 검증, 남은 제약을 기록한다.
 8. CI 결과를 확인하고 자기 변경이 유발한 실패는 로컬 재현과 원인 분석 후 수정·검증·추가 commit으로 해결한다.
+   - Claude Code cloud 세션은 7-8단계 중 push까지만 하고 PR 제목·본문 초안을 human에게 보고한다. PR 생성과 CI 확인은 로컬 helper 세션이 맡는다([ADR 0027](decisions/0027-claude-code-extensions-and-cloud-sessions.md) 결정 1).
 9. CI가 통과하면 human review를 기다린다. agent는 자신의 PR을 merge하지 않는다.
 
 ## Human Decision Gate
@@ -119,7 +120,7 @@ review로 구현이 바뀌면 merge 전에 candidate도 최종 선택에 맞게 
 
 #### Claude Code
 
-세션은 `claude --worktree <작업명>`이나 JetBrains Air가 만든 worktree에서 시작하고, 원본 checkout에서 시작됐으면 리드가 EnterWorktree 도구로 `.claude/worktrees/<작업명>/`을 만들어 옮긴다. `--worktree`와 EnterWorktree로 만든 branch는 fetch한 origin 기본 branch를 기준으로 `worktree-<작업명>`이라는 이름으로 만들어진다. 도구가 만든 branch(`worktree-<작업명>`, `air/...`)는 첫 push 전에 `git branch -m <type>/<short-kebab-description>`으로 이름을 바꾼다. 새 worktree에는 `frontend/node_modules`와 `backend/.env`가 없으므로 필요한 의존성은 그 worktree에서 설치한다.
+세션은 `claude --worktree <작업명>`이나 JetBrains Air가 만든 worktree에서 시작하고, 원본 checkout에서 시작됐으면 리드가 EnterWorktree 도구로 `.claude/worktrees/<작업명>/`을 만들어 옮긴다. `--worktree`와 EnterWorktree로 만든 branch는 fetch한 origin 기본 branch를 기준으로 `worktree-<작업명>`이라는 이름으로 만들어진다. 도구가 만든 branch(`worktree-<작업명>`, `air/...`)는 첫 push 전에 `git branch -m <type>/<short-kebab-description>`으로 이름을 바꾼다. 새 worktree에는 `frontend/node_modules`와 `backend/.env`가 없으므로 필요한 의존성은 그 worktree에서 설치한다. cloud 세션(`CLAUDE_CODE_REMOTE=true`)은 container가 세션 하나에 격리되므로 worktree를 만들지 않고 하네스가 지정한 branch를 이름을 바꾸지 않고 쓴다. SessionStart Hook도 cloud 세션에서는 아무것도 하지 않는다([ADR 0027](decisions/0027-claude-code-extensions-and-cloud-sessions.md)).
 
 세션 간 점유를 강제하는 Hook은 두지 않는다. worktree 하나에 리드 세션 하나만 둔다는 규칙과 별도 worktree에서의 작업으로 격리하며, subagent는 리드의 worktree를 공유한다. 리드·subagent 운영과 리뷰 사이클은 루트 `CLAUDE.md`가, 결정의 배경은 [ADR 0024](decisions/0024-claude-code-harness.md)가 다룬다. 지침 파일이 기대대로 로드되지 않으면 [Claude Code 지침 로드 진단](troubleshooting/claude-code-instruction-loading.md)을 따른다.
 
@@ -155,10 +156,10 @@ review로 구현이 바뀌면 merge 전에 candidate도 최종 선택에 맞게 
 - 긴 작업은 논리 단위가 완성되고 관련 검증이 통과한 시점에만 checkpoint commit·push한다. 컴파일되지 않거나 중간 상태만 담은 WIP commit을 자동 생성하지 않는다.
 - agent는 자신의 branch와 PR만 push·갱신하며, default branch push, PR merge, auto-merge 설정을 수행하지 않는다.
 - PR의 검토 요청은 [`.github/CODEOWNERS`](../.github/CODEOWNERS)에 따라 GitHub가 저장소 소유자에게 자동으로 보낸다. 어떤 agent나 도구가 PR을 열어도 같게 동작하도록 agent 지침이 아니라 저장소 설정에 둔다. human이 자신을 검토자로 지정할 필요가 없고, agent도 따로 지정하지 않는다. draft PR은 ready로 전환할 때 요청된다. GitHub는 PR의 base branch에 있는 CODEOWNERS를 기준으로 삼는다([GitHub 문서](https://docs.github.com/en/repositories/managing-your-repositorys-settings-and-features/customizing-your-repository/about-code-owners) 기준이며 이 저장소에서 따로 확인하지 않았다). 승인 요건은 main ruleset이 강제하며, ruleset의 code owner review 요구에 따라 병합에는 이 파일에 적힌 소유자의 승인이 필요하다([현재 적용 상태](#repository-protection-target)).
-- main ruleset의 `validate`는 최신 main 동기화를 요구하므로 다른 PR이 merge되면 열린 PR이 뒤처진다. agent는 human이 요청하거나 merge 준비 완료를 보고하기 직전에, base가 `main`이고 [등록된 stack](stacked-prs.md)에 속하지 않는 자기 PR의 `mergeStateStatus`가 `BEHIND`이면 `& C:\Users\dlwld\Tools\github-agent\agent.ps1 exec gh pr update-branch <번호>`로 갱신한다. 이 명령의 기본 merge 방식은 GitHub 서버에서 main을 PR branch에 merge하므로 force push가 없다. `--rebase`는 쓰지 않는다. 등록됐거나 등록할 예정인 stack PR은 merge commit이 생기면 restack 자동화가 중단되므로 이 방법으로 갱신하지 않고, 뒤처진 사실을 보고한 뒤 stacked PR 절차에 따라 human의 정리를 기다린다.
+- main ruleset의 `validate`는 최신 main 동기화를 요구하므로 다른 PR이 merge되면 열린 PR이 뒤처진다. agent는 human이 요청하거나 merge 준비 완료를 보고하기 직전에, base가 `main`이고 [등록된 stack](stacked-prs.md)에 속하지 않는 자기 PR의 `mergeStateStatus`가 `BEHIND`이면 `& C:\Users\dlwld\Tools\github-agent\agent.ps1 exec gh pr update-branch <번호>`로 갱신한다. Claude Code cloud 세션은 이 갱신을 하지 않고 로컬 helper 세션에 넘긴다([ADR 0027](decisions/0027-claude-code-extensions-and-cloud-sessions.md) 결정 1). 이 명령의 기본 merge 방식은 GitHub 서버에서 main을 PR branch에 merge하므로 force push가 없다. `--rebase`는 쓰지 않는다. 등록됐거나 등록할 예정인 stack PR은 merge commit이 생기면 restack 자동화가 중단되므로 이 방법으로 갱신하지 않고, 뒤처진 사실을 보고한 뒤 stacked PR 절차에 따라 human의 정리를 기다린다.
 - 갱신 후 CI를 다시 확인하고 결과를 보고한다. 서버에서 갱신한 뒤에는 로컬 branch가 원격보다 뒤처지므로, 다음 commit·push 전에 fetch 후 원격 branch를 merge해 맞춘다. push가 거절돼도 force push하지 않는다.
 - 충돌로 갱신이 실패하거나 `mergeStateStatus`가 `DIRTY`이면 충돌을 해결하지 않고 충돌 파일과 원인을 보고한다. 충돌 해결은 새 코드 변경이므로 human이 요청한 경우에만 별도 commit으로 수행하고 리뷰·검증 절차를 다시 거친다.
-- 변경 작업은 remote tracking branch, review 가능한 commit, open PR, CI 결과, clean working tree가 모두 확인되기 전에 완료로 보고하지 않는다.
+- 변경 작업은 remote tracking branch, review 가능한 commit, open PR, CI 결과, clean working tree가 모두 확인되기 전에 완료로 보고하지 않는다. Claude Code cloud 세션은 remote tracking branch, review 가능한 commit, clean working tree와 human에게 보고한 PR 초안으로 완료를 보고하고, open PR과 CI 결과는 로컬 helper 세션이 확인한다([ADR 0027](decisions/0027-claude-code-extensions-and-cloud-sessions.md) 결정 1).
 
 ### CI response
 

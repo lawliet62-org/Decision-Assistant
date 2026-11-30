@@ -1,6 +1,7 @@
 // PR이 merge된 로컬 worktree를 정리한다. 기본은 dry run이며 `--apply`일 때만 삭제한다.
 // `--hook`은 `--apply`와 같지만 보고할 것이 있을 때만 `{"systemMessage": ...}` JSON 한 줄을 출력하고
 // 상세 결과를 공통 Git 디렉터리의 로그에 남긴다. JetBrains Air worktree는 지우지 않고 알리기만 한다.
+// Claude Code cloud 세션(`CLAUDE_CODE_REMOTE=true`)의 `--hook`은 일회성 container라 정리할 것이 없으므로 아무것도 하지 않고 끝낸다.
 import { spawnSync } from "node:child_process";
 import { appendFileSync, existsSync } from "node:fs";
 import { homedir } from "node:os";
@@ -155,6 +156,11 @@ export function buildHookMessage({ removed = 0, failed = 0, airReady = [], airDi
   return parts.length > 0 ? parts.join(" ") : null;
 }
 
+// Claude Code cloud 세션인지 판정한다. cloud container에는 GitHub helper가 없고 정리할 로컬 worktree도 없다.
+export function isCloudSession(env = process.env) {
+  return env.CLAUDE_CODE_REMOTE === "true";
+}
+
 export function hookOutput(message) {
   return message ? JSON.stringify({ systemMessage: message }) : null;
 }
@@ -208,8 +214,10 @@ function collectStatus(path) {
   return parseStatus(result.stdout);
 }
 
-export function main(argv = process.argv.slice(2)) {
+export function main(argv = process.argv.slice(2), env = process.env) {
   const hook = argv.includes("--hook");
+  // cloud 세션의 hook은 git·helper 호출, 로그 기록, 출력 없이 끝낸다. `--apply`와 dry run은 그대로 동작한다.
+  if (hook && isCloudSession(env)) return 0;
   const apply = hook || argv.includes("--apply");
   const unknown = argv.filter((arg) => arg !== "--hook" && arg !== "--apply");
   const lines = [];
