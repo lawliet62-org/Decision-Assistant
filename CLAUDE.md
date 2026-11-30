@@ -18,7 +18,7 @@
 
 - container가 세션 하나에 격리돼 있으므로 worktree를 만들지 않고, 하네스가 지정한 branch를 이름을 바꾸지 않고 쓴다. 위 절의 worktree 생성과 branch 이름 변경은 적용하지 않는다.
 - GitHub은 `AGENTS.md`의 helper 대신 세션이 제공하는 이 repository 범위의 프록시로 `git fetch`·`push`와 읽기 전용 조회(`gh api` GET)만 한다. `gh api`는 `-f`·`-F`로 파라미터를 주면 기본 메서드가 POST가 되므로, 조회에 파라미터가 필요하면 `-X GET`을 명시한다. commit 작성자는 세션 설정을 그대로 쓰고 bot 작성자를 적용하지 않는다.
-- 프록시의 GitHub API 쓰기는 human 계정으로 기록되므로 PR·Issue·코멘트 생성·수정과 `update-branch`는 하지 않는다. 검증된 commit을 push한 뒤 PR 제목·본문 초안을 human에게 보고하고, PR 생성과 CI 확인은 로컬 helper 세션에 넘긴다.
+- 프록시의 GitHub API 쓰기는 human 계정으로 기록되므로 PR·Issue·코멘트 생성·수정과 `update-branch`는 하지 않는다. 검증된 commit을 push한 뒤 PR 제목·본문 초안을 human에게 보고하고, PR 생성과 CI 확인은 로컬 helper 세션에 넘긴다. 넘긴 branch에 다시 push하면 human 계정의 push로 기록돼 승인이 다시 막히므로, 추가 push가 필요하면 그 사실을 human에게 함께 보고한다.
 - GitHub MCP나 개인 token 같은 다른 경로는 쓰지 않는다.
 
 ## 리드 세션

@@ -19,6 +19,7 @@
 7. repository를 변경한 구현 작업은 별도의 원격 전달 요청을 기다리지 않고 작업 branch를 remote에 push한 뒤 Pull Request를 생성한다. PR에는 목적, 주요 변경, 실행한 검증, 남은 제약을 기록한다.
 8. CI 결과를 확인하고 자기 변경이 유발한 실패는 로컬 재현과 원인 분석 후 수정·검증·추가 commit으로 해결한다.
    - Claude Code cloud 세션은 7-8단계 중 push까지만 하고 PR 제목·본문 초안을 human에게 보고한다. PR 생성과 CI 확인은 로컬 helper 세션이 맡는다([ADR 0027](decisions/0027-claude-code-extensions-and-cloud-sessions.md) 결정 1).
+   - 로컬 helper 세션은 cloud 세션 branch로 PR을 열면, 승인을 요청하기 전에 PR 범위 안의 실제 변경을 bot 신원 commit으로 push한다. cloud 세션의 push는 human 계정으로 기록돼, 마지막 push 승인 규칙 때문에 code owner의 승인이 인정되지 않는다. 빈 commit은 인정되지 않았다. 넣을 변경이 없으면 임의 내용을 만들지 않고 human에게 보고한다. 그 뒤 human 계정의 push(cloud 세션의 추가 push, GitHub 화면의 "Update branch")가 생기면 같은 절차를 반복한다([사례](troubleshooting/cloud-session-last-push-approval.md)).
 9. CI가 통과하면 human review를 기다린다. agent는 자신의 PR을 merge하지 않는다.
 
 ## Human Decision Gate
