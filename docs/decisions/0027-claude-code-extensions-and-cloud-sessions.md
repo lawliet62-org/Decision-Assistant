@@ -2,7 +2,7 @@
 
 - Status: Accepted
 - Date: 2026-11-30
-- Decision: human이 2026-11-30에 cloud 세션의 GitHub 사용 범위, worktree·branch 예외, project skill·MCP 서버 추가, 무관한 plugin 비활성화(`superpowers` 포함), 기존 migration 불변 CI 검사를 승인했다. [ADR 0024](0024-claude-code-harness.md)를 보완하며 대체하지 않는다.
+- Decision: human이 2026-11-30에 cloud 세션의 GitHub 사용 범위, worktree·branch 예외, project skill·MCP 서버 추가, 무관한 plugin 비활성화(`superpowers` 포함), 기존 migration 불변 CI 검사를 승인했다. 같은 날 cloud 세션 branch를 넘겨받는 절차도 결정했다. 신원은 분리한 채로 두고, 로컬 helper 세션이 내용이 바뀌는 bot commit을 push한다. [ADR 0024](0024-claude-code-harness.md)를 보완하며 대체하지 않는다.
 
 ## 배경
 
@@ -18,7 +18,8 @@
 
 1. **cloud 세션의 GitHub 사용 범위**: `CLAUDE_CODE_REMOTE=true`인 세션은 세션이 제공하는 이 repository 범위의 GitHub 프록시로 `git fetch`·`push`와 읽기 전용 조회(`gh api` GET)만 한다. 프록시를 거친 GitHub API 쓰기는 human 본인 계정으로 기록되므로, PR·Issue·코멘트의 생성·수정과 PR branch 갱신(`update-branch`)은 하지 않는다. 이런 작업은 로컬 helper 세션(`lawliet62-dev-agent[bot]`)이 맡는다. cloud 세션의 완료 조건은 검증된 commit을 작업 branch에 push하고, 로컬 세션에 넘길 PR 제목·본문 초안을 human에게 보고하는 것이다. commit 작성자는 세션 설정(`claude`)을 그대로 쓴다. 로컬 세션의 helper 전용 규칙, 다른 인증 경로 금지, 비밀값 취급 규칙은 바꾸지 않는다.
    - 2026-11-30 수정: 처음 결정은 cloud 세션의 PR 생성도 허용했다. 그러나 PR #133과 Issue #134·#135가 human 계정(`lawliet62`)으로 생성됐다. GitHub에서는 PR 작성자가 자기 PR을 승인할 수 없어 CODEOWNERS(`@lawliet62`)의 code owner 승인 요건을 충족할 수 없다. 그래서 human이 위와 같이 범위를 줄였다. commit은 `claude` 신원으로 기록돼 문제가 없었다.
-   - 2026-11-30 추가 관찰: 위 수정 후 로컬 helper 세션이 bot 신원으로 다시 연 PR #136도 code owner 승인으로 merge할 수 없었다. cloud 세션의 `git push`도 프록시를 거쳐 human 계정(`lawliet62`)의 push로 기록된다. 그런데 `main` ruleset의 `require_last_push_approval`은 마지막으로 push한 사람의 승인을 인정하지 않는다. code owner가 `lawliet62` 한 명이므로, cloud 세션이 마지막으로 push한 branch에는 승인할 수 있는 사람이 없다. PR #136에서는 human 승인에 따라 로컬 helper 세션이 이 기록을 담은 commit을 bot 신원으로 push해 마지막 push 주체를 바꿨다. cloud 세션 branch를 넘겨받을 때의 지속적인 처리 방식은 human이 별도로 결정한다. 진단 과정과 선택지는 [cloud 세션이 push한 branch의 PR을 승인할 수 없는 경우](../troubleshooting/cloud-session-last-push-approval.md)에 있다.
+   - 2026-11-30 추가 관찰: 위 수정 후 로컬 helper 세션이 bot 신원으로 다시 연 PR #136도 code owner 승인으로 merge할 수 없었다. cloud 세션의 `git push`도 프록시를 거쳐 human 계정(`lawliet62`)의 push로 기록된다. 그런데 `main` ruleset의 `require_last_push_approval`은 마지막으로 push한 사람의 승인을 인정하지 않는다. code owner가 `lawliet62` 한 명이므로, cloud 세션이 마지막으로 push한 branch에는 승인할 수 있는 사람이 없다. PR #136에서는 human 승인에 따라 로컬 helper 세션이 이 기록을 담은 commit을 bot 신원으로 push해 마지막 push 주체를 바꿨다. cloud 세션 branch를 넘겨받을 때의 지속적인 처리 방식은 바로 다음 항목의 human 결정을 따른다. 진단 과정과 선택지는 [cloud 세션이 push한 branch의 PR을 승인할 수 없는 경우](../troubleshooting/cloud-session-last-push-approval.md)에 있다.
+   - 2026-11-30 human 결정(넘겨받기 절차): cloud 세션과 로컬 helper 세션의 GitHub 신원은 분리한 채로 둔다. `lawliet62`로 통일하면 code owner가 어떤 PR도 승인할 수 없다. bot으로 통일하려면 cloud 환경에 bot의 장기 자격 증명을 둬야 하는데, 이는 helper가 키를 저장하지 않도록 한 설계를 뒤집는다. 대신 로컬 helper 세션은 cloud 세션이 push한 branch로 PR을 열면, 승인을 요청하기 전에 내용이 바뀌는 commit을 하나 이상 bot 신원으로 push한다. 이 commit은 리뷰에서 나온 개선처럼 PR 범위 안의 실제 변경이어야 한다. PR #140에서 빈 commit은 승인 차단을 풀지 못했다. 넣을 변경이 없으면 임의 내용을 만들지 않고 human에게 보고한다. 이후 human 계정의 push가 다시 생기면 같은 절차를 반복한다. cloud 세션의 추가 push와 GitHub 화면의 "Update branch"가 여기에 해당한다. 그래서 cloud 세션은 넘긴 branch에 추가 push가 필요하면 그 사실을 human에게 함께 보고한다.
 2. **cloud 세션의 worktree와 branch**: cloud container는 세션 하나에 격리되므로 worktree를 만들지 않는다. 하네스가 지정한 branch를 이름을 바꾸지 않고 쓴다.
 3. **SessionStart Hook**: `--hook` 모드에서 `CLAUDE_CODE_REMOTE=true`이면 아무것도 조회·기록·출력하지 않고 종료한다. cloud container는 일회성이라 정리할 worktree가 없다. Hook 수는 ADR 0024대로 하나다.
 4. **project skill `api-contract-sync`**: [API contract](../api-contract.md)의 변경 순서를 `.claude/skills/api-contract-sync/SKILL.md`로 둔다. 순서가 고정된 기계적 절차이고 [순서 drift 사례](../troubleshooting/openapi-property-order.md)가 있었다. 설계 판단은 대신하지 않는다. 절차의 source of truth는 계속 `docs/api-contract.md`다.
