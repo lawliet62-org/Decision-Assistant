@@ -11,7 +11,7 @@
 ## Golden path
 
 1. 변경 전 root와 scoped `AGENTS.md`, 관련 docs/ADR을 읽고 current branch, upstream, working tree를 확인한다.
-2. canonical default branch의 최신 기준에서 `<type>/<short-kebab-description>` 형식의 작업별 branch를 준비한다. 기존 branch의 목적과 변경이 현재 task와 명확히 같으면 session이 달라도 그 branch를 이어서 사용한다.
+2. canonical default branch의 최신 기준에서 `<type>/<short-kebab-description>` 형식의 작업별 branch를 준비한다. 기존 branch의 목적과 변경이 현재 task와 명확히 같으면 session이 달라도 그 branch를 이어서 사용한다. Claude Code cloud 세션은 하네스가 지정한 branch를 그대로 쓴다([ADR 0027](decisions/0027-claude-code-extensions-and-cloud-sessions.md)).
 3. 구현이 [Human Decision Gate](#human-decision-gate)에 해당하는지 확인하고, 해당하면 선택을 구현하기 전에 human의 결정을 받는다.
 4. 작은 단위로 구현하고 가까운 unit/type test를 실행한다.
 5. `npm run check:quick`으로 빠르게 검증하고, API/DB 변경 또는 완료 전에는 `npm run check`을 실행한다.
@@ -119,7 +119,7 @@ review로 구현이 바뀌면 merge 전에 candidate도 최종 선택에 맞게 
 
 #### Claude Code
 
-세션은 `claude --worktree <작업명>`이나 JetBrains Air가 만든 worktree에서 시작하고, 원본 checkout에서 시작됐으면 리드가 EnterWorktree 도구로 `.claude/worktrees/<작업명>/`을 만들어 옮긴다. `--worktree`와 EnterWorktree로 만든 branch는 fetch한 origin 기본 branch를 기준으로 `worktree-<작업명>`이라는 이름으로 만들어진다. 도구가 만든 branch(`worktree-<작업명>`, `air/...`)는 첫 push 전에 `git branch -m <type>/<short-kebab-description>`으로 이름을 바꾼다. 새 worktree에는 `frontend/node_modules`와 `backend/.env`가 없으므로 필요한 의존성은 그 worktree에서 설치한다.
+세션은 `claude --worktree <작업명>`이나 JetBrains Air가 만든 worktree에서 시작하고, 원본 checkout에서 시작됐으면 리드가 EnterWorktree 도구로 `.claude/worktrees/<작업명>/`을 만들어 옮긴다. `--worktree`와 EnterWorktree로 만든 branch는 fetch한 origin 기본 branch를 기준으로 `worktree-<작업명>`이라는 이름으로 만들어진다. 도구가 만든 branch(`worktree-<작업명>`, `air/...`)는 첫 push 전에 `git branch -m <type>/<short-kebab-description>`으로 이름을 바꾼다. 새 worktree에는 `frontend/node_modules`와 `backend/.env`가 없으므로 필요한 의존성은 그 worktree에서 설치한다. cloud 세션(`CLAUDE_CODE_REMOTE=true`)은 container가 세션 하나에 격리되므로 worktree를 만들지 않고 하네스가 지정한 branch를 이름을 바꾸지 않고 쓴다. SessionStart Hook도 cloud 세션에서는 아무것도 하지 않는다([ADR 0027](decisions/0027-claude-code-extensions-and-cloud-sessions.md)).
 
 세션 간 점유를 강제하는 Hook은 두지 않는다. worktree 하나에 리드 세션 하나만 둔다는 규칙과 별도 worktree에서의 작업으로 격리하며, subagent는 리드의 worktree를 공유한다. 리드·subagent 운영과 리뷰 사이클은 루트 `CLAUDE.md`가, 결정의 배경은 [ADR 0024](decisions/0024-claude-code-harness.md)가 다룬다. 지침 파일이 기대대로 로드되지 않으면 [Claude Code 지침 로드 진단](troubleshooting/claude-code-instruction-loading.md)을 따른다.
 

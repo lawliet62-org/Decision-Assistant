@@ -20,7 +20,7 @@
 2. **cloud 세션의 worktree와 branch**: cloud container는 세션 하나에 격리되므로 worktree를 만들지 않는다. 하네스가 지정한 branch를 이름을 바꾸지 않고 쓴다.
 3. **SessionStart Hook**: `--hook` 모드에서 `CLAUDE_CODE_REMOTE=true`이면 아무것도 조회·기록·출력하지 않고 종료한다. cloud container는 일회성이라 정리할 worktree가 없다. Hook 수는 ADR 0024대로 하나다.
 4. **project skill `api-contract-sync`**: [API contract](../api-contract.md)의 변경 순서를 `.claude/skills/api-contract-sync/SKILL.md`로 둔다. 순서가 고정된 기계적 절차이고 [순서 drift 사례](../troubleshooting/openapi-property-order.md)가 있었다. 설계 판단은 대신하지 않는다. 절차의 source of truth는 계속 `docs/api-contract.md`다.
-5. **MCP 서버 context7**: `.mcp.json`에 원격 HTTP 서버 `https://mcp.context7.com/mcp`를 등록한다. 라이브러리 문서 조회용이며 API key 없이 쓴다. 조회 질의(라이브러리 이름과 주제)가 외부 서비스로 전송된다. 코드나 사용자 데이터를 보내라는 지시는 두지 않는다. 데이터베이스 MCP는 운영 DB에 닿을 수 있는 경로를 기본값으로 두는 위험에 비해 이득이 작아 추가하지 않는다.
+5. **MCP 서버 context7**: `.mcp.json`에 원격 HTTP 서버 `https://mcp.context7.com/mcp`를 등록한다. 라이브러리 문서 조회용이며 API key 없이 쓴다. `.claude/settings.json`의 `enabledMcpjsonServers: ["context7"]`로 승인 prompt 없이 활성화하므로, 이 저장소의 모든 세션에서 외부 전송 경로가 기본으로 열린다. 조회 질의(라이브러리 이름과 주제)가 외부 서비스로 전송된다. 코드나 사용자 데이터를 보내라는 지시는 두지 않는다. 데이터베이스 MCP는 운영 DB에 닿을 수 있는 경로를 기본값으로 두는 위험에 비해 이득이 작아 추가하지 않는다.
 6. **plugin 비활성화**: `.claude/settings.json`의 `enabledPlugins`에서 이 저장소와 무관한 plugin과 `superpowers`를 끈다. 계정 설정은 바꾸지 않으므로 다른 저장소에는 영향이 없다. `github`와 `engineering`은 GitHub MCP를 포함해 결정 1과 `AGENTS.md`가 허용하지 않는 인증 경로가 되므로 함께 끈다. `claude-code-setup`, `frontend-design`, `security-guidance`, `modern-web-guidance`는 유지한다.
 7. **migration 불변 검사**: CI의 `validate` job이 pull request에서 base commit과 비교해, base에 있던 `V*__*.sql`이 수정·삭제·rename되면 실패시킨다. Hook이 아닌 CI 검사로 두어 다른 agent와 사람의 변경에도 적용한다. 따라서 ADR 0024의 "도구 호출 차단에 Hook을 쓰지 않는다"는 결정을 바꾸지 않는다.
 
