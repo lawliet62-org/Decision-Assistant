@@ -1,8 +1,8 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import {
-  buildHookMessage, decideWorktree, defaultAirRoot, hookOutput, isRegenerable, normalizePath, parseStatus,
-  parseWorktreeList, preStatusKeepReason, redact, statusKeepReason, validatePrList, worktreeLocation,
+  buildHookMessage, decideWorktree, defaultAirRoot, hookOutput, isCloudSession, isRegenerable, main, normalizePath,
+  parseStatus, parseWorktreeList, preStatusKeepReason, redact, statusKeepReason, validatePrList, worktreeLocation,
 } from "./cleanup-merged-worktrees.mjs";
 
 const MAIN = "C:/Repo/Decision-Assistant";
@@ -194,4 +194,25 @@ test("validates PR list shape and redacts secrets", () => {
   assert.equal(validatePrList({}), false);
   assert.equal(validatePrList([{ number: 1 }]), false);
   assert.equal(redact("token ghs_abc123DEF and eyJhbGci.eyJzdWIi.sig"), "token [REDACTED] and [REDACTED]");
+});
+
+test("cloud session detection requires CLAUDE_CODE_REMOTE to be exactly true", () => {
+  assert.equal(isCloudSession({ CLAUDE_CODE_REMOTE: "true" }), true);
+  for (const value of [undefined, "", "false", "1", "TRUE", " true"]) {
+    assert.equal(isCloudSession({ CLAUDE_CODE_REMOTE: value }), false, String(value));
+  }
+});
+
+test("hook mode in a cloud session exits silently before any work; --apply and dry run are unchanged", (t) => {
+  const output = [];
+  t.mock.method(console, "log", (...args) => output.push(args.join(" ")));
+  t.mock.method(console, "error", (...args) => output.push(args.join(" ")));
+  const cloud = { CLAUDE_CODE_REMOTE: "true" };
+  // 알 수 없는 인자는 hook이 아니면 usage(exit 2)를 출력하므로, 인자 검사 전에 끝났는지 부작용 없이 확인할 수 있다.
+  assert.equal(main(["--hook"], cloud), 0);
+  assert.equal(main(["--hook", "--unknown"], cloud), 0);
+  assert.deepEqual(output, []);
+  assert.equal(main(["--apply", "--unknown"], cloud), 2);
+  assert.equal(main(["--unknown"], cloud), 2);
+  assert.equal(output.length, 2);
 });

@@ -18,7 +18,7 @@ branch, commit, push, Pull Request, CI 대응의 상세 절차는 [Development w
 - 작업 전에 current branch, upstream, working tree를 확인하고, 사용자의 미커밋·untracked·unrelated change를 임의로 discard, overwrite, stash, stage, commit하지 않는다.
 - `reset --hard`, `clean -fd`, 강제 checkout, history rewrite, force push 등 복구 위험이 큰 Git 작업은 agent가 독자적으로 실행하지 않는다. 유일한 예외는 [stacked PR 자동화](docs/stacked-prs.md)에 명시 등록된 stack의 후속 branch를 승인된 restack workflow가 명시적 lease와 atomic push로 재작성하는 경우다. 일반 agent의 임의 rebase·force push나 PR merge를 허용하는 예외는 아니다.
 - 의존 작업을 stacked PR로 구성하면 head/base·병합 순서를 보고하고 [등록 절차](docs/stacked-prs.md)를 따른다. 자동화가 비활성이면 자동 restack이 된다고 안내하지 않는다.
-- repository를 변경하는 구현 작업은 별도 요청이 없어도 검증된 변경의 commit, 작업 branch push, Pull Request 생성, CI 확인까지를 기본 완료 조건으로 한다. 분석·진단·review처럼 변경이 요청되지 않은 작업은 제외한다.
+- repository를 변경하는 구현 작업은 별도 요청이 없어도 검증된 변경의 commit, 작업 branch push, Pull Request 생성, CI 확인까지를 기본 완료 조건으로 한다. 분석·진단·review처럼 변경이 요청되지 않은 작업은 제외한다. helper가 없는 cloud 실행 환경의 예외는 [개발 에이전트 GitHub 인증](#개발-에이전트-github-인증)을 따른다.
 - agent는 자신의 PR을 merge하거나 auto-merge하지 않는다. 최종 수용과 squash merge는 human이 수행한다.
 - human이 요청하거나 merge 준비 완료를 보고하기 직전에, base가 `main`이고 등록된 stack에 속하지 않는 자기 PR이 뒤처져 있으면 merge 방식(`gh pr update-branch`, rebase 아님)으로 갱신하고 CI를 다시 확인한다. 충돌이 나면 해결하지 않고 멈춰서 보고한다. stack PR은 [stacked PR 절차](docs/stacked-prs.md)를 따른다. 상세는 [Commit and Pull Request](docs/development.md#commit-and-pull-request)를 따른다.
 - CI는 우회하거나 test·quality gate를 약화하지 않는다. 자기 변경으로 인한 실패는 원인을 분석하고 정상적인 수정으로 해결한다.
@@ -34,6 +34,7 @@ branch, commit, push, Pull Request, CI 대응의 상세 절차는 [Development w
 - helper 부재 또는 인증 실패 시 개인 gh 로그인, 기존 Git 자격 증명, 다른 인증 경로로 전환하거나 우회하지 않는다. 승인된 인증 경로의 문제를 진단하고, 해결되지 않으면 실패한 단계, 비밀값을 제외한 오류, 필요한 사용자 조치를 보고한다. 인증과 무관한 로컬 작업은 계속할 수 있다.
 - 개인 GitHub 로그인과 credential store는 변경하지 않으며, 토큰·JWT·클라우드 자격 증명을 출력하거나 파일·Git에 저장하지 않는다.
 - 인증 문제가 있어도 commit·push·PR 생성·CI 확인이라는 완료 조건은 유지한다. 인증 실패를 근거 없이 사용자에게 PR 게시를 넘기는 이유로 사용하지 않는다.
+- 예외: helper가 없는 격리된 cloud 실행 환경에서는 도구별 지침이 지정한 단일 인증 경로로 fetch·push와 읽기 전용 조회만 한다. 현재 승인된 것은 Claude Code cloud 세션뿐이다([ADR 0027](docs/decisions/0027-claude-code-extensions-and-cloud-sessions.md)). 그 밖의 GitHub 쓰기(PR·Issue·코멘트 생성·수정, PR branch 갱신 등)는 그 환경에서 하지 않고 helper 세션에 넘기며, 이때 완료 조건의 PR 생성·CI 확인도 helper 세션이 맡는다. 그 밖의 인증 경로 금지와 비밀값 취급 규칙은 같다.
 
 ## 구현 전 Human Decision Gate
 
