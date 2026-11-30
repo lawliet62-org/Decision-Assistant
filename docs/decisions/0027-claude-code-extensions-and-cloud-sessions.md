@@ -30,10 +30,12 @@
 - plugin 비활성화를 계정 설정에서 하면 다른 저장소에도 영향을 준다. project 설정에 두면 이 저장소에서만 끈다.
 - migration 검사를 PreToolUse Hook으로 두면 Claude Code에만 적용되고 ADR 0024를 바꿔야 해 택하지 않았다.
 
-## 검증하지 못한 가정
+## 적용 후 관찰과 남은 가정
 
-이 ADR을 작성한 세션에서는 다음을 확인하지 못했다. 다음 세션에서 확인하고, 다르면 이 문서를 갱신한다.
+2026-11-30 같은 cloud 세션이 이 branch의 설정으로 다시 시작됐을 때 다음을 관찰했다(Default 환경, `allow_mcp_servers: true`).
 
-- project `.claude/settings.json`의 `enabledPlugins: false`가 계정에서 동기화된 plugin도 끄는지 여부
-- `enabledMcpjsonServers`로 context7이 승인 prompt 없이 로드되는지 여부. 이 cloud 환경은 MCP 서버 호스트를 별도 허용 없이 통과시키도록 설정돼 있다. 다만 등록 전 직접 호출은 proxy가 403으로 막았다.
-- `CLAUDE_CODE_REMOTE` 환경 변수는 이 세션에서 `true`로 관찰했다. 공식 문서와 대조하지는 않았다.
+- **plugin 비활성화(결정 6)는 cloud 세션에 적용되지 않았다.** 끄기로 한 plugin(`engineering`, `exa`, `marketing`, `productivity` 등)의 MCP 서버가 계속 로드되고 연결을 시도했다. project `enabledPlugins`는 계정에서 동기화된 plugin을 cloud 세션에서 끄지 못한다. 로컬 CLI 세션에서 적용되는지는 확인하지 않았다.
+- **context7(결정 5)은 cloud 세션에서 연결되지 않았다.** `enabledMcpjsonServers` 덕분에 승인 prompt 없이 연결을 시도했지만, proxy가 403(`no rule or network setting allows this host`)으로 거부했다. 환경의 `allow_mcp_servers`는 `.mcp.json`에 등록한 서버 호스트를 허용하지 않는다. cloud에서 쓰려면 환경의 허용 호스트에 `mcp.context7.com`을 추가해야 한다. 로컬 세션에는 이 제한이 없다.
+- 남은 가정: `CLAUDE_CODE_REMOTE` 환경 변수는 cloud 세션에서 `true`로 관찰했으며, 공식 문서와 대조하지는 않았다.
+
+설정은 로컬 세션에서의 효과와 의도를 기록하기 위해 유지한다. cloud 세션의 plugin 정리와 context7 허용은 저장소 밖 설정(계정의 plugin 설정, cloud 환경의 허용 호스트)이므로 human이 별도로 결정한다.
