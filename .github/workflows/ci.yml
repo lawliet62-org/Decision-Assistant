@@ -47,6 +47,15 @@ jobs:
       - name: Install frontend dependencies
         run: npm ci --prefix frontend
 
+      # HEAD is the depth-1 PR merge commit. Migrations main added after BASE_SHA show up as additions, which are allowed.
+      - name: Check existing Flyway migrations are unchanged
+        if: github.event_name == 'pull_request'
+        env:
+          BASE_SHA: ${{ github.event.pull_request.base.sha }}
+        run: |
+          git fetch --no-tags --depth=1 origin "$BASE_SHA"
+          node scripts/check-migrations.mjs --base "$BASE_SHA"
+
       - name: Run repository checks
         run: npm run check
 
