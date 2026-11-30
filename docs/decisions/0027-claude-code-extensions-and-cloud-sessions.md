@@ -2,7 +2,7 @@
 
 - Status: Accepted
 - Date: 2026-11-30
-- Decision: human이 2026-11-30에 cloud 세션의 GitHub 인증 경로, worktree·branch 예외, project skill·MCP 서버 추가, 무관한 plugin 비활성화(`superpowers` 포함), 기존 migration 불변 CI 검사를 승인했다. [ADR 0024](0024-claude-code-harness.md)를 보완하며 대체하지 않는다.
+- Decision: human이 2026-11-30에 cloud 세션의 GitHub 사용 범위, worktree·branch 예외, project skill·MCP 서버 추가, 무관한 plugin 비활성화(`superpowers` 포함), 기존 migration 불변 CI 검사를 승인했다. [ADR 0024](0024-claude-code-harness.md)를 보완하며 대체하지 않는다.
 
 ## 배경
 
@@ -16,7 +16,8 @@
 
 ## 결정
 
-1. **cloud 세션의 GitHub 인증**: `CLAUDE_CODE_REMOTE=true`인 세션은 세션이 제공하는 이 repository 범위의 GitHub 프록시(`gh api`, `git fetch`·`push`)만 쓴다. commit 작성자는 세션 설정을 그대로 쓰며 bot 작성자를 적용하지 않는다. 로컬 세션의 helper 전용 규칙, 다른 인증 경로 금지, 비밀값 취급 규칙은 바꾸지 않는다.
+1. **cloud 세션의 GitHub 사용 범위**: `CLAUDE_CODE_REMOTE=true`인 세션은 세션이 제공하는 이 repository 범위의 GitHub 프록시로 `git fetch`·`push`와 읽기 전용 조회(`gh api` GET)만 한다. 프록시를 거친 GitHub API 쓰기는 human 본인 계정으로 기록되므로, PR·Issue·코멘트의 생성·수정과 PR branch 갱신(`update-branch`)은 하지 않는다. 이런 작업은 로컬 helper 세션(`lawliet62-dev-agent[bot]`)이 맡는다. cloud 세션의 완료 조건은 검증된 commit을 작업 branch에 push하고, 로컬 세션에 넘길 PR 제목·본문 초안을 human에게 보고하는 것이다. commit 작성자는 세션 설정(`claude`)을 그대로 쓴다. 로컬 세션의 helper 전용 규칙, 다른 인증 경로 금지, 비밀값 취급 규칙은 바꾸지 않는다.
+   - 2026-11-30 수정: 처음 결정은 cloud 세션의 PR 생성도 허용했다. 그러나 PR #133과 Issue #134·#135가 human 계정(`lawliet62`)으로 생성됐다. GitHub에서는 PR 작성자가 자기 PR을 승인할 수 없어 CODEOWNERS(`@lawliet62`)의 code owner 승인 요건을 충족할 수 없다. 그래서 human이 위와 같이 범위를 줄였다. commit은 `claude` 신원으로 기록돼 문제가 없었다.
 2. **cloud 세션의 worktree와 branch**: cloud container는 세션 하나에 격리되므로 worktree를 만들지 않는다. 하네스가 지정한 branch를 이름을 바꾸지 않고 쓴다.
 3. **SessionStart Hook**: `--hook` 모드에서 `CLAUDE_CODE_REMOTE=true`이면 아무것도 조회·기록·출력하지 않고 종료한다. cloud container는 일회성이라 정리할 worktree가 없다. Hook 수는 ADR 0024대로 하나다.
 4. **project skill `api-contract-sync`**: [API contract](../api-contract.md)의 변경 순서를 `.claude/skills/api-contract-sync/SKILL.md`로 둔다. 순서가 고정된 기계적 절차이고 [순서 drift 사례](../troubleshooting/openapi-property-order.md)가 있었다. 설계 판단은 대신하지 않는다. 절차의 source of truth는 계속 `docs/api-contract.md`다.
@@ -26,7 +27,7 @@
 
 ## 대안과 영향
 
-- cloud 세션에서 push·PR을 금지하고 로컬 세션에 넘기는 안도 있었다. 인증 경로가 하나로 유지되지만 cloud 세션의 작업이 완료 조건(commit·push·PR·CI)을 충족할 수 없어 택하지 않았다. 그 대가로 cloud 세션 commit은 bot 작성자가 아니며, 인증 경로가 실행 환경에 따라 둘이 된다.
+- cloud 세션의 PR도 human 신원으로 허용하는 안은 merge마다 ruleset bypass가 필요해 승인 게이트를 약화하므로 택하지 않았다. 그 대가로 cloud 세션의 작업은 PR 생성과 CI 확인을 로컬 세션에 넘겨야 끝나며, cloud 세션 commit은 bot 작성자가 아니다.
 - plugin 비활성화를 계정 설정에서 하면 다른 저장소에도 영향을 준다. project 설정에 두면 이 저장소에서만 끈다.
 - migration 검사를 PreToolUse Hook으로 두면 Claude Code에만 적용되고 ADR 0024를 바꿔야 해 택하지 않았다.
 
@@ -35,7 +36,7 @@
 2026-11-30 같은 cloud 세션이 이 branch의 설정으로 다시 시작됐을 때 다음을 관찰했다(Default 환경, `allow_mcp_servers: true`).
 
 - **plugin 비활성화(결정 6)는 cloud 세션에 적용되지 않았다.** 끄기로 한 plugin(`engineering`, `exa`, `marketing`, `productivity` 등)의 MCP 서버가 계속 로드되고 연결을 시도했다. project `enabledPlugins`는 계정에서 동기화된 plugin을 cloud 세션에서 끄지 못한다. 로컬 CLI 세션에서 적용되는지는 확인하지 않았다.
-- **context7(결정 5)은 cloud 세션에서 연결되지 않았다.** `enabledMcpjsonServers` 덕분에 승인 prompt 없이 연결을 시도했지만, proxy가 403(`no rule or network setting allows this host`)으로 거부했다. 환경의 `allow_mcp_servers`는 `.mcp.json`에 등록한 서버 호스트를 허용하지 않는다. cloud에서 쓰려면 환경의 허용 호스트에 `mcp.context7.com`을 추가해야 한다. 로컬 세션에는 이 제한이 없다.
+- **context7(결정 5)은 cloud 세션에서 연결되지 않았다.** `enabledMcpjsonServers` 덕분에 승인 prompt 없이 연결을 시도했지만, proxy가 403(`no rule or network setting allows this host`)으로 거부했다. 환경의 `allow_mcp_servers`는 `.mcp.json`에 등록한 서버 호스트를 허용하지 않는다. human 승인으로 같은 날 Default cloud 환경의 허용 호스트에 `mcp.context7.com`을 추가했고, 이후 연결과 문서 조회가 동작했다. 다른 cloud 환경에서 쓰려면 같은 허용이 필요하다. 로컬 세션에는 이 제한이 없다.
 - 남은 가정: `CLAUDE_CODE_REMOTE` 환경 변수는 cloud 세션에서 `true`로 관찰했으며, 공식 문서와 대조하지는 않았다.
 
-설정은 로컬 세션에서의 효과와 의도를 기록하기 위해 유지한다. cloud 세션의 plugin 정리와 context7 허용은 저장소 밖 설정(계정의 plugin 설정, cloud 환경의 허용 호스트)이므로 human이 별도로 결정한다.
+설정은 로컬 세션에서의 효과와 의도를 기록하기 위해 유지한다. cloud 세션의 plugin 정리는 저장소 밖 설정(계정의 plugin 설정)이므로 human이 별도로 결정한다.

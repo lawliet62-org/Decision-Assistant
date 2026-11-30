@@ -34,7 +34,7 @@ branch, commit, push, Pull Request, CI 대응의 상세 절차는 [Development w
 - helper 부재 또는 인증 실패 시 개인 gh 로그인, 기존 Git 자격 증명, 다른 인증 경로로 전환하거나 우회하지 않는다. 승인된 인증 경로의 문제를 진단하고, 해결되지 않으면 실패한 단계, 비밀값을 제외한 오류, 필요한 사용자 조치를 보고한다. 인증과 무관한 로컬 작업은 계속할 수 있다.
 - 개인 GitHub 로그인과 credential store는 변경하지 않으며, 토큰·JWT·클라우드 자격 증명을 출력하거나 파일·Git에 저장하지 않는다.
 - 인증 문제가 있어도 commit·push·PR 생성·CI 확인이라는 완료 조건은 유지한다. 인증 실패를 근거 없이 사용자에게 PR 게시를 넘기는 이유로 사용하지 않는다.
-- 예외: helper가 없는 격리된 cloud 실행 환경에서는 도구별 지침이 지정한 단일 인증 경로만 쓴다. 현재 승인된 것은 Claude Code cloud 세션뿐이다([ADR 0027](docs/decisions/0027-claude-code-extensions-and-cloud-sessions.md)). 그 밖의 인증 경로 금지와 비밀값 취급 규칙은 같다.
+- 예외: helper가 없는 격리된 cloud 실행 환경에서는 도구별 지침이 지정한 단일 인증 경로로 fetch·push와 읽기 전용 조회만 한다. 현재 승인된 것은 Claude Code cloud 세션뿐이다([ADR 0027](docs/decisions/0027-claude-code-extensions-and-cloud-sessions.md)). PR·Issue·코멘트처럼 bot이 아닌 신원으로 기록되는 GitHub 쓰기는 그 환경에서 하지 않고 helper 세션에 넘기며, 이때 완료 조건의 PR 생성·CI 확인도 helper 세션이 맡는다. 그 밖의 인증 경로 금지와 비밀값 취급 규칙은 같다.
 
 ## 구현 전 Human Decision Gate
 
