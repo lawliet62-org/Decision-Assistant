@@ -10,7 +10,7 @@
 |---|---|---|---|
 | `gcloud ... \| jq` | `jq: command not found`와 함께 gcloud가 `OSError: [Errno 22]`로 비정상 종료 | Git Bash에 `jq`가 없었다 | gcloud 설치·version 문제 |
 | `jq` 설치 뒤 새 Git Bash 창 | `The project property is set to the empty string` | 새 창에는 이전 창에서 지정한 `PROJECT` 등이 없어 `--project ""`가 됐다 | gcloud 기본 project 설정 문제 |
-| `jq` 출력을 파일·변수에 저장 | (예방 조치) | Windows용 `jq`는 줄 끝에 CR(`\r`)을 낼 수 있다 | - |
+| `jq` 출력을 파일·변수에 저장 | (예방 조치) | Windows용 `jq`는 줄 끝에 CR(carriage return, `\r`)을 낼 수 있다 | - |
 | 한글 메시지 출력 | Git Bash 화면에서 한글이 깨져 보임 | 터미널 표시 문제이며 로그·파일 내용의 문제가 아니다 | 로그 인코딩 손상 |
 | render 결과 경로 | `/catalog-refresh-job.yaml` 경로 오류 | `out="$(mktemp -d)"`로 정한 `$out`이 다음 단계에서 비어 있었다. 왜 비었는지는 확인하지 않았다 | template·render 함수 문제 |
 | 전용 계정으로 `gcloud run jobs replace` | `Permission 'iam.serviceaccounts.actAs' denied on service account decision-assistant-catalog@decision-assistant-prod.iam.gserviceaccount.com` | 명령을 실행한 운영자 개인 계정에 실행 계정에 대한 `actAs`가 없었다 | 배포용 계정이나 job 자체의 권한 문제 |
