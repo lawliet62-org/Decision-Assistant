@@ -66,7 +66,7 @@
 - [Stacked PR 운영](stacked-prs.md): App 초기 설정·등록·순차 squash merge·restack 복구
 - [Stacked PR 자동화 결정](decisions/0012-stacked-pr-restack.md): 사람의 병합과 AI 없는 후속 기반 정리
 - [Claude Code 하네스 결정](decisions/0024-claude-code-harness.md): worktree 격리·리드와 subagent 운영·리뷰 사이클·지침 파일 배치
-- [Claude Code 확장과 cloud 세션 결정](decisions/0027-claude-code-extensions-and-cloud-sessions.md): cloud 세션 인증·branch 예외, API 계약 skill, context7 MCP, plugin 비활성화, migration 불변 CI 검사
+- [Claude Code 확장과 cloud 세션 결정](decisions/0027-claude-code-extensions-and-cloud-sessions.md): cloud 세션 GitHub 사용 범위·branch 예외, API 계약 skill, context7 MCP, plugin 비활성화, migration 불변 CI 검사
 - [Deployment runbook](deployment.md): MVP 설정·검색 비용 한도·장애 대응·staging smoke
 - [Known limitations](known-limitations.md): 배포 blocker와 deferred decision
 - [클릭 중심 추천](decisions/0009-click-first-product-discovery.md): 템플릿 진입·외부 동의·표시용 사양 경계

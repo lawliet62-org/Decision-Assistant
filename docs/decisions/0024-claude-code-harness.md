@@ -3,7 +3,7 @@
 - Status: Accepted
 - Date: 2026-11-25
 - Decision: human이 Claude Code의 세션 격리, 리드·subagent 운영, 리뷰 사이클, 지침 파일 배치를 승인했다. `AGENTS.md`는 도구 중립으로 유지한다.
-- 보완: cloud 세션의 인증·worktree 예외, project skill·MCP·plugin 구성, migration 불변 CI 검사는 [ADR 0027](0027-claude-code-extensions-and-cloud-sessions.md)에 있다(2026-11-30).
+- 보완: cloud 세션의 GitHub 사용 범위·worktree 예외, project skill·MCP·plugin 구성, migration 불변 CI 검사는 [ADR 0027](0027-claude-code-extensions-and-cloud-sessions.md)에 있다(2026-11-30).
 
 ## 배경
 
