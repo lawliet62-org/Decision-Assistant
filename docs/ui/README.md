@@ -431,4 +431,4 @@ npm.cmd --prefix frontend run test:e2e -- --config playwright.docs.config.ts
 
 촬영 구성은 [playwright.docs.config.ts](../../frontend/playwright.docs.config.ts), 상태 재현과 metadata 생성은 [ui-gallery.capture.ts](../../frontend/e2e/ui-gallery.capture.ts)에 있다. 모든 장면이 성공한 뒤 문서 자산을 갱신한다. 애플리케이션 변경을 commit한 뒤 촬영해야 manifest의 기준 commit이 실제 실행 코드와 일치한다.
 
-이미지를 직접 열어 로딩 중 화면·오류·잘림·불필요한 개인정보가 없는지 확인한다. [촬영 준비 상태 진단](../troubleshooting/ui-gallery-capture.md)을 참고한다. UI 변경 시 영향받는 장면과 metadata를 함께 갱신한다. 과거 evaluations 이미지는 덮어쓰지 않는다. 이 모음은 픽셀 단위 회귀 검사의 baseline이 아니다.
+이미지를 직접 열어 로딩 중 화면·오류·잘림·불필요한 개인정보가 없는지 확인한다. [촬영 준비 상태 진단](../troubleshooting/ui-gallery-capture.md)을 참고한다. 화면을 바꾸는 PR은 같은 PR에서 영향받는 장면과 metadata를 갱신한다([갱신 규칙](../development.md#ui-화면-모음-갱신)). 과거 evaluations 이미지는 덮어쓰지 않는다. 이 모음은 픽셀 단위 회귀 검사의 baseline이 아니다.

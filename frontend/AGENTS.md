@@ -17,3 +17,4 @@ root `AGENTS.md`가 우선 적용된다. 위 Next.js generated block은 유지�
 - browser 요청은 same-origin `/api` rewrite를 사용하고 server component는 `BACKEND_URL`을 사용한다.
 - AI 제안은 자동 적용하지 않고 사용자가 검토하도록 표시한다. AI 실행 전 consent UI를 유지한다.
 - 검증은 `npm run lint`, `npm run typecheck`, `npm run build`, API contract 갱신은 `npm run api:generate`다.
+- 화면에 보이는 결과를 바꾸면 같은 PR에서 [UI 화면 모음](../docs/ui/README.md)의 영향 장면을 재촬영한다([갱신 규칙](../docs/development.md#ui-화면-모음-갱신)).
