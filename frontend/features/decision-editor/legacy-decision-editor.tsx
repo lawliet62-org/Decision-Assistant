@@ -8,6 +8,7 @@ import { EvaluationResultView } from "@/features/evaluation-result/evaluation-re
 import { DecisionEditor } from "./decision-editor";
 import { ReasonPicker, PastDecisions } from "./decision-reasons";
 import { ResolutionSnapshots } from "./comparison-workspace";
+import { koreaDate } from "@/shared/format/korea-time";
 
 type Problem = { detail?: string; violations?: string[] };
 
@@ -320,7 +321,7 @@ export function LegacyDecisionEditor({ initialDecision }: { initialDecision: Dec
       {completed && <Section title="Outcome check-in" description={decision.status === "ABANDONED" ? "구매하지 않기로 한 결정에 대한 만족도와 결과를 기록합니다." : "시간이 지난 뒤 만족도와 기대 충족 여부를 반복 기록합니다."}>
         <div className="grid gap-3 sm:grid-cols-3"><select value={satisfaction} onChange={(event) => setSatisfaction(Number(event.target.value))} className={inputClass}>{[1,2,3,4,5].map((value) => <option key={value} value={value}>만족도 {value}</option>)}</select><select value={expectationStatus} onChange={(event) => setExpectationStatus(event.target.value as typeof expectationStatus)} className={inputClass}><option value="MET">기대 충족</option><option value="PARTIALLY_MET">일부 충족</option><option value="NOT_MET">미충족</option><option value="TOO_EARLY">판단 이른 시점</option></select><input value={outcomeNotes} onChange={(event) => setOutcomeNotes(event.target.value)} className={inputClass} placeholder="사후 메모" /></div>
         <button type="button" onClick={addOutcome} className={secondaryButton}>Check-in 저장</button>
-        <ul className="space-y-2 text-sm text-zinc-600">{decision.outcomes?.filter(outcome => outcome.resolutionId === decision.currentResolutionId).map((outcome) => <li key={outcome.id}>{outcome.createdAt?.slice(0,10)} · 만족도 {outcome.satisfaction} · {outcome.expectationStatus} · {outcome.notes}</li>)}</ul>
+        <ul className="space-y-2 text-sm text-zinc-600">{decision.outcomes?.filter(outcome => outcome.resolutionId === decision.currentResolutionId).map((outcome) => <li key={outcome.id}>{koreaDate(outcome.createdAt)} · 만족도 {outcome.satisfaction} · {outcome.expectationStatus} · {outcome.notes}</li>)}</ul>
       </Section>}
     </div>
   );
