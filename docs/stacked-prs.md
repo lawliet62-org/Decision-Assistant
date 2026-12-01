@@ -13,7 +13,7 @@
 1. human이 기반 PR(`main`을 base로 하는 PR)부터 squash merge한다. agent는 PR을 merge하거나 merge queue에 넣지 않는다.
 2. 다음 PR의 base를 `main`으로 바꾼다. GitHub 문서("Merging a pull request", 2026-12-02 조회)에 따르면 병합된 PR의 head branch를 삭제하면, 그 branch를 base로 하던 같은 저장소의 열린 PR의 base를 GitHub가 병합된 PR의 base로 바꿔 준다. 이 저장소에서 실제로 확인하지는 않았고, merge queue로 병합한 경우에도 같은지는 모른다. 바뀌지 않았으면 `gh pr edit <번호> --base main`으로 바꾼다. base가 아직 부모 branch인 PR을 병합하면 `main`이 아니라 부모 branch에 병합되므로, 병합 전에 base를 확인한다.
 3. 후속 branch에는 squash 전 부모의 원래 commit이 남아 있다. 다음 중 하나로 정리한다.
-   - force push 없이 맞추려면 base를 바꾼 뒤 일반 PR처럼 merge 방식으로 갱신한다([Commit and Pull Request](development.md#commit-and-pull-request)의 `gh pr update-branch` 규칙). 후속 PR이 부모가 바꾼 줄을 다시 고쳤다면 충돌한다. 이때는 해결하지 않고 충돌 파일과 원인을 보고한다.
+   - force push 없이 맞추려면 base를 바꾼 뒤 일반 PR처럼 merge 방식으로 갱신한다([Commit and Pull Request](development.md#commit-and-pull-request)의 `gh pr update-branch` 사용법). 후속 PR이 부모가 바꾼 줄을 다시 고쳤다면 충돌한다. 이때는 해결하지 않고 충돌 파일과 원인을 보고한다.
    - 부모의 원래 commit을 이력에서 걷어내려면 `git rebase --onto origin/main <부모의 원래 head SHA> <후속 branch>` 후 `git push --force-with-lease=<후속 branch>:<기존 원격 SHA> origin <후속 branch>`로 갱신한다. history rewrite와 force push이므로 human의 명시 승인을 받은 뒤에만 수행한다([Working tree and branch safety](development.md#working-tree-and-branch-safety)).
 4. 갱신 후 CI `validate`를 다시 확인하고, 같은 순서로 다음 PR을 병합한다.
 

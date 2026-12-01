@@ -93,3 +93,14 @@ human이 runbook b-f를 마쳤다고 보고한 뒤 리드 세션이 확인한 �
 - CODEOWNERS(runbook e.1)는 공개 API `codeowners/errors`가 빈 배열을 반환해 오류 없이 해석된다.
 - GCP WIF 갱신은 human이 했다고 보고했다. 조건 값과 이전 뒤 배포 인증은 확인하지 않았다.
 - g의 시험은 i의 소유자 이름 갱신 PR을 queue로 병합해 확인한다. `update-branch` 규칙 폐지는 시험이 통과한 뒤 별도 PR로 한다. 시험이 실패해 strict로 되돌리면 이 규칙이 다시 필요하기 때문이다.
+- queue 한도(build·group 최대 5개, 최소 group 크기 대기 5분, check 응답 제한 60분)는 human에 따르면 GitHub 기본값이다. f.1은 작게 시작하라고 했지만, human이 이 값을 의도적으로 유지하기로 했다. 같은 날 조회한 최근 CI 성공 10회는 6.5-8.5분 걸려 응답 제한 안에 든다.
+
+## 시험 결과 (2026-12-02)
+
+- PR #145를 human이 queue에 넣었다. [`merge_group` 실행 46724378198](https://github.com/lawliet62-org/Decision-Assistant/actions/runs/46724378198)이 임시 branch `gh-readonly-queue/main/pr-145-c3bb8f0...`에서 돌았고 `validate`가 성공했다. 이 실행이 group commit의 상태를 보고해 PR이 병합됐다.
+- migration 불변 검사 step은 건너뛰지 않고 실행돼 성공했다. `BASE_SHA`(`merge_group.base_sha`)는 queue에 넣을 당시 `main` 끝 commit `c3bb8f0`이었다. 앞선 queue 항목이 있을 때 이 값이 무엇인지는 아직 관찰하지 않았다.
+- 병합 뒤 `main` 끝 commit은 merge group commit과 같은 `58460d0`이었다. queue가 검증한 commit이 그대로 `main`에 올라간다. 그래서 병합 뒤 `main` push CI는 같은 commit을 다시 검증한다. 이 실행은 `main` 범위 Actions 캐시를 만들어 PR 실행이 재사용하게 하므로 유지한다(GitHub 캐시 범위 규칙에 따른 판단이며 이 저장소에서 측정하지 않았다).
+- 시험이 통과했으므로 `update-branch` 규칙을 폐지했다. 갱신은 최신 `main`의 변경이 필요하거나 stacked PR을 정리할 때만 한다([Commit and Pull Request](../development.md#commit-and-pull-request)).
+- 같은 PR에서 CI의 `pull_request` trigger에서 `edited`를 뺐다. 이 이벤트는 StackKeeper의 `Restack snapshot` step을 위해 PR #19에서 추가됐는데, 그 step이 없어진 뒤에는 제목·본문 수정만으로 전체 검사를 다시 돌릴 뿐이었다.
+  - job에 "base가 바뀐 경우만 실행" 조건을 거는 방식은 쓰지 않았다. 조건 때문에 건너뛴 필수 check는 통과로 보고되므로(GitHub required status check 문서 기준이며 이 저장소에서 시험하지 않았다), 실패한 PR도 제목을 고치면 PR 화면에 통과로 표시된다. merge group 검증은 그대로 돌기 때문에 병합까지 뚫리지는 않지만 표시가 틀린다.
+  - base를 `main`으로 바꾼 PR의 `validate` 결과는 다음 push 전까지 옛 base 기준이다. 병합 전에는 queue가 최신 `main`과 합쳐 다시 검증하므로 게이트는 약해지지 않는다. base가 `main`이 아닌 PR에는 원래 필수 게이트가 없다.

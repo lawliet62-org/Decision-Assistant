@@ -20,7 +20,7 @@ branch, commit, push, Pull Request, CI 대응의 상세 절차는 [Development w
 - 의존 작업을 stacked PR로 구성하면 head/base·병합 순서를 보고하고 [stacked PR 절차](docs/stacked-prs.md)를 따른다. 선행 PR 병합 후 후속 PR 정리는 자동화돼 있지 않다.
 - repository를 변경하는 구현 작업은 별도 요청이 없어도 검증된 변경의 commit, 작업 branch push, Pull Request 생성, CI 확인까지를 기본 완료 조건으로 한다. 분석·진단·review처럼 변경이 요청되지 않은 작업은 제외한다. helper가 없는 cloud 실행 환경의 예외는 [개발 에이전트 GitHub 인증](#개발-에이전트-github-인증)을 따른다.
 - agent는 자신의 PR을 merge하거나 auto-merge하거나 merge queue에 넣지 않는다. 최종 수용과 squash merge는 human이 수행한다.
-- human이 요청하거나 merge 준비 완료를 보고하기 직전에, base가 `main`인 자기 PR이 뒤처져 있으면 merge 방식(`gh pr update-branch`, rebase 아님)으로 갱신하고 CI를 다시 확인한다. 충돌이 나면 해결하지 않고 멈춰서 보고한다. 상세는 [Commit and Pull Request](docs/development.md#commit-and-pull-request)를 따른다.
+- `main`은 merge queue가 최신 `main`과 합쳐 검증하므로, 자기 PR이 뒤처졌다는 이유만으로 branch를 갱신하지 않는다. human이 요청하거나 merge 준비 완료를 보고하기 직전에는 충돌 여부를 확인한다. 갱신이 필요하면 merge 방식(`gh pr update-branch`, rebase 아님)으로 하고 CI를 다시 확인한다. 충돌이 나면 해결하지 않고 멈춰서 보고한다. 상세는 [Commit and Pull Request](docs/development.md#commit-and-pull-request)를 따른다.
 - CI는 우회하거나 test·quality gate를 약화하지 않는다. 자기 변경으로 인한 실패는 원인을 분석하고 정상적인 수정으로 해결한다.
 - PR을 준비할 때 승인된 경계 안에서 자율적으로 구현한 비자명한 선택 중 기술 리뷰 가치가 높은 것만 [Technical review candidates](docs/development.md#technical-review-candidates) 기준으로 PR에 기록한다. 보통 최대 3개이며 없으면 생략한다. 이 기록은 Human Decision Gate나 ADR을 대체하지 않는다.
 

@@ -1,8 +1,11 @@
 name: CI
 
 on:
+  # `edited` is omitted: it was added for the removed StackKeeper snapshot, and title/body edits re-ran the
+  # full check. After retargeting a PR to main, its green check reflects the old base until the next push,
+  # but the merge queue re-validates against the latest main before merging. Non-main bases have no gate.
   pull_request:
-    types: [opened, synchronize, reopened, edited, ready_for_review]
+    types: [opened, synchronize, reopened, ready_for_review]
   # The required `validate` check must also report on merge queue groups, or queued PRs never merge.
   merge_group:
     types: [checks_requested]
