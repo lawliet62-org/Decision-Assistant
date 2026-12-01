@@ -276,7 +276,8 @@ const server = http.createServer(async (request, response) => {
     })) },
   });
   if (request.method === "POST" && request.url.endsWith("/resolutions")) {
-    const resolution = { id: randomUUID(), ...body, editMode: current.editMode, previousResolutionId: current.revisionBaseId, createdAt: new Date().toISOString() };
+    // 날짜 표시 검증은 요청의 createdAt으로 기록 시각을 고정할 수 있다. 화면은 createdAt을 보내지 않는다.
+    const resolution = { id: randomUUID(), ...body, editMode: current.editMode, previousResolutionId: current.revisionBaseId, createdAt: body.createdAt ?? new Date().toISOString() };
     resolution.comparisonSnapshot = structuredClone({ schemaVersion: "comparison-v2", capturedAt: resolution.createdAt, title: current.title, context: current.context, options: current.options, criteria: current.criteria, values: current.values, productFacts: current.productFacts, comparison: current.comparison });
     if (current.editMode === "CORRECTION") current.resolutions.find(item => item.id === current.revisionBaseId).supersededAt = resolution.createdAt;
     current.status = body.kind; current.resolutions.unshift(resolution); current.version++;
@@ -298,7 +299,7 @@ const server = http.createServer(async (request, response) => {
     return send(200, current);
   }
   if (request.method === "POST" && request.url.endsWith("/outcome-check-ins")) {
-    const outcome = { id: randomUUID(), ...body, createdAt: new Date().toISOString() };
+    const outcome = { id: randomUUID(), ...body, createdAt: body.createdAt ?? new Date().toISOString() };
     current.outcomes.unshift(outcome); return send(201, outcome);
   }
   return send(404, { detail: "Not found" });

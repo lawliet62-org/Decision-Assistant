@@ -3,6 +3,7 @@
 import { useEffect, useState } from "react";
 import { api } from "@/shared/api/client";
 import type { components } from "@/shared/api/schema";
+import { koreaDate } from "@/shared/format/korea-time";
 
 type View = components["schemas"]["InsightView"];
 type Response = components["schemas"]["InsightResponse"];
@@ -64,7 +65,7 @@ export function MemoryInsight({ decisionId, resolutionId, hasUnsavedChanges, onA
     </>}
     {error && <p role="alert" className="text-red-700">{error}</p>}
     {insight && <>
-      <p className="text-xs text-zinc-500">AI 해석 · {result.provider} · {result.model} · {result.createdAt?.slice(0, 10)} · 원문을 확인하세요.</p>
+      <p className="text-xs text-zinc-500">AI 해석 · {result.provider} · {result.model} · {koreaDate(result.createdAt)} · 원문을 확인하세요.</p>
       <p><strong>당시 결정 요약:</strong> {insight.summary}</p>
       <p><strong>이번 결정과의 관련성:</strong> {insight.relevance}</p>
       <ul className="list-disc pl-5">{insight.conditions?.map((c, i) => <li key={i}>{c}</li>)}</ul>

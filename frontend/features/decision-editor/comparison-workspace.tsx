@@ -7,6 +7,7 @@ import type { DecisionResponse } from "@/shared/api/types";
 import { FactValue, RequirementChecks } from "./product-facts";
 import { SourceLink } from "@/features/product-lookup/source-link";
 import { BudgetInput } from "@/shared/ui/budget-input";
+import { koreaDate } from "@/shared/format/korea-time";
 
 type Data = NonNullable<DecisionResponse["comparison"]>;
 type Settings = NonNullable<Data["settings"]>;
@@ -149,7 +150,7 @@ export function ResolutionSnapshots({ decision }: { decision: DecisionResponse }
   if (!decision.resolutions?.length) return null;
   return <section className="space-y-3 rounded-3xl border bg-white p-5"><h2 className="text-xl font-semibold">결정 당시 기록</h2>{decision.resolutions.map(resolution => {
     const snapshot: Snapshot | undefined = resolution.comparisonSnapshot;
-    return <details key={resolution.id} className="rounded-xl border p-4"><summary className="cursor-pointer font-medium">{resolution.createdAt?.slice(0, 10)} · {resolution.kind === "CHOSEN" ? "선택" : resolution.kind === "DEFERRED" ? "보류" : "구매하지 않음"} · {resolution.supersededAt ? "정정된 이전 기록" : resolution.editMode === "CORRECTION" ? "기록 수정" : resolution.editMode === "RECONSIDERATION" ? "재검토 결과" : "결정 기록"} · {resolution.rationale || "이유 미입력"}</summary><div className="mt-4 space-y-3"><RecordedReasons ids={resolution.reasonIds} primary={resolution.primaryReasonId} />{decision.outcomes?.filter(outcome => outcome.resolutionId === resolution.id).map(outcome => <p key={outcome.id} className="text-sm">이 기록의 회고 · 만족도 {outcome.satisfaction} · {outcome.notes}</p>)}{snapshot ? <>
+    return <details key={resolution.id} className="rounded-xl border p-4"><summary className="cursor-pointer font-medium">{koreaDate(resolution.createdAt)} · {resolution.kind === "CHOSEN" ? "선택" : resolution.kind === "DEFERRED" ? "보류" : "구매하지 않음"} · {resolution.supersededAt ? "정정된 이전 기록" : resolution.editMode === "CORRECTION" ? "기록 수정" : resolution.editMode === "RECONSIDERATION" ? "재검토 결과" : "결정 기록"} · {resolution.rationale || "이유 미입력"}</summary><div className="mt-4 space-y-3"><RecordedReasons ids={resolution.reasonIds} primary={resolution.primaryReasonId} />{decision.outcomes?.filter(outcome => outcome.resolutionId === resolution.id).map(outcome => <p key={outcome.id} className="text-sm">이 기록의 회고 · 만족도 {outcome.satisfaction} · {outcome.notes}</p>)}{snapshot ? <>
       <p className="text-sm">{snapshot.options?.find(option => option.id === resolution.selectedOptionId)?.name ?? "선택한 후보 없음"} · 당시 근거를 보존한 기록입니다.</p>
       {snapshot.title && <p className="text-sm">당시 제목: {snapshot.title}</p>}
       {snapshot.context && <p className="whitespace-pre-wrap text-sm">당시 목적: {snapshot.context.intendedUse || "미입력"} · 예산 메모: {snapshot.context.budget ?? "미입력"} {snapshot.context.currency}<br />{snapshot.context.notes}</p>}

@@ -1,6 +1,6 @@
 {
-  "capturedAt": "2026-12-01T14:35:36.321Z",
-  "applicationCommit": "4c93e77a6511468f6faaca7f0041f462dd6c5484",
+  "capturedAt": "2026-12-01T15:30:38.788Z",
+  "applicationCommit": "4d30d20e5034882d6b9ac457ccf6d92f9cf7d83a",
   "data": "기존 E2E mock backend의 가상 데이터. 이유 템플릿은 backend 소스에서 읽고 성향·알림 설정·원문 조회·AI 입력/결과/실패는 촬영용 응답. 실제 AI 호출 없음.",
   "command": "npm.cmd --prefix frontend run test:e2e -- --config playwright.docs.config.ts",
   "browser": "chromium",
