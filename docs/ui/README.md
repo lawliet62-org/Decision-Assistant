@@ -6,7 +6,7 @@
 
 ## 촬영 기준과 한계
 
-- 촬영일: 2026-11-26. PR #97이 병합된 애플리케이션을 기준으로 한다. 정확한 commit·실행 시각·경로·상태·viewport는 [capture-manifest.json](capture-manifest.json)이 원본이다.
+- 촬영일: 2026-12-01. PR #141이 병합된 main(`4c93e77`)을 기준으로 한다. 정확한 commit·실행 시각·경로·상태·viewport는 [capture-manifest.json](capture-manifest.json)이 원본이다.
 - 환경: 현재 worktree의 Next.js 개발 서버 + 기존 Playwright mock backend + Chromium, ko-KR, Asia/Seoul.
 - 데이터: 가상 Alpha/Beta 등의 E2E fixture다. 이유 목록은 현재 backend의 DecisionReasons 소스에서 읽어 전체 템플릿을 표시하며, 성향·email 설정·과거 원문 기록 조회와 AI 입력·결과·실패는 촬영용 응답이다. 실제 AI provider 호출·외부 전송은 없다. 실제 사용자·개발 DB·외부 provider·상품 이미지를 사용하지 않는다.
 - 목록 화면의 제품군 navigation은 서버 측 기존 mock capabilities에 따라 5개 제품군을 표시한다. 실제 기본 카탈로그의 추천 범위는 이어폰이며 이 모음이 다른 제품군 카탈로그 지원을 뜻하지 않는다.
@@ -431,4 +431,4 @@ npm.cmd --prefix frontend run test:e2e -- --config playwright.docs.config.ts
 
 촬영 구성은 [playwright.docs.config.ts](../../frontend/playwright.docs.config.ts), 상태 재현과 metadata 생성은 [ui-gallery.capture.ts](../../frontend/e2e/ui-gallery.capture.ts)에 있다. 모든 장면이 성공한 뒤 문서 자산을 갱신한다. 애플리케이션 변경을 commit한 뒤 촬영해야 manifest의 기준 commit이 실제 실행 코드와 일치한다.
 
-이미지를 직접 열어 로딩 중 화면·오류·잘림·불필요한 개인정보가 없는지 확인한다. [촬영 준비 상태 진단](../troubleshooting/ui-gallery-capture.md)을 참고한다. UI 변경 시 영향받는 장면과 metadata를 함께 갱신한다. 과거 evaluations 이미지는 덮어쓰지 않는다. 이 모음은 픽셀 단위 회귀 검사의 baseline이 아니다.
+이미지를 직접 열어 로딩 중 화면·오류·잘림·불필요한 개인정보가 없는지 확인한다. [촬영 준비 상태 진단](../troubleshooting/ui-gallery-capture.md)을 참고한다. 화면을 바꾸는 PR은 같은 PR에서 영향받는 장면과 metadata를 갱신한다([갱신 규칙](../development.md#ui-화면-모음-갱신)). 과거 evaluations 이미지는 덮어쓰지 않는다. 이 모음은 픽셀 단위 회귀 검사의 baseline이 아니다.
