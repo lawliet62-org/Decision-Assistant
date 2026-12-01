@@ -9,7 +9,7 @@ import { basename, dirname, join, resolve } from "node:path";
 import process from "node:process";
 import { fileURLToPath } from "node:url";
 
-export const REPOSITORY = "lawliet62/Decision-Assistant";
+export const REPOSITORY = "lawliet62-org/Decision-Assistant";
 export const AGENT_HELPER = "C:\\Users\\dlwld\\Tools\\github-agent\\agent.ps1";
 export const MANAGED_PARENTS = [".worktrees", ".claude/worktrees"];
 const REGENERABLE_DIRECTORIES = new Set(["node_modules", ".next", "build", "out", "coverage", ".gradle", "test-results", "playwright-report", "__pycache__", ".idea"]);
