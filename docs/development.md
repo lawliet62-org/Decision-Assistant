@@ -280,6 +280,14 @@ java -jar build\libs\decision-assistant-api-0.0.1-SNAPSHOT.jar --spring.profiles
 - 장기간 유지할 architecture 선택과 대안은 ADR로 남긴다.
 - 완료된 일의 로그나 코드와 동일한 목록은 문서화하지 않는다.
 
+### UI 화면 모음 갱신
+
+[UI 화면 모음](ui/README.md)은 화면이 바뀐 뒤에도 갱신되지 않으면 실제 화면과 다른 자료가 된다. 그래서 화면 변경과 재촬영을 같은 PR에서 처리한다.
+
+- 화면에 보이는 결과(문구·배치·간격·상태 표시·조작)를 바꾸는 frontend 변경은, 같은 PR에서 화면 모음을 [재촬영](ui/README.md#재촬영과-유지-방법)하고 README의 촬영 기준과 바뀐 장면의 설명을 갱신한다. 촬영용 mock·fixture 변경도 같다. 애플리케이션 변경을 commit한 뒤 촬영하고, 촬영 스크립트가 다시 쓴 이미지 전체와 `capture-manifest.json`을 별도 commit으로 둔다. 일부 이미지만 골라 commit하면 manifest의 기준 commit과 이미지가 어긋난다.
+- PR 본문에 "UI 화면 모음" 항목을 두고 바뀐 장면과 원인(화면 변경, 날짜·시각 문구, rendering 차이)을 적는다. 화면 변경이 있지만 바뀐 장면이 없다고 판단했으면, 확인한 장면과 근거를 적는다.
+- 여러 PR을 모아 한 번에 재촬영하는 것은 human이 그렇게 정한 경우에만 한다. 그때는 각 PR 본문에 낡게 되는 장면을 적고, 묶음의 마지막 PR이 병합된 뒤 재촬영 전용 PR을 연다.
+
 ### 개발 Sony 사양 점검 실행
 
 scripts/gradle.mjs의 bootRun에서 명시적으로 활성화한 기본 local DB만 Sony helper를 시작한다. prepareCatalogInspection은 test class를 컴파일하며 JUnit은 실행하지 않는다. Java 오프라인 CLI에는 Node가 고정 공개 URL에서 읽은 원문만 stdin으로 전달한다. CLI는 네트워크·DB·Secret을 사용하지 않는다. 준비 실패는 오류를 남기고 backend 기동을 막지 않으며 확인 시각도 연장하지 않는다.
