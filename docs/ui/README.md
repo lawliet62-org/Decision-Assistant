@@ -6,8 +6,8 @@
 
 ## 촬영 기준과 한계
 
-- 촬영일: 2026-11-26. PR #97이 병합된 애플리케이션을 기준으로 한다. 정확한 commit·실행 시각·경로·상태·viewport는 [capture-manifest.json](capture-manifest.json)이 원본이다.
-- 환경: 현재 worktree의 Next.js 개발 서버 + 기존 Playwright mock backend + Chromium, ko-KR, Asia/Seoul.
+- 촬영일: 2026-12-02. 이 branch의 commit `4d30d20`(최근 기록 줄 삭제·한국 시간 날짜 표시)을 기준으로 한다. 정확한 commit·실행 시각·경로·상태·viewport는 [capture-manifest.json](capture-manifest.json)이 원본이다.
+- 환경: 현재 worktree의 Next.js 개발 서버 + 기존 Playwright mock backend + Chromium, ko-KR, Asia/Seoul. 화면의 날짜·시각은 브라우저 시간대와 관계없이 한국 시간으로 표시한다.
 - 데이터: 가상 Alpha/Beta 등의 E2E fixture다. 이유 목록은 현재 backend의 DecisionReasons 소스에서 읽어 전체 템플릿을 표시하며, 성향·email 설정·과거 원문 기록 조회와 AI 입력·결과·실패는 촬영용 응답이다. 실제 AI provider 호출·외부 전송은 없다. 실제 사용자·개발 DB·외부 provider·상품 이미지를 사용하지 않는다.
 - 목록 화면의 제품군 navigation은 서버 측 기존 mock capabilities에 따라 5개 제품군을 표시한다. 실제 기본 카탈로그의 추천 범위는 이어폰이며 이 모음이 다른 제품군 카탈로그 지원을 뜻하지 않는다.
 - 크기: 데스크톱 1440×1000, 모바일 390×844 viewport의 전체 페이지다. Next.js 개발 도구 overlay만 숨기며 원본 이미지는 viewport보다 길 수 있다.
