@@ -26,7 +26,7 @@ branch, commit, push, Pull Request, CI 대응의 상세 절차는 [Development w
 
 ## 개발 에이전트 GitHub 인증
 
-이 규칙은 `lawliet62/Decision-Assistant`에 대한 에이전트 작업에 적용한다.
+이 규칙은 `lawliet62-org/Decision-Assistant`에 대한 에이전트 작업에 적용한다.
 
 - 세션 시작 시 인증을 확인한다: `& C:\Users\dlwld\Tools\github-agent\agent.ps1 verify`
 - GitHub 조회·변경과 인증이 필요한 Git 작업(fetch·pull·push 등)은 `& C:\Users\dlwld\Tools\github-agent\agent.ps1 exec`를 통해 실행한다. 인증이 필요 없는 로컬 Git 조회·stage·branch 작업은 직접 실행할 수 있다.

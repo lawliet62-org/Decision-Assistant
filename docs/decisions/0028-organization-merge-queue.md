@@ -81,3 +81,15 @@ GitHub 웹의 "Merge when ready"나 `gh pr merge`로 PR을 queue에 넣는다. I
 
 - 소유자 이름 참조 갱신: `AGENTS.md` 인증 절, `scripts/cleanup-merged-worktrees.mjs`의 `REPOSITORY`, `deploy/cloudrun/README.md`의 WIF 문구.
 - merge queue 시험 통과 뒤 `update-branch` 규칙 폐지(`AGENTS.md`, [Commit and Pull Request](../development.md#commit-and-pull-request)).
+
+## 이전 결과 (2026-12-02)
+
+human이 runbook b-f를 마쳤다고 보고한 뒤 리드 세션이 확인한 결과다. 저장소·규칙·environment 조회는 helper 설정을 바꾸기 전이라 인증 없는 공개 API로 했다.
+
+- 저장소는 `lawliet62-org/Decision-Assistant`로 옮겨졌다. `repository_id`는 `1339097882` 그대로이고, 새 owner는 Organization(id `363663025`)이다. 기존 URL의 API 요청은 새 위치로 redirect됐다.
+- main 규칙은 merge queue(squash, build 최대 5개, group당 1-5개, 최소 group 크기를 채우기 위한 대기 5분, `ALLGREEN`, check 응답 제한 60분)와 strict 해제를 포함하고, PR 경유·승인 1개·stale approval dismiss·last push approval·code owner review·선형 이력·삭제와 force push 금지·`validate` 요구가 그대로 남았다.
+- environment `production`(required reviewer와 branch 정책)과 `claude-code-scheduled`(branch 정책)이 남았고 `restack`은 없다. Actions variable과 secret은 공개 API로 볼 수 없어 확인하지 않았다.
+- helper 설정의 기존 installation ID는 404를 반환했다. b.2에서 예상한 대로 Organization 설치는 새 installation ID를 쓴다. human이 알려 준 새 ID와 새 저장소 경로로 로컬 helper 설정을 바꾸고 `git remote set-url`을 한 뒤 `agent.ps1 verify`가 통과했다. 접근 가능 저장소는 이 저장소 하나이고 권한(actions·contents·issues·pull_requests·workflows write, checks·metadata read)은 helper가 요구하는 집합과 일치한다. helper는 설치의 `app_id`가 설정의 App ID와 같은지 검사하고 같은 KMS 키 버전으로 서명하므로, App 소유권 이전 뒤에도 App ID와 private key는 그대로다. 카탈로그 리뷰 App의 Organization 설치는 확인하지 않았다.
+- CODEOWNERS(runbook e.1)는 공개 API `codeowners/errors`가 빈 배열을 반환해 오류 없이 해석된다.
+- GCP WIF 갱신은 human이 했다고 보고했다. 조건 값과 이전 뒤 배포 인증은 확인하지 않았다.
+- g의 시험은 i의 소유자 이름 갱신 PR을 queue로 병합해 확인한다. `update-branch` 규칙 폐지는 시험이 통과한 뒤 별도 PR로 한다. 시험이 실패해 strict로 되돌리면 이 규칙이 다시 필요하기 때문이다.

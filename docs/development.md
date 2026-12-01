@@ -155,7 +155,7 @@ review로 구현이 바뀌면 merge 전에 candidate도 최종 선택에 맞게 
 - 긴 작업은 논리 단위가 완성되고 관련 검증이 통과한 시점에만 checkpoint commit·push한다. 컴파일되지 않거나 중간 상태만 담은 WIP commit을 자동 생성하지 않는다.
 - agent는 자신의 branch와 PR만 push·갱신하며, default branch push, PR merge, auto-merge 설정, merge queue 추가를 수행하지 않는다.
 - PR의 검토 요청은 [`.github/CODEOWNERS`](../.github/CODEOWNERS)에 따라 GitHub가 저장소 소유자에게 자동으로 보낸다. 어떤 agent나 도구가 PR을 열어도 같게 동작하도록 agent 지침이 아니라 저장소 설정에 둔다. human이 자신을 검토자로 지정할 필요가 없고, agent도 따로 지정하지 않는다. draft PR은 ready로 전환할 때 요청된다. GitHub는 PR의 base branch에 있는 CODEOWNERS를 기준으로 삼는다([GitHub 문서](https://docs.github.com/en/repositories/managing-your-repositorys-settings-and-features/customizing-your-repository/about-code-owners) 기준이며 이 저장소에서 따로 확인하지 않았다). 승인 요건은 main ruleset이 강제하며, ruleset의 code owner review 요구에 따라 병합에는 이 파일에 적힌 소유자의 승인이 필요하다([현재 적용 상태](#repository-protection-target)).
-- main ruleset의 `validate`는 최신 main 동기화를 요구하므로 다른 PR이 merge되면 열린 PR이 뒤처진다. agent는 human이 요청하거나 merge 준비 완료를 보고하기 직전에, base가 `main`인 자기 PR의 `mergeStateStatus`가 `BEHIND`이면 `& C:\Users\dlwld\Tools\github-agent\agent.ps1 exec gh pr update-branch <번호>`로 갱신한다. Claude Code cloud 세션은 이 갱신을 하지 않고 로컬 helper 세션에 넘긴다([ADR 0027](decisions/0027-claude-code-extensions-and-cloud-sessions.md) 결정 1). 이 명령의 기본 merge 방식은 GitHub 서버에서 main을 PR branch에 merge하므로 force push가 없다. `--rebase`는 쓰지 않는다. 이 반복 갱신은 저장소를 Organization으로 옮겨 merge queue를 켜면 없앨 예정이며, 그 전까지는 이 규칙을 따른다([ADR 0028](decisions/0028-organization-merge-queue.md)).
+- 2026-12-01까지 main ruleset의 `validate`는 최신 main 동기화를 요구했으므로 다른 PR이 merge되면 열린 PR이 뒤처졌다. agent는 human이 요청하거나 merge 준비 완료를 보고하기 직전에, base가 `main`인 자기 PR의 `mergeStateStatus`가 `BEHIND`이면 `& C:\Users\dlwld\Tools\github-agent\agent.ps1 exec gh pr update-branch <번호>`로 갱신한다. Claude Code cloud 세션은 이 갱신을 하지 않고 로컬 helper 세션에 넘긴다([ADR 0027](decisions/0027-claude-code-extensions-and-cloud-sessions.md) 결정 1). 이 명령의 기본 merge 방식은 GitHub 서버에서 main을 PR branch에 merge하므로 force push가 없다. `--rebase`는 쓰지 않는다. 2026-12-02부터 main은 merge queue를 요구하고 최신 main 동기화 요구(strict)를 껐다. 이 규칙은 merge queue 시험 병합이 끝난 뒤 별도 PR로 폐지하며, 그 전까지는 이 규칙을 따른다([ADR 0028](decisions/0028-organization-merge-queue.md)).
 - 갱신 후 CI를 다시 확인하고 결과를 보고한다. 서버에서 갱신한 뒤에는 로컬 branch가 원격보다 뒤처지므로, 다음 commit·push 전에 fetch 후 원격 branch를 merge해 맞춘다. push가 거절돼도 force push하지 않는다.
 - 충돌로 갱신이 실패하거나 `mergeStateStatus`가 `DIRTY`이면 충돌을 해결하지 않고 충돌 파일과 원인을 보고한다. 충돌 해결은 새 코드 변경이므로 human이 요청한 경우에만 별도 commit으로 수행하고 리뷰·검증 절차를 다시 거친다.
 - 변경 작업은 remote tracking branch, review 가능한 commit, open PR, CI 결과, clean working tree가 모두 확인되기 전에 완료로 보고하지 않는다. Claude Code cloud 세션은 remote tracking branch, review 가능한 commit, clean working tree와 human에게 보고한 PR 초안으로 완료를 보고하고, open PR과 CI 결과는 로컬 helper 세션이 확인한다([ADR 0027](decisions/0027-claude-code-extensions-and-cloud-sessions.md) 결정 1).
@@ -176,13 +176,15 @@ review로 구현이 바뀌면 merge 전에 candidate도 최종 선택에 맞게 
 
 실제 적용 상태는 GitHub ruleset으로 확인한다. 2026-11-28에 main에 적용되는 규칙을 GitHub API로 조회한 결과는 다음과 같다. PR 경유, approving review 1개, 새 commit push 시 stale approval dismiss, 가장 최근 push에 대한 승인, code owner review, 선형 이력, 삭제·force push 금지, `validate` 요구와 최신 `main` 동기화가 적용돼 있다. conversation resolution 요구는 적용돼 있지 않고, ruleset이 허용하는 merge method는 merge·squash·rebase 전부다. administrator bypass 여부와 repository 수준의 merge method·head branch 자동 삭제 설정은 이 조회로 확인하지 못했다. "Allow GitHub Actions to create and approve pull requests"는 꺼져 있다(같은 날 human이 설정 화면에서 확인).
 
+2026-12-02에 저장소를 `lawliet62-org` Organization으로 옮긴 뒤 main 규칙을 공개 API(`rules/branches/main`)로 다시 조회했다. merge queue가 추가됐고(merge method squash, 한 번에 build하는 항목 최대 5개, group당 1-5개, 최소 group 크기를 채우기 위한 대기 5분, check 응답 제한 60분) `validate`의 최신 `main` 동기화 요구(strict)는 꺼졌다. 위의 나머지 규칙은 그대로다. `pull_request` 규칙의 `require_extra_approval_for_unattributed_changes: true`는 이번 조회에서 처음 기록했으며 이전 전에도 있었는지는 모른다. queue를 통한 실제 병합은 [ADR 0028](decisions/0028-organization-merge-queue.md)의 시험 PR로 확인한다.
+
 code owner는 [`.github/CODEOWNERS`](../.github/CODEOWNERS)에 적힌 저장소 소유자 한 명이므로, 병합에 필요한 승인은 소유자의 것이어야 한다. 이 파일의 소유자 지정을 바꾸면 승인할 수 있는 주체도 바뀐다.
 
-아래는 보호 목표이며 이미 모두 적용됐다는 뜻은 아니다. 보호가 부족해도 default branch push 권한으로 해석하지 않는다. 저장소를 Organization으로 옮긴 뒤 main에 merge queue를 요구하고 최신 `main` 동기화 요구(strict)를 끌 예정이다. 아직 적용하지 않았으며 순서와 rollback은 [ADR 0028](decisions/0028-organization-merge-queue.md)의 runbook을 따른다.
+아래는 보호 목표이며 이미 모두 적용됐다는 뜻은 아니다. 보호가 부족해도 default branch push 권한으로 해석하지 않는다. merge queue에 문제가 생기면 [ADR 0028](decisions/0028-organization-merge-queue.md)의 rollback(queue 규칙 제거, strict 재설정)을 따른다.
 
 - Pull Request를 통한 변경만 허용하고 approving review 1개를 요구한다.
 - 새 commit이 push되면 stale approval을 dismiss하고, 가장 최근 push는 PR 작성자가 아닌 human이 승인하게 한다.
-- required status check으로 `validate`를 지정하고, branch가 최신 `main`과 동기화되어야 merge할 수 있게 한다. Qodana는 warning 실패 기준을 확정하기 전까지 필요할 때 수동으로 실행하는 진단 도구로 사용한다.
+- required status check으로 `validate`를 지정하고, merge queue가 최신 `main`과 합친 merge group commit에서 `validate`를 통과한 뒤에만 병합하게 한다. Qodana는 warning 실패 기준을 확정하기 전까지 필요할 때 수동으로 실행하는 진단 도구로 사용한다.
 - conversation resolution을 요구하고 force push와 branch deletion을 금지하며 administrator bypass도 허용하지 않는다.
 - repository merge method는 squash merge만 허용하고 merge 후 head branch를 자동 삭제한다.
 
