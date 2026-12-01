@@ -1,6 +1,6 @@
 # ADR 0012: 사람의 순차 squash merge와 이벤트 기반 restack
 
-- Status: Accepted
+- Status: Superseded by [ADR 0028](0028-organization-merge-queue.md) (2026-12-02). 자동화는 활성화되지 않은 채 제거됐다. 아래 본문은 당시 결정 기록으로 남긴다.
 - Date: 2026-09-28
 - Decision: human이 전용 GitHub App과 Actions를 사용하는 AI 없는 자동 restack 계획을 승인했다. PR 병합은 human만 수행한다.
 

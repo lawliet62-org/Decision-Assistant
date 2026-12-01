@@ -3,6 +3,9 @@ name: CI
 on:
   pull_request:
     types: [opened, synchronize, reopened, edited, ready_for_review]
+  # The required `validate` check must also report on merge queue groups, or queued PRs never merge.
+  merge_group:
+    types: [checks_requested]
   push:
     branches: [main, master]
 
@@ -16,13 +19,6 @@ jobs:
     steps:
       - name: Check out repository
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-
-      # Step names belong to the immutable job attempt, unlike mutable PR data in run.pull_requests.
-      - name: Restack snapshot ${{ github.event.pull_request.head.sha }} ${{ github.event.pull_request.base.sha }} ${{ github.base_ref }}
-        if: github.event_name == 'pull_request'
-        env:
-          EXPECTED_SHA: ${{ github.sha }}
-        run: test "$(git rev-parse HEAD)" = "$EXPECTED_SHA"
 
       - name: Set up Java
         uses: actions/setup-java@b843ebf9b913146b38da2eaa7aeddf76074ae1ad # v6.1.0
@@ -47,11 +43,14 @@ jobs:
       - name: Install frontend dependencies
         run: npm ci --prefix frontend
 
-      # HEAD is the depth-1 PR merge commit. Migrations main added after BASE_SHA show up as additions, which are allowed.
+      # HEAD is the depth-1 PR merge commit (pull_request) or merge group commit (merge_group).
+      # For merge_group, BASE_SHA is the commit the group was built on (the main tip or the group ahead of it).
+      # Either way, migrations from main or from PRs ahead in the queue are already in BASE_SHA or show up as additions, which are allowed.
+      # The plain check-migrations run inside `npm run check` finds no origin/main in this shallow checkout and skips, so this step does the real check.
       - name: Check existing Flyway migrations are unchanged
-        if: github.event_name == 'pull_request'
+        if: github.event_name == 'pull_request' || github.event_name == 'merge_group'
         env:
-          BASE_SHA: ${{ github.event.pull_request.base.sha }}
+          BASE_SHA: ${{ github.event.pull_request.base.sha || github.event.merge_group.base_sha }}
         run: |
           git fetch --no-tags --depth=1 origin "$BASE_SHA"
           node scripts/check-migrations.mjs --base "$BASE_SHA"

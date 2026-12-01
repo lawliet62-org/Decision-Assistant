@@ -144,20 +144,18 @@ review로 구현이 바뀌면 merge 전에 candidate도 최종 선택에 맞게 
 - 새 branch를 만들기 전에 기존 변경이 없거나 해당 변경이 현재 task에 속함이 명확해야 한다. 소유권이 불명확하면 branch 전환, stash, commit으로 임의 이동하지 않고 human에게 확인한다.
 - default branch에서는 commit·push하지 않는다. remote의 canonical default branch와 local upstream이 다르면 추측해 바꾸지 말고 불일치를 보고한다.
 - 광범위한 `git add .`보다 task에 속한 path를 명시적으로 stage한다. 사용자의 변경이 같은 파일에 있다면 해당 hunk을 분리하고 전체 파일을 임의로 stage하지 않는다.
-- `reset --hard`, `clean -fd`, 강제 checkout, 무단 rebase·history rewrite·force push는 실행하지 않는다. 복구를 위해 불가피하면 정확한 대상, 영향, 복구 방법을 제시하고 human의 명시적 승인을 받는다.
+- `reset --hard`, `clean -fd`, 강제 checkout, 무단 rebase·history rewrite·force push는 실행하지 않는다. 복구나 [stacked PR](stacked-prs.md) 정리를 위해 불가피하면 정확한 대상, 영향, 복구 방법을 제시하고 human의 명시적 승인을 받는다.
 
 ### Commit and Pull Request
 
-독립 작업은 최신 `origin/main`에서 분기한다. 의존 작업을 별도 PR로 검토할 때는 일렬 stacked PR로 구성할 수 있다. 첫 PR의 base는 `main`, 후속 PR의 base는 직전 head로 명시하고 완료 보고에 head/base와 병합 순서를 포함한다. 자동화의 설치·활성 상태를 확인한 후 [stack 등록 절차](stacked-prs.md)를 수행한다. 활성화 전에는 사람이 선행 PR을 병합한 뒤 후속 기반 정리·재검증을 별도 수행한다.
-
-등록 후 head는 동결하며 review 수정 시 전체 후속 이력을 수동 정리하고 다시 등록한다. 승인된 restack workflow만 등록 branch를 atomic push와 명시적 lease로 재작성할 수 있다. 일반 agent의 무단 history rewrite 금지는 유지한다. human은 `stack-ready`와 `validate`를 확인한 뒤 기반부터 squash merge한다. 원격 restack 이후 로컬 branch에는 미반영 작업이 있을 수 있으므로 다음 작업 전에 fetch·diff로 확인한다.
+독립 작업은 최신 `origin/main`에서 분기한다. 의존 작업을 별도 PR로 검토할 때는 일렬 stacked PR로 구성할 수 있다. 첫 PR의 base는 `main`, 후속 PR의 base는 직전 head로 명시하고 완료 보고에 head/base와 병합 순서를 포함한다. human이 기반부터 squash merge하고, 후속 PR의 base 변경과 정리·재검증은 [stacked PR 절차](stacked-prs.md)에 따라 수동으로 한다. 이력 재작성이 필요하면 위 [Working tree and branch safety](#working-tree-and-branch-safety)의 human 승인 절차를 따른다.
 
 - commit type은 기본적으로 `feat`, `fix`, `docs`, `test`, `refactor`, `chore`를 사용하고 summary는 변경 결과를 간결하게 설명한다.
 - commit은 review 가능한 논리 단위로 만들되 파일별로 기계적으로 분할하지 않는다. secret, credential, local-only 설정은 commit하지 않는다.
 - 긴 작업은 논리 단위가 완성되고 관련 검증이 통과한 시점에만 checkpoint commit·push한다. 컴파일되지 않거나 중간 상태만 담은 WIP commit을 자동 생성하지 않는다.
-- agent는 자신의 branch와 PR만 push·갱신하며, default branch push, PR merge, auto-merge 설정을 수행하지 않는다.
+- agent는 자신의 branch와 PR만 push·갱신하며, default branch push, PR merge, auto-merge 설정, merge queue 추가를 수행하지 않는다.
 - PR의 검토 요청은 [`.github/CODEOWNERS`](../.github/CODEOWNERS)에 따라 GitHub가 저장소 소유자에게 자동으로 보낸다. 어떤 agent나 도구가 PR을 열어도 같게 동작하도록 agent 지침이 아니라 저장소 설정에 둔다. human이 자신을 검토자로 지정할 필요가 없고, agent도 따로 지정하지 않는다. draft PR은 ready로 전환할 때 요청된다. GitHub는 PR의 base branch에 있는 CODEOWNERS를 기준으로 삼는다([GitHub 문서](https://docs.github.com/en/repositories/managing-your-repositorys-settings-and-features/customizing-your-repository/about-code-owners) 기준이며 이 저장소에서 따로 확인하지 않았다). 승인 요건은 main ruleset이 강제하며, ruleset의 code owner review 요구에 따라 병합에는 이 파일에 적힌 소유자의 승인이 필요하다([현재 적용 상태](#repository-protection-target)).
-- main ruleset의 `validate`는 최신 main 동기화를 요구하므로 다른 PR이 merge되면 열린 PR이 뒤처진다. agent는 human이 요청하거나 merge 준비 완료를 보고하기 직전에, base가 `main`이고 [등록된 stack](stacked-prs.md)에 속하지 않는 자기 PR의 `mergeStateStatus`가 `BEHIND`이면 `& C:\Users\dlwld\Tools\github-agent\agent.ps1 exec gh pr update-branch <번호>`로 갱신한다. Claude Code cloud 세션은 이 갱신을 하지 않고 로컬 helper 세션에 넘긴다([ADR 0027](decisions/0027-claude-code-extensions-and-cloud-sessions.md) 결정 1). 이 명령의 기본 merge 방식은 GitHub 서버에서 main을 PR branch에 merge하므로 force push가 없다. `--rebase`는 쓰지 않는다. 등록됐거나 등록할 예정인 stack PR은 merge commit이 생기면 restack 자동화가 중단되므로 이 방법으로 갱신하지 않고, 뒤처진 사실을 보고한 뒤 stacked PR 절차에 따라 human의 정리를 기다린다.
+- main ruleset의 `validate`는 최신 main 동기화를 요구하므로 다른 PR이 merge되면 열린 PR이 뒤처진다. agent는 human이 요청하거나 merge 준비 완료를 보고하기 직전에, base가 `main`인 자기 PR의 `mergeStateStatus`가 `BEHIND`이면 `& C:\Users\dlwld\Tools\github-agent\agent.ps1 exec gh pr update-branch <번호>`로 갱신한다. Claude Code cloud 세션은 이 갱신을 하지 않고 로컬 helper 세션에 넘긴다([ADR 0027](decisions/0027-claude-code-extensions-and-cloud-sessions.md) 결정 1). 이 명령의 기본 merge 방식은 GitHub 서버에서 main을 PR branch에 merge하므로 force push가 없다. `--rebase`는 쓰지 않는다. 이 반복 갱신은 저장소를 Organization으로 옮겨 merge queue를 켜면 없앨 예정이며, 그 전까지는 이 규칙을 따른다([ADR 0028](decisions/0028-organization-merge-queue.md)).
 - 갱신 후 CI를 다시 확인하고 결과를 보고한다. 서버에서 갱신한 뒤에는 로컬 branch가 원격보다 뒤처지므로, 다음 commit·push 전에 fetch 후 원격 branch를 merge해 맞춘다. push가 거절돼도 force push하지 않는다.
 - 충돌로 갱신이 실패하거나 `mergeStateStatus`가 `DIRTY`이면 충돌을 해결하지 않고 충돌 파일과 원인을 보고한다. 충돌 해결은 새 코드 변경이므로 human이 요청한 경우에만 별도 commit으로 수행하고 리뷰·검증 절차를 다시 거친다.
 - 변경 작업은 remote tracking branch, review 가능한 commit, open PR, CI 결과, clean working tree가 모두 확인되기 전에 완료로 보고하지 않는다. Claude Code cloud 세션은 remote tracking branch, review 가능한 commit, clean working tree와 human에게 보고한 PR 초안으로 완료를 보고하고, open PR과 CI 결과는 로컬 helper 세션이 확인한다([ADR 0027](decisions/0027-claude-code-extensions-and-cloud-sessions.md) 결정 1).
@@ -180,7 +178,7 @@ review로 구현이 바뀌면 merge 전에 candidate도 최종 선택에 맞게 
 
 code owner는 [`.github/CODEOWNERS`](../.github/CODEOWNERS)에 적힌 저장소 소유자 한 명이므로, 병합에 필요한 승인은 소유자의 것이어야 한다. 이 파일의 소유자 지정을 바꾸면 승인할 수 있는 주체도 바뀐다.
 
-아래는 보호 목표이며 이미 모두 적용됐다는 뜻은 아니다. 보호가 부족해도 default branch push 권한으로 해석하지 않는다. stacked PR 자동화 활성화 시 [별도 main 갱신 제한과 App 검사 설정](stacked-prs.md)을 적용한다.
+아래는 보호 목표이며 이미 모두 적용됐다는 뜻은 아니다. 보호가 부족해도 default branch push 권한으로 해석하지 않는다. 저장소를 Organization으로 옮긴 뒤 main에 merge queue를 요구하고 최신 `main` 동기화 요구(strict)를 끌 예정이다. 아직 적용하지 않았으며 순서와 rollback은 [ADR 0028](decisions/0028-organization-merge-queue.md)의 runbook을 따른다.
 
 - Pull Request를 통한 변경만 허용하고 approving review 1개를 요구한다.
 - 새 commit이 push되면 stale approval을 dismiss하고, 가장 최근 push는 PR 작성자가 아닌 human이 승인하게 한다.
@@ -197,7 +195,7 @@ Agent의 GitHub identity는 human 계정과 분리한다. Bot 계정 또는 GitH
 - `npm run check`: quick + Testcontainers PostgreSQL integration + OpenAPI drift + frontend production build
 - `npm --prefix frontend run api:generate`: committed OpenAPI에서 TypeScript type 재생성
 - `npm --prefix frontend run test:e2e`: mock backend와 Chromium으로 guided intake 브라우저 흐름 검증
-- CI는 stacked PR도 검증하도록 모든 PR base branch에서 실행하며, full check 후 Chromium 제품 검색→선택→회고와 실패 복구 E2E를 별도로 실행한다. 외부 API key는 CI에 필요하지 않다.
+- CI는 stacked PR도 검증하도록 모든 PR base branch에서 실행하고, merge queue의 `merge_group` 이벤트에서도 같은 `validate`를 실행한다. full check 후 Chromium 제품 검색→선택→회고와 실패 복구 E2E를 별도로 실행한다. 외부 API key는 CI에 필요하지 않다.
 - CI 밖의 예약 workflow 중 Claude Code 카탈로그 점검은 전용 environment·App token으로 PR만 만든다([Claude Code 예약 점검](catalog-claude-review.md)). 그 PR도 같은 `validate`와 human 병합을 거친다.
 
 ## 로컬 설정과 Developer Identity
