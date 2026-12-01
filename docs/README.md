@@ -63,8 +63,9 @@
 - [API contract](api-contract.md): OpenAPI 생성·소비 workflow
 - [Development workflow](development.md): golden commands와 변경 절차
 - [Troubleshooting](troubleshooting/README.md): 재사용 가능한 문제 진단·개선 효과 분석과 작성 기준
-- [Stacked PR 운영](stacked-prs.md): App 초기 설정·등록·순차 squash merge·restack 복구
-- [Stacked PR 자동화 결정](decisions/0012-stacked-pr-restack.md): 사람의 병합과 AI 없는 후속 기반 정리
+- [Stacked PR 운영](stacked-prs.md): 일렬 stack 구성·기반부터 squash merge·후속 PR의 수동 base 변경과 정리
+- [Organization 이전과 merge queue 결정](decisions/0028-organization-merge-queue.md): 최신 main 동기화 반복 갱신 제거·stacked PR 자동화 제거·이전 runbook
+- [Stacked PR 자동화 결정](decisions/0012-stacked-pr-restack.md): ADR 0028로 대체됨(자동화는 활성화되지 않은 채 제거)
 - [Claude Code 하네스 결정](decisions/0024-claude-code-harness.md): worktree 격리·리드와 subagent 운영·리뷰 사이클·지침 파일 배치
 - [Claude Code 확장과 cloud 세션 결정](decisions/0027-claude-code-extensions-and-cloud-sessions.md): cloud 세션 GitHub 사용 범위·branch 예외, API 계약 skill, context7 MCP, plugin 비활성화, migration 불변 CI 검사
 - [Deployment runbook](deployment.md): MVP 설정·검색 비용 한도·장애 대응·staging smoke
