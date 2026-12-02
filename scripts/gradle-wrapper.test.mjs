@@ -1,9 +1,10 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { spawn } from "node:child_process";
-import { mkdtempSync, mkdirSync, copyFileSync, writeFileSync, rmSync } from "node:fs";
+import { spawn, spawnSync } from "node:child_process";
+import { mkdtempSync, mkdirSync, copyFileSync, writeFileSync, rmSync, statSync, accessSync, constants } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { fileURLToPath } from "node:url";
 import { once } from "node:events";
 import { connect } from "node:net";
 import { setTimeout as delay } from "node:timers/promises";
@@ -11,6 +12,34 @@ import { startManagedProcess } from "./managed-process.mjs";
 
 const windows = process.platform === "win32";
 const source = new URL("./", import.meta.url);
+const repositoryRoot = fileURLToPath(new URL("../", import.meta.url));
+
+// validate.mjs는 Linux·macOS에서 ./backend/gradlew를 직접 실행하므로 실행 비트가 없으면 EACCES로 실패한다(Issue #135).
+// index 모드는 Windows(core.fileMode=false)에서도 commit될 값을 보여 주고, 파일 시스템 모드는 실제 실행 가능 여부를 보여 준다.
+// Git 저장소가 아닌 tree(git archive 등)에서는 index 검사만 건너뛰고, Windows가 아니면 파일 시스템 검사는 계속 실행한다.
+const insideGitWorkTree = (() => {
+  const result = spawnSync("git", ["rev-parse", "--is-inside-work-tree"], { cwd: repositoryRoot, encoding: "utf8" });
+  return result.status === 0 && result.stdout.trim() === "true";
+})();
+
+test("Git index에 backend/gradlew가 실행 가능 모드(100755)로 기록돼 있다", {
+  skip: insideGitWorkTree ? false : "Git 작업 트리가 아니어서 index 모드를 확인할 수 없다",
+}, () => {
+  const result = spawnSync("git", ["ls-files", "--stage", "--", "backend/gradlew"], { cwd: repositoryRoot, encoding: "utf8" });
+  assert.equal(result.status, 0, result.stderr);
+  const entry = result.stdout.trim();
+  assert.ok(entry, "backend/gradlew가 Git index에 없다");
+  assert.equal(entry.split(/\s/)[0], "100755",
+    `backend/gradlew의 index 모드가 실행 가능하지 않다: ${entry}\n수정: git update-index --chmod=+x backend/gradlew`);
+});
+
+test("작업 트리의 backend/gradlew에 실행 비트가 있다", {
+  skip: windows ? "Windows는 backend/gradlew.bat을 실행한다" : false,
+}, () => {
+  const path = join(repositoryRoot, "backend/gradlew");
+  assert.doesNotThrow(() => accessSync(path, constants.X_OK),
+    `backend/gradlew(모드 ${(statSync(path).mode & 0o777).toString(8)})를 현재 사용자가 실행할 수 없다.\n수정: chmod +x backend/gradlew`);
+});
 function fixture() {
   const root = mkdtempSync(join(tmpdir(), "gradle-lifecycle-"));
   for (const dir of ["scripts/catalog", "backend", "frontend", "bin"]) mkdirSync(join(root, dir), { recursive: true });
