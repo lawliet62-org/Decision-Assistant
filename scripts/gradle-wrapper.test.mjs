@@ -1,7 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { spawn, spawnSync } from "node:child_process";
-import { mkdtempSync, mkdirSync, copyFileSync, writeFileSync, rmSync, statSync, accessSync, constants } from "node:fs";
+import { mkdtempSync, mkdirSync, copyFileSync, writeFileSync, rmSync, statSync, accessSync, existsSync, constants } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -16,21 +16,23 @@ const repositoryRoot = fileURLToPath(new URL("../", import.meta.url));
 
 // validate.mjs는 Linux·macOS에서 ./backend/gradlew를 직접 실행하므로 실행 비트가 없으면 EACCES로 실패한다(Issue #135).
 // index 모드는 Windows(core.fileMode=false)에서도 commit될 값을 보여 주고, 파일 시스템 모드는 실제 실행 가능 여부를 보여 준다.
-// Git 저장소가 아닌 tree(git archive 등)에서는 index 검사만 건너뛰고, Windows가 아니면 파일 시스템 검사는 계속 실행한다.
-const insideGitWorkTree = (() => {
-  const result = spawnSync("git", ["rev-parse", "--is-inside-work-tree"], { cwd: repositoryRoot, encoding: "utf8" });
-  return result.status === 0 && result.stdout.trim() === "true";
-})();
+// 저장소 root에 .git(일반 checkout은 디렉터리, worktree·submodule은 파일)이 없으면 이 저장소의 작업 트리가 아니므로
+// (git archive로 꺼낸 tree, 다른 저장소 안의 미추적 사본 등) index 검사만 건너뛴다. Windows가 아니면 파일 시스템 검사는 계속 실행한다.
+// .git이 있으면 git 실행 실패(git 미설치, 소유권 거부, 잘못된 GIT_DIR 등)도 건너뛰지 않고 실패로 드러낸다.
+const ownGitWorkTree = existsSync(join(repositoryRoot, ".git"));
 
 test("Git index에 backend/gradlew가 실행 가능 모드(100755)로 기록돼 있다", {
-  skip: insideGitWorkTree ? false : "Git 작업 트리가 아니어서 index 모드를 확인할 수 없다",
+  skip: ownGitWorkTree ? false : "저장소 root에 .git이 없어 이 저장소의 index를 확인할 수 없다",
 }, () => {
   const result = spawnSync("git", ["ls-files", "--stage", "--", "backend/gradlew"], { cwd: repositoryRoot, encoding: "utf8" });
-  assert.equal(result.status, 0, result.stderr);
-  const entry = result.stdout.trim();
-  assert.ok(entry, "backend/gradlew가 Git index에 없다");
-  assert.equal(entry.split(/\s/)[0], "100755",
-    `backend/gradlew의 index 모드가 실행 가능하지 않다: ${entry}\n수정: git update-index --chmod=+x backend/gradlew`);
+  assert.ifError(result.error);
+  assert.equal(result.status, 0, `git ls-files 실패: ${result.stderr}`);
+  // 병합 충돌 중에는 stage별로 여러 줄이 나오므로 모든 항목을 확인한다.
+  const entries = result.stdout.split("\n").filter(Boolean);
+  assert.ok(entries.length > 0, "backend/gradlew가 Git index에 없다");
+  for (const entry of entries)
+    assert.equal(entry.split(/\s/)[0], "100755",
+      `backend/gradlew의 index 모드가 실행 가능하지 않다: ${entry}\n수정: git update-index --chmod=+x backend/gradlew`);
 });
 
 test("작업 트리의 backend/gradlew에 실행 비트가 있다", {
