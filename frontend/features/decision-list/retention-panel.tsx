@@ -11,7 +11,7 @@ const button = "rounded-lg border border-zinc-300 px-3 py-2 text-sm disabled:opa
 const format = (value: string) => new Date(value).toLocaleString("ko-KR", { timeZone: "Asia/Seoul" }) + " (KST)";
 
 export function RecoveryNotice() {
-  const [restoredTo, setRestoredTo] = useState<string>();
+  const [restoredTo, setRestoredTo] = useState<string | null>();
   useEffect(() => {
     const controller = new AbortController();
     api.GET("/api/v1/decisions/recovery-notice", { signal: controller.signal })

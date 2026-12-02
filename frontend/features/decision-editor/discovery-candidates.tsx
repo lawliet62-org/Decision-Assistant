@@ -18,7 +18,7 @@ export function DiscoveryCandidates({ candidates, editable, optionCount, pending
   const below = active.filter(isBelow);
   const unknown = candidates.filter(isUnknown);
   function card(item: Candidate) {
-    return <article key={item.id} aria-label={item.name} className="space-y-3 rounded-2xl border border-zinc-200 p-4">
+    return <article key={item.id} aria-label={item.name ?? undefined} className="space-y-3 rounded-2xl border border-zinc-200 p-4">
       <h3 className="font-semibold">{item.name}</h3><p className="text-sm text-zinc-600">{item.reason}</p>
       {item.status === "ACCEPTED" && <p className="text-xs text-emerald-800">비교에 추가됨</p>}
       {item.status === "DISMISSED" && <p className="text-xs text-zinc-500">제외한 제품</p>}

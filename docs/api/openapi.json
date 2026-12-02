@@ -1456,56 +1456,64 @@
         "type" : "object",
         "properties" : {
           "id" : {
-            "type" : "string",
+            "type" : [ "string", "null" ],
             "format" : "uuid"
           },
           "name" : {
-            "type" : "string"
+            "type" : [ "string", "null" ]
           },
           "url" : {
-            "type" : "string"
+            "type" : [ "string", "null" ]
           },
           "reason" : {
-            "type" : "string"
+            "type" : [ "string", "null" ]
           },
           "status" : {
-            "type" : "string"
+            "type" : [ "string", "null" ]
           },
           "facts" : {
-            "type" : "array",
+            "type" : [ "array", "null" ],
             "items" : {
               "$ref" : "#/components/schemas/ProductFact"
             }
           },
           "fetchedAt" : {
-            "type" : "string",
+            "type" : [ "string", "null" ],
             "format" : "date-time"
           },
           "sourceExcerpt" : {
-            "type" : "string"
+            "type" : [ "string", "null" ]
           },
           "requirementChecks" : {
-            "type" : "array",
+            "type" : [ "array", "null" ],
             "items" : {
               "$ref" : "#/components/schemas/RequirementCheck"
             }
           },
           "officialOffer" : {
-            "$ref" : "#/components/schemas/OfficialOffer"
+            "anyOf" : [ {
+              "$ref" : "#/components/schemas/OfficialOffer"
+            }, {
+              "type" : "null"
+            } ]
           },
           "sourceKind" : {
-            "type" : "string",
-            "enum" : [ "VIDEO", "BLOG", "OFFICIAL_STORE", "WEB" ]
+            "type" : [ "string", "null" ],
+            "enum" : [ "VIDEO", "BLOG", "OFFICIAL_STORE", "WEB", null ]
           },
           "recommendationGroup" : {
-            "type" : "string",
-            "enum" : [ "RECOMMENDED", "UNKNOWN", "BELOW", "LEGACY" ]
+            "type" : [ "string", "null" ],
+            "enum" : [ "RECOMMENDED", "UNKNOWN", "BELOW", "LEGACY", null ]
           },
           "compatibilityCheck" : {
-            "$ref" : "#/components/schemas/RequirementCheck"
+            "anyOf" : [ {
+              "$ref" : "#/components/schemas/RequirementCheck"
+            }, {
+              "type" : "null"
+            } ]
           },
           "priceStatus" : {
-            "type" : "string"
+            "type" : [ "string", "null" ]
           }
         }
       },
@@ -1513,23 +1521,23 @@
         "type" : "object",
         "properties" : {
           "optionId" : {
-            "type" : "string",
+            "type" : [ "string", "null" ],
             "format" : "uuid"
           },
           "feature" : {
-            "type" : "string"
+            "type" : [ "string", "null" ]
           },
           "supported" : {
             "type" : "boolean"
           },
           "note" : {
-            "type" : "string"
+            "type" : [ "string", "null" ]
           },
           "sourceUrl" : {
-            "type" : "string"
+            "type" : [ "string", "null" ]
           },
           "confirmedAt" : {
-            "type" : "string",
+            "type" : [ "string", "null" ],
             "format" : "date-time"
           }
         }
@@ -1538,7 +1546,7 @@
         "type" : "object",
         "properties" : {
           "id" : {
-            "type" : "string",
+            "type" : [ "string", "null" ],
             "format" : "uuid"
           },
           "name" : {
@@ -1551,19 +1559,19 @@
             "enum" : [ "NUMERIC_MIN", "NUMERIC_MAX", "BOOLEAN_REQUIRED", "MANUAL" ]
           },
           "criterionId" : {
-            "type" : "string",
+            "type" : [ "string", "null" ],
             "format" : "uuid"
           },
           "threshold" : {
-            "type" : "number"
+            "type" : [ "number", "null" ]
           },
           "unit" : {
-            "type" : "string",
+            "type" : [ "string", "null" ],
             "maxLength" : 30,
             "minLength" : 0
           },
           "description" : {
-            "type" : "string"
+            "type" : [ "string", "null" ]
           },
           "active" : {
             "type" : "boolean"
@@ -1575,7 +1583,7 @@
         "type" : "object",
         "properties" : {
           "id" : {
-            "type" : "string",
+            "type" : [ "string", "null" ],
             "format" : "uuid"
           },
           "optionId" : {
@@ -1591,7 +1599,7 @@
             "enum" : [ "PASS", "FAIL", "UNKNOWN" ]
           },
           "note" : {
-            "type" : "string"
+            "type" : [ "string", "null" ]
           }
         },
         "required" : [ "constraintId", "optionId", "status" ]
@@ -1600,20 +1608,20 @@
         "type" : "object",
         "properties" : {
           "intendedUse" : {
-            "type" : "string",
+            "type" : [ "string", "null" ],
             "maxLength" : 1000,
             "minLength" : 0
           },
           "budget" : {
-            "type" : "number"
+            "type" : [ "number", "null" ]
           },
           "currency" : {
-            "type" : "string",
+            "type" : [ "string", "null" ],
             "maxLength" : 3,
             "minLength" : 0
           },
           "notes" : {
-            "type" : "string"
+            "type" : [ "string", "null" ]
           }
         }
       },
@@ -1621,7 +1629,7 @@
         "type" : "object",
         "properties" : {
           "id" : {
-            "type" : "string",
+            "type" : [ "string", "null" ],
             "format" : "uuid"
           },
           "name" : {
@@ -1641,13 +1649,13 @@
             "type" : "number"
           },
           "worstAnchor" : {
-            "type" : "number"
+            "type" : [ "number", "null" ]
           },
           "bestAnchor" : {
-            "type" : "number"
+            "type" : [ "number", "null" ]
           },
           "unit" : {
-            "type" : "string",
+            "type" : [ "string", "null" ],
             "maxLength" : 30,
             "minLength" : 0
           },
@@ -1661,16 +1669,20 @@
         "type" : "object",
         "properties" : {
           "settings" : {
-            "$ref" : "#/components/schemas/Settings"
+            "anyOf" : [ {
+              "$ref" : "#/components/schemas/Settings"
+            }, {
+              "type" : "null"
+            } ]
           },
           "confirmations" : {
-            "type" : "array",
+            "type" : [ "array", "null" ],
             "items" : {
               "$ref" : "#/components/schemas/Confirmation"
             }
           },
           "options" : {
-            "type" : "array",
+            "type" : [ "array", "null" ],
             "items" : {
               "$ref" : "#/components/schemas/OptionComparison"
             }
@@ -1681,7 +1693,7 @@
         "type" : "object",
         "properties" : {
           "id" : {
-            "type" : "string",
+            "type" : [ "string", "null" ],
             "format" : "uuid"
           },
           "version" : {
@@ -1689,105 +1701,121 @@
             "format" : "int64"
           },
           "title" : {
-            "type" : "string"
+            "type" : [ "string", "null" ]
           },
           "templateKey" : {
-            "type" : "string",
-            "enum" : [ "LAPTOP", "PHONE", "TABLET", "MONITOR", "EARBUDS", "CUSTOM" ]
+            "type" : [ "string", "null" ],
+            "enum" : [ "LAPTOP", "PHONE", "TABLET", "MONITOR", "EARBUDS", "CUSTOM", null ]
           },
           "templateVersion" : {
-            "type" : "string"
+            "type" : [ "string", "null" ]
           },
           "status" : {
-            "type" : "string",
-            "enum" : [ "DRAFT", "CHOSEN", "DEFERRED", "ABANDONED", "ARCHIVED" ]
+            "type" : [ "string", "null" ],
+            "enum" : [ "DRAFT", "CHOSEN", "DEFERRED", "ABANDONED", "ARCHIVED", null ]
           },
           "context" : {
-            "$ref" : "#/components/schemas/ContextData"
+            "anyOf" : [ {
+              "$ref" : "#/components/schemas/ContextData"
+            }, {
+              "type" : "null"
+            } ]
           },
           "options" : {
-            "type" : "array",
+            "type" : [ "array", "null" ],
             "items" : {
               "$ref" : "#/components/schemas/OptionData"
             }
           },
           "criteria" : {
-            "type" : "array",
+            "type" : [ "array", "null" ],
             "items" : {
               "$ref" : "#/components/schemas/CriterionData"
             }
           },
           "values" : {
-            "type" : "array",
+            "type" : [ "array", "null" ],
             "items" : {
               "$ref" : "#/components/schemas/OptionValueData"
             }
           },
           "constraints" : {
-            "type" : "array",
+            "type" : [ "array", "null" ],
             "items" : {
               "$ref" : "#/components/schemas/ConstraintData"
             }
           },
           "constraintResults" : {
-            "type" : "array",
+            "type" : [ "array", "null" ],
             "items" : {
               "$ref" : "#/components/schemas/ConstraintResultData"
             }
           },
           "resolutions" : {
-            "type" : "array",
+            "type" : [ "array", "null" ],
             "items" : {
               "$ref" : "#/components/schemas/ResolutionData"
             }
           },
           "outcomes" : {
-            "type" : "array",
+            "type" : [ "array", "null" ],
             "items" : {
               "$ref" : "#/components/schemas/OutcomeData"
             }
           },
           "guidance" : {
-            "$ref" : "#/components/schemas/GuidanceData"
+            "anyOf" : [ {
+              "$ref" : "#/components/schemas/GuidanceData"
+            }, {
+              "type" : "null"
+            } ]
           },
           "createdAt" : {
-            "type" : "string",
+            "type" : [ "string", "null" ],
             "format" : "date-time"
           },
           "updatedAt" : {
-            "type" : "string",
+            "type" : [ "string", "null" ],
             "format" : "date-time"
           },
           "discovery" : {
-            "$ref" : "#/components/schemas/DiscoveryData"
+            "anyOf" : [ {
+              "$ref" : "#/components/schemas/DiscoveryData"
+            }, {
+              "type" : "null"
+            } ]
           },
           "productFacts" : {
-            "type" : "array",
+            "type" : [ "array", "null" ],
             "items" : {
               "$ref" : "#/components/schemas/ProductFactsData"
             }
           },
           "comparison" : {
-            "$ref" : "#/components/schemas/Data"
+            "anyOf" : [ {
+              "$ref" : "#/components/schemas/Data"
+            }, {
+              "type" : "null"
+            } ]
           },
           "phase" : {
-            "type" : "string",
-            "enum" : [ "COMPARING", "DEFERRED", "COMPLETED", "ARCHIVED" ]
+            "type" : [ "string", "null" ],
+            "enum" : [ "COMPARING", "DEFERRED", "COMPLETED", "ARCHIVED", null ]
           },
           "result" : {
-            "type" : "string",
-            "enum" : [ "OPTION_SELECTED", "NOT_PURCHASED" ]
+            "type" : [ "string", "null" ],
+            "enum" : [ "OPTION_SELECTED", "NOT_PURCHASED", null ]
           },
           "editMode" : {
-            "type" : "string",
-            "enum" : [ "CORRECTION", "RECONSIDERATION" ]
+            "type" : [ "string", "null" ],
+            "enum" : [ "CORRECTION", "RECONSIDERATION", null ]
           },
           "currentResolutionId" : {
-            "type" : "string",
+            "type" : [ "string", "null" ],
             "format" : "uuid"
           },
           "revisionBaseId" : {
-            "type" : "string",
+            "type" : [ "string", "null" ],
             "format" : "uuid"
           },
           "personalizationEnabled" : {
@@ -1803,30 +1831,34 @@
             "format" : "int64"
           },
           "status" : {
-            "type" : "string"
+            "type" : [ "string", "null" ]
           },
           "error" : {
-            "type" : "string"
+            "type" : [ "string", "null" ]
           },
           "conditions" : {
-            "$ref" : "#/components/schemas/DiscoveryRequest"
+            "anyOf" : [ {
+              "$ref" : "#/components/schemas/DiscoveryRequest"
+            }, {
+              "type" : "null"
+            } ]
           },
           "updatedAt" : {
-            "type" : "string",
+            "type" : [ "string", "null" ],
             "format" : "date-time"
           },
           "policyVersion" : {
-            "type" : "string"
+            "type" : [ "string", "null" ]
           },
           "stage" : {
-            "type" : "string"
+            "type" : [ "string", "null" ]
           },
           "executionId" : {
-            "type" : "string",
+            "type" : [ "string", "null" ],
             "format" : "uuid"
           },
           "emptyReason" : {
-            "type" : "string"
+            "type" : [ "string", "null" ]
           },
           "generation" : {
             "type" : "integer",
@@ -1837,7 +1869,7 @@
             "format" : "int32"
           },
           "history" : {
-            "type" : "array",
+            "type" : [ "array", "null" ],
             "items" : {
               "$ref" : "#/components/schemas/DiscoveryHistoryData"
             }
@@ -1852,23 +1884,23 @@
             "format" : "int32"
           },
           "status" : {
-            "type" : "string"
+            "type" : [ "string", "null" ]
           },
           "error" : {
-            "type" : "string"
+            "type" : [ "string", "null" ]
           },
           "emptyReason" : {
-            "type" : "string"
+            "type" : [ "string", "null" ]
           },
           "policyVersion" : {
-            "type" : "string"
+            "type" : [ "string", "null" ]
           },
           "completedAt" : {
-            "type" : "string",
+            "type" : [ "string", "null" ],
             "format" : "date-time"
           },
           "candidates" : {
-            "type" : "array",
+            "type" : [ "array", "null" ],
             "items" : {
               "$ref" : "#/components/schemas/CandidateSuggestionData"
             }
@@ -1883,14 +1915,14 @@
             "minLength" : 1
           },
           "use" : {
-            "type" : "string",
+            "type" : [ "string", "null" ],
             "deprecated" : true,
             "description" : "uses가 없을 때 사용하는 기존 단일 용도",
             "maxLength" : 40,
             "minLength" : 0
           },
           "uses" : {
-            "type" : "array",
+            "type" : [ "array", "null" ],
             "items" : {
               "type" : "string",
               "maxLength" : 40,
@@ -1900,12 +1932,12 @@
             "minItems" : 0
           },
           "maxBudget" : {
-            "type" : "number",
+            "type" : [ "number", "null" ],
             "maximum" : 100000000,
             "minimum" : 1
           },
           "compatibility" : {
-            "type" : "string",
+            "type" : [ "string", "null" ],
             "maxLength" : 40,
             "minLength" : 0
           },
@@ -1922,7 +1954,7 @@
             "type" : "boolean"
           },
           "minimumRequirements" : {
-            "type" : "object",
+            "type" : [ "object", "null" ],
             "additionalProperties" : {
               "type" : "string"
             }
@@ -1934,30 +1966,30 @@
         "type" : "object",
         "properties" : {
           "id" : {
-            "type" : "string",
+            "type" : [ "string", "null" ],
             "format" : "uuid"
           },
           "optionId" : {
-            "type" : "string",
+            "type" : [ "string", "null" ],
             "format" : "uuid"
           },
           "url" : {
-            "type" : "string"
+            "type" : [ "string", "null" ]
           },
           "status" : {
-            "type" : "string"
+            "type" : [ "string", "null" ]
           },
           "title" : {
-            "type" : "string"
+            "type" : [ "string", "null" ]
           },
           "excerpt" : {
-            "type" : "string"
+            "type" : [ "string", "null" ]
           },
           "error" : {
-            "type" : "string"
+            "type" : [ "string", "null" ]
           },
           "fetchedAt" : {
-            "type" : "string",
+            "type" : [ "string", "null" ],
             "format" : "date-time"
           },
           "stale" : {
@@ -1969,7 +2001,7 @@
         "type" : "object",
         "properties" : {
           "intentText" : {
-            "type" : "string"
+            "type" : [ "string", "null" ]
           },
           "aiConsent" : {
             "type" : "boolean"
@@ -1978,41 +2010,41 @@
             "type" : "boolean"
           },
           "processingStatus" : {
-            "type" : "string",
-            "enum" : [ "IMPORTING", "NEEDS_INPUT", "READY", "FAILED" ]
+            "type" : [ "string", "null" ],
+            "enum" : [ "IMPORTING", "NEEDS_INPUT", "READY", "FAILED", null ]
           },
           "readiness" : {
-            "type" : "string"
+            "type" : [ "string", "null" ]
           },
           "summary" : {
-            "type" : "string"
+            "type" : [ "string", "null" ]
           },
           "questions" : {
-            "type" : "array",
+            "type" : [ "array", "null" ],
             "items" : {
               "$ref" : "#/components/schemas/QuestionData"
             }
           },
           "evidence" : {
-            "type" : "array",
+            "type" : [ "array", "null" ],
             "items" : {
               "$ref" : "#/components/schemas/EvidenceData"
             }
           },
           "candidateSuggestions" : {
-            "type" : "array",
+            "type" : [ "array", "null" ],
             "items" : {
               "$ref" : "#/components/schemas/CandidateSuggestionData"
             }
           },
           "appliedPreferences" : {
-            "type" : "array",
+            "type" : [ "array", "null" ],
             "items" : {
               "$ref" : "#/components/schemas/PreferenceData"
             }
           },
           "reminders" : {
-            "type" : "array",
+            "type" : [ "array", "null" ],
             "items" : {
               "$ref" : "#/components/schemas/ReminderData"
             }
@@ -2023,29 +2055,29 @@
         "type" : "object",
         "properties" : {
           "purchaseUrl" : {
-            "type" : "string"
+            "type" : [ "string", "null" ]
           },
           "seller" : {
-            "type" : "string"
+            "type" : [ "string", "null" ]
           },
           "price" : {
-            "type" : "number"
+            "type" : [ "number", "null" ]
           },
           "currency" : {
-            "type" : "string"
+            "type" : [ "string", "null" ]
           },
           "imageUrl" : {
-            "type" : "string"
+            "type" : [ "string", "null" ]
           },
           "fetchedAt" : {
-            "type" : "string",
+            "type" : [ "string", "null" ],
             "format" : "date-time"
           },
           "priceBasis" : {
-            "type" : "string"
+            "type" : [ "string", "null" ]
           },
           "policyVersion" : {
-            "type" : "string"
+            "type" : [ "string", "null" ]
           }
         }
       },
@@ -2053,17 +2085,17 @@
         "type" : "object",
         "properties" : {
           "optionId" : {
-            "type" : "string",
+            "type" : [ "string", "null" ],
             "format" : "uuid"
           },
           "price" : {
-            "type" : "number"
+            "type" : [ "number", "null" ]
           },
           "priceOrigin" : {
-            "type" : "string"
+            "type" : [ "string", "null" ]
           },
           "checks" : {
-            "type" : "array",
+            "type" : [ "array", "null" ],
             "items" : {
               "$ref" : "#/components/schemas/RequirementCheck"
             }
@@ -2074,7 +2106,7 @@
         "type" : "object",
         "properties" : {
           "id" : {
-            "type" : "string",
+            "type" : [ "string", "null" ],
             "format" : "uuid"
           },
           "name" : {
@@ -2083,15 +2115,15 @@
             "minLength" : 0
           },
           "description" : {
-            "type" : "string"
+            "type" : [ "string", "null" ]
           },
           "sourceUrl" : {
-            "type" : "string",
+            "type" : [ "string", "null" ],
             "maxLength" : 2048,
             "minLength" : 0
           },
           "sourceText" : {
-            "type" : "string"
+            "type" : [ "string", "null" ]
           }
         },
         "required" : [ "name" ]
@@ -2100,7 +2132,7 @@
         "type" : "object",
         "properties" : {
           "id" : {
-            "type" : "string",
+            "type" : [ "string", "null" ],
             "format" : "uuid"
           },
           "optionId" : {
@@ -2112,10 +2144,10 @@
             "format" : "uuid"
           },
           "numericValue" : {
-            "type" : "number"
+            "type" : [ "number", "null" ]
           },
           "rating" : {
-            "type" : "integer",
+            "type" : [ "integer", "null" ],
             "format" : "int32",
             "maximum" : 5,
             "minimum" : 1
@@ -2125,20 +2157,20 @@
             "enum" : [ "CONFIRMED", "ESTIMATED" ]
           },
           "sourceUrl" : {
-            "type" : "string",
+            "type" : [ "string", "null" ],
             "maxLength" : 2048,
             "minLength" : 0
           },
           "sourceNote" : {
-            "type" : "string"
+            "type" : [ "string", "null" ]
           },
           "origin" : {
-            "type" : "string",
-            "enum" : [ "USER", "WEB_EXTRACTED", "AI_INFERRED" ]
+            "type" : [ "string", "null" ],
+            "enum" : [ "USER", "WEB_EXTRACTED", "AI_INFERRED", null ]
           },
           "verificationStatus" : {
-            "type" : "string",
-            "enum" : [ "UNREVIEWED", "CONFIRMED", "DISPUTED" ]
+            "type" : [ "string", "null" ],
+            "enum" : [ "UNREVIEWED", "CONFIRMED", "DISPUTED", null ]
           }
         },
         "required" : [ "certainty", "criterionId", "optionId" ]
@@ -2147,7 +2179,7 @@
         "type" : "object",
         "properties" : {
           "id" : {
-            "type" : "string",
+            "type" : [ "string", "null" ],
             "format" : "uuid"
           },
           "satisfaction" : {
@@ -2155,27 +2187,27 @@
             "format" : "int32"
           },
           "expectationStatus" : {
-            "type" : "string",
-            "enum" : [ "MET", "PARTIALLY_MET", "NOT_MET", "TOO_EARLY" ]
+            "type" : [ "string", "null" ],
+            "enum" : [ "MET", "PARTIALLY_MET", "NOT_MET", "TOO_EARLY", null ]
           },
           "notes" : {
-            "type" : "string"
+            "type" : [ "string", "null" ]
           },
           "wouldChooseAgain" : {
-            "type" : "boolean"
+            "type" : [ "boolean", "null" ]
           },
           "workedWell" : {
-            "type" : "string"
+            "type" : [ "string", "null" ]
           },
           "disappointedBy" : {
-            "type" : "string"
+            "type" : [ "string", "null" ]
           },
           "createdAt" : {
-            "type" : "string",
+            "type" : [ "string", "null" ],
             "format" : "date-time"
           },
           "resolutionId" : {
-            "type" : "string",
+            "type" : [ "string", "null" ],
             "format" : "uuid"
           }
         }
@@ -2184,31 +2216,31 @@
         "type" : "object",
         "properties" : {
           "id" : {
-            "type" : "string",
+            "type" : [ "string", "null" ],
             "format" : "uuid"
           },
           "templateKey" : {
-            "type" : "string",
-            "enum" : [ "LAPTOP", "PHONE", "TABLET", "MONITOR", "EARBUDS", "CUSTOM" ]
+            "type" : [ "string", "null" ],
+            "enum" : [ "LAPTOP", "PHONE", "TABLET", "MONITOR", "EARBUDS", "CUSTOM", null ]
           },
           "criterionName" : {
-            "type" : "string"
+            "type" : [ "string", "null" ]
           },
           "statement" : {
-            "type" : "string"
+            "type" : [ "string", "null" ]
           },
           "strength" : {
             "type" : "integer",
             "format" : "int32"
           },
           "status" : {
-            "type" : "string"
+            "type" : [ "string", "null" ]
           },
           "confidence" : {
-            "type" : "string"
+            "type" : [ "string", "null" ]
           },
           "sourceDecisionId" : {
-            "type" : "string",
+            "type" : [ "string", "null" ],
             "format" : "uuid"
           }
         }
@@ -2217,26 +2249,26 @@
         "type" : "object",
         "properties" : {
           "name" : {
-            "type" : "string"
+            "type" : [ "string", "null" ]
           },
           "value" : {
-            "type" : "string"
+            "type" : [ "string", "null" ]
           },
           "sourceUrl" : {
-            "type" : "string"
+            "type" : [ "string", "null" ]
           },
           "quote" : {
-            "type" : "string"
+            "type" : [ "string", "null" ]
           },
           "fetchedAt" : {
-            "type" : "string",
+            "type" : [ "string", "null" ],
             "format" : "date-time"
           },
           "verificationStatus" : {
-            "type" : "string"
+            "type" : [ "string", "null" ]
           },
           "normalizationVersion" : {
-            "type" : "string"
+            "type" : [ "string", "null" ]
           }
         }
       },
@@ -2244,37 +2276,45 @@
         "type" : "object",
         "properties" : {
           "optionId" : {
-            "type" : "string",
+            "type" : [ "string", "null" ],
             "format" : "uuid"
           },
           "facts" : {
-            "type" : "array",
+            "type" : [ "array", "null" ],
             "items" : {
               "$ref" : "#/components/schemas/ProductFact"
             }
           },
           "fetchedAt" : {
-            "type" : "string",
+            "type" : [ "string", "null" ],
             "format" : "date-time"
           },
           "sourceExcerpt" : {
-            "type" : "string"
+            "type" : [ "string", "null" ]
           },
           "requirementChecks" : {
-            "type" : "array",
+            "type" : [ "array", "null" ],
             "items" : {
               "$ref" : "#/components/schemas/RequirementCheck"
             }
           },
           "officialOffer" : {
-            "$ref" : "#/components/schemas/OfficialOffer"
+            "anyOf" : [ {
+              "$ref" : "#/components/schemas/OfficialOffer"
+            }, {
+              "type" : "null"
+            } ]
           },
           "sourceKind" : {
-            "type" : "string",
-            "enum" : [ "VIDEO", "BLOG", "OFFICIAL_STORE", "WEB" ]
+            "type" : [ "string", "null" ],
+            "enum" : [ "VIDEO", "BLOG", "OFFICIAL_STORE", "WEB", null ]
           },
           "compatibilityCheck" : {
-            "$ref" : "#/components/schemas/RequirementCheck"
+            "anyOf" : [ {
+              "$ref" : "#/components/schemas/RequirementCheck"
+            }, {
+              "type" : "null"
+            } ]
           }
         }
       },
@@ -2282,32 +2322,32 @@
         "type" : "object",
         "properties" : {
           "id" : {
-            "type" : "string",
+            "type" : [ "string", "null" ],
             "format" : "uuid"
           },
           "kind" : {
-            "type" : "string"
+            "type" : [ "string", "null" ]
           },
           "targetKey" : {
-            "type" : "string"
+            "type" : [ "string", "null" ]
           },
           "prompt" : {
-            "type" : "string"
+            "type" : [ "string", "null" ]
           },
           "impact" : {
-            "type" : "string"
+            "type" : [ "string", "null" ]
           },
           "options" : {
-            "type" : "array",
+            "type" : [ "array", "null" ],
             "items" : {
               "type" : "string"
             }
           },
           "answer" : {
-            "type" : "string"
+            "type" : [ "string", "null" ]
           },
           "status" : {
-            "type" : "string"
+            "type" : [ "string", "null" ]
           }
         }
       },
@@ -2315,18 +2355,18 @@
         "type" : "object",
         "properties" : {
           "id" : {
-            "type" : "string",
+            "type" : [ "string", "null" ],
             "format" : "uuid"
           },
           "dueAt" : {
-            "type" : "string",
+            "type" : [ "string", "null" ],
             "format" : "date-time"
           },
           "status" : {
-            "type" : "string"
+            "type" : [ "string", "null" ]
           },
           "channel" : {
-            "type" : "string"
+            "type" : [ "string", "null" ]
           }
         }
       },
@@ -2334,27 +2374,27 @@
         "type" : "object",
         "properties" : {
           "id" : {
-            "type" : "string"
+            "type" : [ "string", "null" ]
           },
           "label" : {
-            "type" : "string"
+            "type" : [ "string", "null" ]
           },
           "requiredValue" : {
-            "type" : "string"
+            "type" : [ "string", "null" ]
           },
           "status" : {
-            "type" : "string",
-            "enum" : [ "MEETS", "BELOW", "UNKNOWN" ]
+            "type" : [ "string", "null" ],
+            "enum" : [ "MEETS", "BELOW", "UNKNOWN", null ]
           },
           "facts" : {
-            "type" : "array",
+            "type" : [ "array", "null" ],
             "items" : {
               "$ref" : "#/components/schemas/ProductFact"
             }
           },
           "unknownReason" : {
-            "type" : "string",
-            "enum" : [ "MISSING", "AMBIGUOUS", "CONFLICT" ]
+            "type" : [ "string", "null" ],
+            "enum" : [ "MISSING", "AMBIGUOUS", "CONFLICT", null ]
           }
         }
       },
@@ -2362,54 +2402,58 @@
         "type" : "object",
         "properties" : {
           "id" : {
-            "type" : "string",
+            "type" : [ "string", "null" ],
             "format" : "uuid"
           },
           "kind" : {
-            "type" : "string",
-            "enum" : [ "CHOSEN", "DEFERRED", "ABANDONED" ]
+            "type" : [ "string", "null" ],
+            "enum" : [ "CHOSEN", "DEFERRED", "ABANDONED", null ]
           },
           "selectedOptionId" : {
-            "type" : "string",
+            "type" : [ "string", "null" ],
             "format" : "uuid"
           },
           "rationale" : {
-            "type" : "string"
+            "type" : [ "string", "null" ]
           },
           "createdAt" : {
-            "type" : "string",
+            "type" : [ "string", "null" ],
             "format" : "date-time"
           },
           "comparisonSnapshot" : {
-            "$ref" : "#/components/schemas/Snapshot"
+            "anyOf" : [ {
+              "$ref" : "#/components/schemas/Snapshot"
+            }, {
+              "type" : "null"
+            } ]
           },
           "editMode" : {
-            "type" : "string",
-            "enum" : [ "CORRECTION", "RECONSIDERATION" ]
+            "type" : [ "string", "null" ],
+            "enum" : [ "CORRECTION", "RECONSIDERATION", null ]
           },
           "previousResolutionId" : {
-            "type" : "string",
+            "type" : [ "string", "null" ],
             "format" : "uuid"
           },
           "supersededAt" : {
-            "type" : "string",
+            "type" : [ "string", "null" ],
             "format" : "date-time"
           },
           "reasonIds" : {
-            "type" : "array",
+            "type" : [ "array", "null" ],
             "items" : {
               "type" : "string"
             }
           },
           "primaryReasonId" : {
-            "type" : "string"
+            "type" : [ "string", "null" ]
           },
           "purchaseStatus" : {
-            "type" : "string",
-            "enum" : [ "UNRECORDED", "PLANNED", "PURCHASED", "NOT_PURCHASED" ]
+            "type" : [ "string", "null" ],
+            "enum" : [ "UNRECORDED", "PLANNED", "PURCHASED", "NOT_PURCHASED", null ]
           },
           "purchaseRecordedAt" : {
-            "type" : "string",
+            "type" : [ "string", "null" ],
             "format" : "date-time"
           }
         }
@@ -2418,7 +2462,7 @@
         "type" : "object",
         "properties" : {
           "maxBudget" : {
-            "type" : "number",
+            "type" : [ "number", "null" ],
             "maximum" : 100000000,
             "minimum" : 1
           },
@@ -2426,7 +2470,7 @@
             "type" : "boolean"
           },
           "compatibility" : {
-            "type" : "string",
+            "type" : [ "string", "null" ],
             "maxLength" : 40,
             "minLength" : 0
           },
@@ -2450,56 +2494,64 @@
         "type" : "object",
         "properties" : {
           "schemaVersion" : {
-            "type" : "string"
+            "type" : [ "string", "null" ]
           },
           "capturedAt" : {
-            "type" : "string",
+            "type" : [ "string", "null" ],
             "format" : "date-time"
           },
           "context" : {
-            "$ref" : "#/components/schemas/ContextData"
+            "anyOf" : [ {
+              "$ref" : "#/components/schemas/ContextData"
+            }, {
+              "type" : "null"
+            } ]
           },
           "options" : {
-            "type" : "array",
+            "type" : [ "array", "null" ],
             "items" : {
               "$ref" : "#/components/schemas/OptionData"
             }
           },
           "criteria" : {
-            "type" : "array",
+            "type" : [ "array", "null" ],
             "items" : {
               "$ref" : "#/components/schemas/CriterionData"
             }
           },
           "values" : {
-            "type" : "array",
+            "type" : [ "array", "null" ],
             "items" : {
               "$ref" : "#/components/schemas/OptionValueData"
             }
           },
           "constraints" : {
-            "type" : "array",
+            "type" : [ "array", "null" ],
             "items" : {
               "$ref" : "#/components/schemas/ConstraintData"
             }
           },
           "constraintResults" : {
-            "type" : "array",
+            "type" : [ "array", "null" ],
             "items" : {
               "$ref" : "#/components/schemas/ConstraintResultData"
             }
           },
           "productFacts" : {
-            "type" : "array",
+            "type" : [ "array", "null" ],
             "items" : {
               "$ref" : "#/components/schemas/ProductFactsData"
             }
           },
           "comparison" : {
-            "$ref" : "#/components/schemas/Data"
+            "anyOf" : [ {
+              "$ref" : "#/components/schemas/Data"
+            }, {
+              "type" : "null"
+            } ]
           },
           "title" : {
-            "type" : "string"
+            "type" : [ "string", "null" ]
           }
         }
       },
@@ -2582,15 +2634,15 @@
             "minLength" : 1
           },
           "supported" : {
-            "type" : "boolean"
+            "type" : [ "boolean", "null" ]
           },
           "note" : {
-            "type" : "string",
+            "type" : [ "string", "null" ],
             "maxLength" : 1000,
             "minLength" : 0
           },
           "sourceUrl" : {
-            "type" : "string",
+            "type" : [ "string", "null" ],
             "maxLength" : 2048,
             "minLength" : 0
           }
@@ -2615,7 +2667,7 @@
         "type" : "object",
         "properties" : {
           "results" : {
-            "type" : "array",
+            "type" : [ "array", "null" ],
             "items" : {
               "$ref" : "#/components/schemas/SearchResult"
             }
@@ -2626,13 +2678,13 @@
         "type" : "object",
         "properties" : {
           "title" : {
-            "type" : "string"
+            "type" : [ "string", "null" ]
           },
           "url" : {
-            "type" : "string"
+            "type" : [ "string", "null" ]
           },
           "description" : {
-            "type" : "string"
+            "type" : [ "string", "null" ]
           }
         }
       },
@@ -2645,7 +2697,7 @@
             "minLength" : 0
           },
           "name" : {
-            "type" : "string",
+            "type" : [ "string", "null" ],
             "maxLength" : 200,
             "minLength" : 0
           }
@@ -2656,21 +2708,21 @@
         "type" : "object",
         "properties" : {
           "title" : {
-            "type" : "string",
+            "type" : [ "string", "null" ],
             "maxLength" : 200,
             "minLength" : 0
           },
           "templateKey" : {
-            "type" : "string",
-            "enum" : [ "LAPTOP", "PHONE", "TABLET", "MONITOR", "EARBUDS", "CUSTOM" ]
+            "type" : [ "string", "null" ],
+            "enum" : [ "LAPTOP", "PHONE", "TABLET", "MONITOR", "EARBUDS", "CUSTOM", null ]
           },
           "intentText" : {
-            "type" : "string",
+            "type" : [ "string", "null" ],
             "maxLength" : 4000,
             "minLength" : 0
           },
           "sourceUrls" : {
-            "type" : "array",
+            "type" : [ "array", "null" ],
             "items" : {
               "type" : "string",
               "maxLength" : 2048,
@@ -2680,16 +2732,16 @@
             "minItems" : 0
           },
           "aiConsent" : {
-            "type" : "boolean"
+            "type" : [ "boolean", "null" ]
           },
           "webConsent" : {
-            "type" : "boolean"
+            "type" : [ "boolean", "null" ]
           },
           "sensitiveDataAcknowledged" : {
-            "type" : "boolean"
+            "type" : [ "boolean", "null" ]
           },
           "selectedSources" : {
-            "type" : "array",
+            "type" : [ "array", "null" ],
             "items" : {
               "$ref" : "#/components/schemas/AddSourceRequest"
             },
@@ -2697,7 +2749,11 @@
             "minItems" : 0
           },
           "discovery" : {
-            "$ref" : "#/components/schemas/DiscoveryRequest"
+            "anyOf" : [ {
+              "$ref" : "#/components/schemas/DiscoveryRequest"
+            }, {
+              "type" : "null"
+            } ]
           }
         }
       },
@@ -2712,7 +2768,7 @@
             "type" : "boolean"
           },
           "sensitiveDataAcknowledged" : {
-            "type" : "boolean"
+            "type" : [ "boolean", "null" ]
           }
         }
       },
@@ -2720,19 +2776,19 @@
         "type" : "object",
         "properties" : {
           "name" : {
-            "type" : "string"
+            "type" : [ "string", "null" ]
           },
           "kind" : {
-            "type" : "string"
+            "type" : [ "string", "null" ]
           },
           "criterionName" : {
-            "type" : "string"
+            "type" : [ "string", "null" ]
           },
           "threshold" : {
-            "type" : "number"
+            "type" : [ "number", "null" ]
           },
           "rationale" : {
-            "type" : "string"
+            "type" : [ "string", "null" ]
           }
         }
       },
@@ -2740,28 +2796,28 @@
         "type" : "object",
         "properties" : {
           "name" : {
-            "type" : "string"
+            "type" : [ "string", "null" ]
           },
           "kind" : {
-            "type" : "string"
+            "type" : [ "string", "null" ]
           },
           "direction" : {
-            "type" : "string"
+            "type" : [ "string", "null" ]
           },
           "suggestedWeight" : {
-            "type" : "number"
+            "type" : [ "number", "null" ]
           },
           "worstAnchor" : {
-            "type" : "number"
+            "type" : [ "number", "null" ]
           },
           "bestAnchor" : {
-            "type" : "number"
+            "type" : [ "number", "null" ]
           },
           "unit" : {
-            "type" : "string"
+            "type" : [ "string", "null" ]
           },
           "rationale" : {
-            "type" : "string"
+            "type" : [ "string", "null" ]
           }
         }
       },
@@ -2769,31 +2825,31 @@
         "type" : "object",
         "properties" : {
           "criteria" : {
-            "type" : "array",
+            "type" : [ "array", "null" ],
             "items" : {
               "$ref" : "#/components/schemas/CriterionSuggestion"
             }
           },
           "values" : {
-            "type" : "array",
+            "type" : [ "array", "null" ],
             "items" : {
               "$ref" : "#/components/schemas/ValueSuggestion"
             }
           },
           "constraints" : {
-            "type" : "array",
+            "type" : [ "array", "null" ],
             "items" : {
               "$ref" : "#/components/schemas/ConstraintSuggestion"
             }
           },
           "missingInformation" : {
-            "type" : "array",
+            "type" : [ "array", "null" ],
             "items" : {
               "type" : "string"
             }
           },
           "assumptions" : {
-            "type" : "array",
+            "type" : [ "array", "null" ],
             "items" : {
               "type" : "string"
             }
@@ -2804,11 +2860,11 @@
         "type" : "object",
         "properties" : {
           "id" : {
-            "type" : "string",
+            "type" : [ "string", "null" ],
             "format" : "uuid"
           },
           "decisionId" : {
-            "type" : "string",
+            "type" : [ "string", "null" ],
             "format" : "uuid"
           },
           "decisionVersion" : {
@@ -2816,41 +2872,45 @@
             "format" : "int64"
           },
           "status" : {
-            "type" : "string",
-            "enum" : [ "PENDING", "SUCCEEDED", "FAILED" ]
+            "type" : [ "string", "null" ],
+            "enum" : [ "PENDING", "SUCCEEDED", "FAILED", null ]
           },
           "proposal" : {
-            "$ref" : "#/components/schemas/StructureProposal"
+            "anyOf" : [ {
+              "$ref" : "#/components/schemas/StructureProposal"
+            }, {
+              "type" : "null"
+            } ]
           },
           "error" : {
-            "type" : "string"
+            "type" : [ "string", "null" ]
           },
           "provider" : {
-            "type" : "string"
+            "type" : [ "string", "null" ]
           },
           "model" : {
-            "type" : "string"
+            "type" : [ "string", "null" ]
           },
           "promptVersion" : {
-            "type" : "string"
+            "type" : [ "string", "null" ]
           },
           "schemaVersion" : {
-            "type" : "string"
+            "type" : [ "string", "null" ]
           },
           "latencyMs" : {
-            "type" : "integer",
+            "type" : [ "integer", "null" ],
             "format" : "int64"
           },
           "inputTokens" : {
-            "type" : "integer",
+            "type" : [ "integer", "null" ],
             "format" : "int64"
           },
           "outputTokens" : {
-            "type" : "integer",
+            "type" : [ "integer", "null" ],
             "format" : "int64"
           },
           "createdAt" : {
-            "type" : "string",
+            "type" : [ "string", "null" ],
             "format" : "date-time"
           }
         }
@@ -2859,23 +2919,23 @@
         "type" : "object",
         "properties" : {
           "optionId" : {
-            "type" : "string"
+            "type" : [ "string", "null" ]
           },
           "criterionName" : {
-            "type" : "string"
+            "type" : [ "string", "null" ]
           },
           "numericValue" : {
-            "type" : "number"
+            "type" : [ "number", "null" ]
           },
           "rating" : {
-            "type" : "integer",
+            "type" : [ "integer", "null" ],
             "format" : "int32"
           },
           "certainty" : {
-            "type" : "string"
+            "type" : [ "string", "null" ]
           },
           "evidenceNote" : {
-            "type" : "string"
+            "type" : [ "string", "null" ]
           }
         }
       },
@@ -2892,7 +2952,7 @@
             "enum" : [ "CORRECTION", "RECONSIDERATION" ]
           },
           "notPurchased" : {
-            "type" : "boolean"
+            "type" : [ "boolean", "null" ]
           }
         },
         "required" : [ "expectedVersion", "mode" ]
@@ -2916,18 +2976,18 @@
             "enum" : [ "CHOSEN", "DEFERRED", "ABANDONED" ]
           },
           "selectedOptionId" : {
-            "type" : "string",
+            "type" : [ "string", "null" ],
             "format" : "uuid"
           },
           "rationale" : {
-            "type" : "string"
+            "type" : [ "string", "null" ]
           },
           "expectedVersion" : {
-            "type" : "integer",
+            "type" : [ "integer", "null" ],
             "format" : "int64"
           },
           "reasonIds" : {
-            "type" : "array",
+            "type" : [ "array", "null" ],
             "items" : {
               "type" : "string",
               "minLength" : 1
@@ -2936,7 +2996,7 @@
             "minItems" : 0
           },
           "primaryReasonId" : {
-            "type" : "string",
+            "type" : [ "string", "null" ],
             "maxLength" : 40,
             "minLength" : 0
           }
@@ -2968,23 +3028,23 @@
             "enum" : [ "MET", "PARTIALLY_MET", "NOT_MET", "TOO_EARLY" ]
           },
           "notes" : {
-            "type" : "string"
+            "type" : [ "string", "null" ]
           },
           "wouldChooseAgain" : {
-            "type" : "boolean"
+            "type" : [ "boolean", "null" ]
           },
           "workedWell" : {
-            "type" : "string"
+            "type" : [ "string", "null" ]
           },
           "disappointedBy" : {
-            "type" : "string"
+            "type" : [ "string", "null" ]
           },
           "resolutionId" : {
-            "type" : "string",
+            "type" : [ "string", "null" ],
             "format" : "uuid"
           },
           "expectedVersion" : {
-            "type" : "integer",
+            "type" : [ "integer", "null" ],
             "format" : "int64"
           }
         },
@@ -3010,19 +3070,19 @@
         "type" : "object",
         "properties" : {
           "summary" : {
-            "type" : "string"
+            "type" : [ "string", "null" ]
           },
           "relevance" : {
-            "type" : "string"
+            "type" : [ "string", "null" ]
           },
           "conditions" : {
-            "type" : "array",
+            "type" : [ "array", "null" ],
             "items" : {
               "type" : "string"
             }
           },
           "uncertainty" : {
-            "type" : "string"
+            "type" : [ "string", "null" ]
           }
         }
       },
@@ -3030,27 +3090,31 @@
         "type" : "object",
         "properties" : {
           "sourceDecisionId" : {
-            "type" : "string",
+            "type" : [ "string", "null" ],
             "format" : "uuid"
           },
           "resolutionId" : {
-            "type" : "string",
+            "type" : [ "string", "null" ],
             "format" : "uuid"
           },
           "insight" : {
-            "$ref" : "#/components/schemas/Insight"
+            "anyOf" : [ {
+              "$ref" : "#/components/schemas/Insight"
+            }, {
+              "type" : "null"
+            } ]
           },
           "provider" : {
-            "type" : "string"
+            "type" : [ "string", "null" ]
           },
           "model" : {
-            "type" : "string"
+            "type" : [ "string", "null" ]
           },
           "promptVersion" : {
-            "type" : "string"
+            "type" : [ "string", "null" ]
           },
           "createdAt" : {
-            "type" : "string",
+            "type" : [ "string", "null" ],
             "format" : "date-time"
           }
         }
@@ -3069,7 +3133,7 @@
             "type" : "boolean"
           },
           "sensitiveDataAcknowledged" : {
-            "type" : "boolean"
+            "type" : [ "boolean", "null" ]
           }
         }
       },
@@ -3077,11 +3141,11 @@
         "type" : "object",
         "properties" : {
           "recommendedOptionId" : {
-            "type" : "string",
+            "type" : [ "string", "null" ],
             "format" : "uuid"
           },
           "options" : {
-            "type" : "array",
+            "type" : [ "array", "null" ],
             "items" : {
               "$ref" : "#/components/schemas/OptionResult"
             }
@@ -3092,17 +3156,17 @@
         "type" : "object",
         "properties" : {
           "criterionId" : {
-            "type" : "string",
+            "type" : [ "string", "null" ],
             "format" : "uuid"
           },
           "criterionName" : {
-            "type" : "string"
+            "type" : [ "string", "null" ]
           },
           "utility" : {
-            "type" : "number"
+            "type" : [ "number", "null" ]
           },
           "weightedPoints" : {
-            "type" : "number"
+            "type" : [ "number", "null" ]
           }
         }
       },
@@ -3110,11 +3174,11 @@
         "type" : "object",
         "properties" : {
           "id" : {
-            "type" : "string",
+            "type" : [ "string", "null" ],
             "format" : "uuid"
           },
           "decisionId" : {
-            "type" : "string",
+            "type" : [ "string", "null" ],
             "format" : "uuid"
           },
           "decisionVersion" : {
@@ -3122,47 +3186,55 @@
             "format" : "int64"
           },
           "inputHash" : {
-            "type" : "string"
+            "type" : [ "string", "null" ]
           },
           "algorithmResult" : {
-            "$ref" : "#/components/schemas/AlgorithmResult"
+            "anyOf" : [ {
+              "$ref" : "#/components/schemas/AlgorithmResult"
+            }, {
+              "type" : "null"
+            } ]
           },
           "llmStatus" : {
-            "type" : "string",
-            "enum" : [ "NOT_REQUESTED", "PENDING", "SUCCEEDED", "FAILED" ]
+            "type" : [ "string", "null" ],
+            "enum" : [ "NOT_REQUESTED", "PENDING", "SUCCEEDED", "FAILED", null ]
           },
           "llmAssessment" : {
-            "$ref" : "#/components/schemas/LlmAssessment"
+            "anyOf" : [ {
+              "$ref" : "#/components/schemas/LlmAssessment"
+            }, {
+              "type" : "null"
+            } ]
           },
           "llmError" : {
-            "type" : "string"
+            "type" : [ "string", "null" ]
           },
           "provider" : {
-            "type" : "string"
+            "type" : [ "string", "null" ]
           },
           "model" : {
-            "type" : "string"
+            "type" : [ "string", "null" ]
           },
           "promptVersion" : {
-            "type" : "string"
+            "type" : [ "string", "null" ]
           },
           "schemaVersion" : {
-            "type" : "string"
+            "type" : [ "string", "null" ]
           },
           "llmLatencyMs" : {
-            "type" : "integer",
+            "type" : [ "integer", "null" ],
             "format" : "int64"
           },
           "inputTokens" : {
-            "type" : "integer",
+            "type" : [ "integer", "null" ],
             "format" : "int64"
           },
           "outputTokens" : {
-            "type" : "integer",
+            "type" : [ "integer", "null" ],
             "format" : "int64"
           },
           "createdAt" : {
-            "type" : "string",
+            "type" : [ "string", "null" ],
             "format" : "date-time"
           }
         }
@@ -3171,34 +3243,34 @@
         "type" : "object",
         "properties" : {
           "recommendedOptionId" : {
-            "type" : "string"
+            "type" : [ "string", "null" ]
           },
           "abstained" : {
             "type" : "boolean"
           },
           "summary" : {
-            "type" : "string"
+            "type" : [ "string", "null" ]
           },
           "decisiveFactors" : {
-            "type" : "array",
+            "type" : [ "array", "null" ],
             "items" : {
               "type" : "string"
             }
           },
           "tradeOffs" : {
-            "type" : "array",
+            "type" : [ "array", "null" ],
             "items" : {
               "type" : "string"
             }
           },
           "assumptions" : {
-            "type" : "array",
+            "type" : [ "array", "null" ],
             "items" : {
               "type" : "string"
             }
           },
           "risks" : {
-            "type" : "array",
+            "type" : [ "array", "null" ],
             "items" : {
               "type" : "string"
             }
@@ -3209,29 +3281,29 @@
         "type" : "object",
         "properties" : {
           "optionId" : {
-            "type" : "string",
+            "type" : [ "string", "null" ],
             "format" : "uuid"
           },
           "optionName" : {
-            "type" : "string"
+            "type" : [ "string", "null" ]
           },
           "feasible" : {
             "type" : "boolean"
           },
           "score" : {
-            "type" : "number"
+            "type" : [ "number", "null" ]
           },
           "usesEstimatedValues" : {
             "type" : "boolean"
           },
           "contributions" : {
-            "type" : "array",
+            "type" : [ "array", "null" ],
             "items" : {
               "$ref" : "#/components/schemas/Contribution"
             }
           },
           "failedConstraints" : {
-            "type" : "array",
+            "type" : [ "array", "null" ],
             "items" : {
               "type" : "string"
             }
@@ -3245,7 +3317,7 @@
             "type" : "boolean"
           },
           "sensitiveDataAcknowledged" : {
-            "type" : "boolean"
+            "type" : [ "boolean", "null" ]
           }
         }
       },
@@ -3266,10 +3338,10 @@
             "minLength" : 1
           },
           "statement" : {
-            "type" : "string"
+            "type" : [ "string", "null" ]
           },
           "strength" : {
-            "type" : "integer",
+            "type" : [ "integer", "null" ],
             "format" : "int32",
             "maximum" : 3,
             "minimum" : 1
@@ -3281,31 +3353,31 @@
         "type" : "object",
         "properties" : {
           "id" : {
-            "type" : "string",
+            "type" : [ "string", "null" ],
             "format" : "uuid"
           },
           "templateKey" : {
-            "type" : "string",
-            "enum" : [ "LAPTOP", "PHONE", "TABLET", "MONITOR", "EARBUDS", "CUSTOM" ]
+            "type" : [ "string", "null" ],
+            "enum" : [ "LAPTOP", "PHONE", "TABLET", "MONITOR", "EARBUDS", "CUSTOM", null ]
           },
           "criterionName" : {
-            "type" : "string"
+            "type" : [ "string", "null" ]
           },
           "statement" : {
-            "type" : "string"
+            "type" : [ "string", "null" ]
           },
           "strength" : {
             "type" : "integer",
             "format" : "int32"
           },
           "status" : {
-            "type" : "string"
+            "type" : [ "string", "null" ]
           },
           "confidence" : {
-            "type" : "string"
+            "type" : [ "string", "null" ]
           },
           "sourceDecisionId" : {
-            "type" : "string",
+            "type" : [ "string", "null" ],
             "format" : "uuid"
           }
         }
@@ -3330,16 +3402,16 @@
         "type" : "object",
         "properties" : {
           "numericValue" : {
-            "type" : "number"
+            "type" : [ "number", "null" ]
           },
           "rating" : {
-            "type" : "integer",
+            "type" : [ "integer", "null" ],
             "format" : "int32",
             "maximum" : 5,
             "minimum" : 1
           },
           "disputed" : {
-            "type" : "boolean"
+            "type" : [ "boolean", "null" ]
           }
         }
       },
@@ -3362,7 +3434,7 @@
         "type" : "object",
         "properties" : {
           "id" : {
-            "type" : "string",
+            "type" : [ "string", "null" ],
             "format" : "uuid"
           },
           "version" : {
@@ -3370,22 +3442,22 @@
             "format" : "int64"
           },
           "title" : {
-            "type" : "string"
+            "type" : [ "string", "null" ]
           },
           "status" : {
-            "type" : "string",
-            "enum" : [ "DRAFT", "CHOSEN", "DEFERRED", "ABANDONED", "ARCHIVED" ]
+            "type" : [ "string", "null" ],
+            "enum" : [ "DRAFT", "CHOSEN", "DEFERRED", "ABANDONED", "ARCHIVED", null ]
           },
           "archivedAt" : {
-            "type" : "string",
+            "type" : [ "string", "null" ],
             "format" : "date-time"
           },
           "deletedAt" : {
-            "type" : "string",
+            "type" : [ "string", "null" ],
             "format" : "date-time"
           },
           "recoverableUntil" : {
-            "type" : "string",
+            "type" : [ "string", "null" ],
             "format" : "date-time"
           },
           "recoverable" : {
@@ -3404,7 +3476,7 @@
             "minLength" : 1
           },
           "dueAt" : {
-            "type" : "string",
+            "type" : [ "string", "null" ],
             "format" : "date-time"
           }
         },
@@ -3423,13 +3495,13 @@
         "type" : "object",
         "properties" : {
           "version" : {
-            "type" : "string"
+            "type" : [ "string", "null" ]
           },
           "scope" : {
-            "type" : "string"
+            "type" : [ "string", "null" ]
           },
           "priceBasis" : {
-            "type" : "string"
+            "type" : [ "string", "null" ]
           }
         }
       },
@@ -3440,22 +3512,26 @@
             "type" : "boolean"
           },
           "searchProvider" : {
-            "type" : "string"
+            "type" : [ "string", "null" ]
           },
           "searchNotice" : {
-            "type" : "string"
+            "type" : [ "string", "null" ]
           },
           "importEnabled" : {
             "type" : "boolean"
           },
           "importProvider" : {
-            "type" : "string"
+            "type" : [ "string", "null" ]
           },
           "importNotice" : {
-            "type" : "string"
+            "type" : [ "string", "null" ]
           },
           "discoveryPolicy" : {
-            "$ref" : "#/components/schemas/Description"
+            "anyOf" : [ {
+              "$ref" : "#/components/schemas/Description"
+            }, {
+              "type" : "null"
+            } ]
           },
           "catalogEnabled" : {
             "type" : "boolean"
@@ -3466,14 +3542,14 @@
         "type" : "object",
         "properties" : {
           "id" : {
-            "type" : "string",
+            "type" : [ "string", "null" ],
             "format" : "uuid"
           },
           "email" : {
-            "type" : "string"
+            "type" : [ "string", "null" ]
           },
           "displayName" : {
-            "type" : "string"
+            "type" : [ "string", "null" ]
           }
         }
       },
@@ -3481,42 +3557,42 @@
         "type" : "object",
         "properties" : {
           "key" : {
-            "type" : "string",
-            "enum" : [ "LAPTOP", "PHONE", "TABLET", "MONITOR", "EARBUDS", "CUSTOM" ]
+            "type" : [ "string", "null" ],
+            "enum" : [ "LAPTOP", "PHONE", "TABLET", "MONITOR", "EARBUDS", "CUSTOM", null ]
           },
           "version" : {
-            "type" : "string"
+            "type" : [ "string", "null" ]
           },
           "label" : {
-            "type" : "string"
+            "type" : [ "string", "null" ]
           },
           "uses" : {
-            "type" : "array",
+            "type" : [ "array", "null" ],
             "items" : {
               "type" : "string"
             }
           },
           "budgets" : {
-            "type" : "array",
+            "type" : [ "array", "null" ],
             "items" : {
               "type" : "integer",
               "format" : "int32"
             }
           },
           "compatibility" : {
-            "type" : "array",
+            "type" : [ "array", "null" ],
             "items" : {
               "type" : "string"
             }
           },
           "facts" : {
-            "type" : "array",
+            "type" : [ "array", "null" ],
             "items" : {
               "type" : "string"
             }
           },
           "minimumRequirements" : {
-            "type" : "array",
+            "type" : [ "array", "null" ],
             "items" : {
               "$ref" : "#/components/schemas/MinimumRequirement"
             }
@@ -3527,20 +3603,20 @@
         "type" : "object",
         "properties" : {
           "id" : {
-            "type" : "string"
+            "type" : [ "string", "null" ]
           },
           "label" : {
-            "type" : "string"
+            "type" : [ "string", "null" ]
           },
           "factName" : {
-            "type" : "string"
+            "type" : [ "string", "null" ]
           },
           "rule" : {
-            "type" : "string",
-            "enum" : [ "CAPACITY", "REFRESH_RATE", "RESOLUTION", "SUPPORT" ]
+            "type" : [ "string", "null" ],
+            "enum" : [ "CAPACITY", "REFRESH_RATE", "RESOLUTION", "SUPPORT", null ]
           },
           "choices" : {
-            "type" : "array",
+            "type" : [ "array", "null" ],
             "items" : {
               "$ref" : "#/components/schemas/RequirementChoice"
             }
@@ -3551,10 +3627,10 @@
         "type" : "object",
         "properties" : {
           "id" : {
-            "type" : "string"
+            "type" : [ "string", "null" ]
           },
           "label" : {
-            "type" : "string"
+            "type" : [ "string", "null" ]
           },
           "minimum" : {
             "type" : "integer",
@@ -3574,7 +3650,7 @@
         "type" : "object",
         "properties" : {
           "items" : {
-            "type" : "array",
+            "type" : [ "array", "null" ],
             "items" : {
               "$ref" : "#/components/schemas/DecisionSummary"
             }
@@ -3601,7 +3677,7 @@
         "type" : "object",
         "properties" : {
           "id" : {
-            "type" : "string",
+            "type" : [ "string", "null" ],
             "format" : "uuid"
           },
           "version" : {
@@ -3609,31 +3685,31 @@
             "format" : "int64"
           },
           "title" : {
-            "type" : "string"
+            "type" : [ "string", "null" ]
           },
           "templateKey" : {
-            "type" : "string",
-            "enum" : [ "LAPTOP", "PHONE", "TABLET", "MONITOR", "EARBUDS", "CUSTOM" ]
+            "type" : [ "string", "null" ],
+            "enum" : [ "LAPTOP", "PHONE", "TABLET", "MONITOR", "EARBUDS", "CUSTOM", null ]
           },
           "status" : {
-            "type" : "string",
-            "enum" : [ "DRAFT", "CHOSEN", "DEFERRED", "ABANDONED", "ARCHIVED" ]
+            "type" : [ "string", "null" ],
+            "enum" : [ "DRAFT", "CHOSEN", "DEFERRED", "ABANDONED", "ARCHIVED", null ]
           },
           "createdAt" : {
-            "type" : "string",
+            "type" : [ "string", "null" ],
             "format" : "date-time"
           },
           "updatedAt" : {
-            "type" : "string",
+            "type" : [ "string", "null" ],
             "format" : "date-time"
           },
           "phase" : {
-            "type" : "string",
-            "enum" : [ "COMPARING", "DEFERRED", "COMPLETED", "ARCHIVED" ]
+            "type" : [ "string", "null" ],
+            "enum" : [ "COMPARING", "DEFERRED", "COMPLETED", "ARCHIVED", null ]
           },
           "result" : {
-            "type" : "string",
-            "enum" : [ "OPTION_SELECTED", "NOT_PURCHASED" ]
+            "type" : [ "string", "null" ],
+            "enum" : [ "OPTION_SELECTED", "NOT_PURCHASED", null ]
           }
         }
       },
@@ -3641,54 +3717,62 @@
         "type" : "object",
         "properties" : {
           "decisionId" : {
-            "type" : "string",
+            "type" : [ "string", "null" ],
             "format" : "uuid"
           },
           "title" : {
-            "type" : "string"
+            "type" : [ "string", "null" ]
           },
           "resolutionId" : {
-            "type" : "string",
+            "type" : [ "string", "null" ],
             "format" : "uuid"
           },
           "kind" : {
-            "type" : "string",
-            "enum" : [ "CHOSEN", "DEFERRED", "ABANDONED" ]
+            "type" : [ "string", "null" ],
+            "enum" : [ "CHOSEN", "DEFERRED", "ABANDONED", null ]
           },
           "selectedName" : {
-            "type" : "string"
+            "type" : [ "string", "null" ]
           },
           "rationale" : {
-            "type" : "string"
+            "type" : [ "string", "null" ]
           },
           "reasonIds" : {
-            "type" : "array",
+            "type" : [ "array", "null" ],
             "items" : {
               "type" : "string"
             }
           },
           "primaryReasonId" : {
-            "type" : "string"
+            "type" : [ "string", "null" ]
           },
           "decidedAt" : {
-            "type" : "string",
+            "type" : [ "string", "null" ],
             "format" : "date-time"
           },
           "outcomes" : {
-            "type" : "array",
+            "type" : [ "array", "null" ],
             "items" : {
               "$ref" : "#/components/schemas/OutcomeData"
             }
           },
           "purchaseStatus" : {
-            "type" : "string",
-            "enum" : [ "UNRECORDED", "PLANNED", "PURCHASED", "NOT_PURCHASED" ]
+            "type" : [ "string", "null" ],
+            "enum" : [ "UNRECORDED", "PLANNED", "PURCHASED", "NOT_PURCHASED", null ]
           },
           "context" : {
-            "$ref" : "#/components/schemas/ContextData"
+            "anyOf" : [ {
+              "$ref" : "#/components/schemas/ContextData"
+            }, {
+              "type" : "null"
+            } ]
           },
           "conditions" : {
-            "$ref" : "#/components/schemas/Settings"
+            "anyOf" : [ {
+              "$ref" : "#/components/schemas/Settings"
+            }, {
+              "type" : "null"
+            } ]
           }
         }
       },
@@ -3696,19 +3780,31 @@
         "type" : "object",
         "properties" : {
           "currentTitle" : {
-            "type" : "string"
+            "type" : [ "string", "null" ]
           },
           "currentContext" : {
-            "$ref" : "#/components/schemas/ContextData"
+            "anyOf" : [ {
+              "$ref" : "#/components/schemas/ContextData"
+            }, {
+              "type" : "null"
+            } ]
           },
           "currentConditions" : {
-            "$ref" : "#/components/schemas/Settings"
+            "anyOf" : [ {
+              "$ref" : "#/components/schemas/Settings"
+            }, {
+              "type" : "null"
+            } ]
           },
           "source" : {
-            "$ref" : "#/components/schemas/Memory"
+            "anyOf" : [ {
+              "$ref" : "#/components/schemas/Memory"
+            }, {
+              "type" : "null"
+            } ]
           },
           "reasonLabels" : {
-            "type" : "array",
+            "type" : [ "array", "null" ],
             "items" : {
               "$ref" : "#/components/schemas/Reason"
             }
@@ -3722,22 +3818,30 @@
             "type" : "boolean"
           },
           "provider" : {
-            "type" : "string"
+            "type" : [ "string", "null" ]
           },
           "model" : {
-            "type" : "string"
+            "type" : [ "string", "null" ]
           },
           "dataNotice" : {
-            "type" : "string"
+            "type" : [ "string", "null" ]
           },
           "input" : {
-            "$ref" : "#/components/schemas/Input"
+            "anyOf" : [ {
+              "$ref" : "#/components/schemas/Input"
+            }, {
+              "type" : "null"
+            } ]
           },
           "inputHash" : {
-            "type" : "string"
+            "type" : [ "string", "null" ]
           },
           "saved" : {
-            "$ref" : "#/components/schemas/InsightResponse"
+            "anyOf" : [ {
+              "$ref" : "#/components/schemas/InsightResponse"
+            }, {
+              "type" : "null"
+            } ]
           }
         }
       },
@@ -3745,14 +3849,14 @@
         "type" : "object",
         "properties" : {
           "id" : {
-            "type" : "string"
+            "type" : [ "string", "null" ]
           },
           "label" : {
-            "type" : "string"
+            "type" : [ "string", "null" ]
           },
           "kind" : {
-            "type" : "string",
-            "enum" : [ "CHOSEN", "DEFERRED", "ABANDONED" ]
+            "type" : [ "string", "null" ],
+            "enum" : [ "CHOSEN", "DEFERRED", "ABANDONED", null ]
           }
         }
       },
@@ -3760,7 +3864,7 @@
         "type" : "object",
         "properties" : {
           "restoredTo" : {
-            "type" : "string",
+            "type" : [ "string", "null" ],
             "format" : "date-time"
           }
         }
@@ -3769,7 +3873,7 @@
         "type" : "object",
         "properties" : {
           "items" : {
-            "type" : "array",
+            "type" : [ "array", "null" ],
             "items" : {
               "$ref" : "#/components/schemas/RetentionItem"
             }
@@ -3787,8 +3891,8 @@
         "type" : "object",
         "properties" : {
           "status" : {
-            "type" : "string",
-            "enum" : [ "DRAFT", "CHOSEN", "DEFERRED", "ABANDONED", "ARCHIVED" ]
+            "type" : [ "string", "null" ],
+            "enum" : [ "DRAFT", "CHOSEN", "DEFERRED", "ABANDONED", "ARCHIVED", null ]
           },
           "count" : {
             "type" : "integer",
@@ -3803,16 +3907,16 @@
             "type" : "boolean"
           },
           "provider" : {
-            "type" : "string"
+            "type" : [ "string", "null" ]
           },
           "model" : {
-            "type" : "string"
+            "type" : [ "string", "null" ]
           },
           "requiresSensitiveDataAcknowledgement" : {
             "type" : "boolean"
           },
           "dataNotice" : {
-            "type" : "string"
+            "type" : [ "string", "null" ]
           }
         }
       }
