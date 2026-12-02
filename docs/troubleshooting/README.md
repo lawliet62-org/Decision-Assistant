@@ -16,7 +16,7 @@
 - [Cloud Run에서 로그인 직후 연결 거부 화면으로 이동하는 경우](login-success-forwarded-host.md): host 없는 `Forwarded` header와 상대 경로 redirect의 절대화, `X-Forwarded-*` 무시 확인
 - [로그인 session이 DB가 아니라 인스턴스 메모리에만 있는 경우](spring-session-jdbc-autoconfig.md): Spring Boot 4의 session 자동 구성 module 분리, `spring_session` 행 수와 `runtimeClasspath` 확인, 만료 정리와 요청당 쓰기
 
-- [서버 요청은 모두 성공인데 화면이 "This page couldn't load"로 깨지는 경우](client-exception-null-optional-field.md): 선택 속성의 `null`과 `undefined` 불일치, 서버 log에 남지 않는 렌더링 예외, 예산 없는 결정으로 재현
+- [서버 요청은 모두 성공인데 화면이 "This page couldn't load"로 깨지는 경우](client-exception-null-optional-field.md): 선택 속성의 `null`과 `undefined` 불일치, 서버 log에 남지 않는 렌더링 예외, 예산 없는 결정으로 재현, 기본값 parameter와 template literal의 `null` 처리
 
 - [UI 촬영 성공과 화면 준비 완료의 구분](ui-gallery-capture.md): 목록 로딩·viewport 변경 중 전체 페이지 높이와 hydration 지연 확인
 - [겹친 Gradle 테스트의 결과 파일 충돌](parallel-gradle-test-output.md): 동일 build 디렉터리의 EOF·결과 파일 유실과 순차 검증

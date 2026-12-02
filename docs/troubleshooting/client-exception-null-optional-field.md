@@ -36,10 +36,17 @@ Reload to try again, or go back.
 
 상태: **해결(해당 component).** `BudgetInput`이 `null`도 "제한 없음"으로 다루게 했고, `maxBudget: null`인 결정으로 2단계를 열어 예산을 정하는 e2e(`frontend/e2e/comparison-no-budget.spec.ts`)를 추가했다.
 
-미해결: OpenAPI에서 만든 타입은 선택 속성을 `number | undefined`로만 표현하지만 실제 응답은 `null`을 보낸다. 같은 불일치가 다른 선택 속성에도 있을 수 있고, 타입 검사는 이를 잡지 못한다. 전수 조사는 하지 않았다.
+상태: **해결(같은 유형 2곳 추가).** 2026-12-02 전수 조사에서 같은 유형의 취약 지점 2곳을 더 확인해 고쳤다. 응답 속성을 `null`로 바꾼 결정으로 각 화면을 여는 e2e(`frontend/e2e/null-optional-fields.spec.ts`)를 추가했고, 수정 전 코드에서는 두 test가 모두 실패했다.
+
+- `ComparisonSummary`(`frontend/features/decision-editor/comparison-workspace.tsx`): 이전 형식의 "결정 당시 기록"(`comparisonSnapshot`)에 `options`·`productFacts` key가 없으면 API가 `null`을 보낸다. parameter 기본값 `options = []`가 적용되지 않아 `options.filter`에서 예외가 나고 결정 화면 전체가 열리지 않았다. 이제 `?? []`로 정규화한다.
+- 수치 기준 설명(`frontend/features/decision-editor/decision-editor.tsx`, "점수 기준과 필수 조건"): `bestAnchor`·`worstAnchor`가 `null`이면 "최선 null, 최악 null"로 표시됐다. 이제 같은 계열 화면의 표기대로 "미입력"으로 표시한다.
+
+미해결: OpenAPI에서 만든 타입은 선택 속성을 `T | undefined`로만 표현하지만 실제 응답은 `null`을 보내므로, 타입 검사가 이 불일치를 잡지 못한다. 2026-12-02 human 결정으로 계약 표현을 "OpenAPI에 null 표기 추가(배열 포함)"로 정했다. 생성 타입이 `T | null`을 포함하게 하는 구현은 Issue #111에 남아 있다.
 
 ## 다음 진단에서 반복할 판단
 
 - 화면이 통째로 깨졌는데 서버 요청이 모두 성공이고 container log에 오류가 없으면, 배포나 backend보다 브라우저의 렌더링 예외를 먼저 본다. 서버에는 흔적이 남지 않으므로 브라우저 console의 첫 오류가 가장 빠른 단서다.
 - 배포 직후의 증상이라도 직전 revision과 소스 차이가 없으면 데이터 조합을 의심한다. 선택 입력(예산, 호환성 등)을 비운 결정으로 재현해 본다.
 - e2e fixture에서 값이 없는 선택 속성은 생략하지 말고 실제 API처럼 `null`로 둔다. 생략하면 이 종류의 버그가 통과한다.
+- parameter 기본값(`options = []`)과 destructuring 기본값은 `undefined`에만 적용되고, template literal은 `null`을 "null" 문자열로 그대로 출력한다. 응답 값을 받는 곳에서는 둘 다 `null`을 걸러 주지 않으므로 `??`로 정규화한다.
+- 결정 화면의 첫 응답은 server component가 받으므로 e2e의 `page.route`로는 바꿀 수 없다. 첫 화면의 `null`을 재현하려면 mock backend 상태에 `null`을 넣는다.
