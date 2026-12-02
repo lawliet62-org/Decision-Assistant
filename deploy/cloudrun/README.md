@@ -582,10 +582,20 @@ CATALOG_JOB=decision-assistant-catalog-refresh
    ```bash
    gcloud run jobs execute "$CATALOG_JOB" --project "$PROJECT" --region "$REGION" --wait
    gcloud run jobs executions list --job "$CATALOG_JOB" --project "$PROJECT" --region "$REGION" --limit 5
-   gcloud logging read "resource.type=\"cloud_run_job\" AND resource.labels.job_name=\"$CATALOG_JOB\" AND (\"catalog_refresh\" OR \"catalog_spec_refresh\" OR \"catalog_price_change\")" \
-     --project "$PROJECT" --freshness 1d --limit 100 --format json | jq -r '.[] | "\(.timestamp) \(.textPayload // .jsonPayload.message // "")"'
+   # 결과·요약 줄과 가격 거절 단계 로그. 문자열 검색이라 payload 형식(textPayload·jsonPayload)을 가리지 않는다.
+   CATALOG_LOG_KEYS='"catalog_refresh" OR "catalog_spec_refresh" OR "catalog_price_change" OR "anker_price_check" OR "sennheiser_price_check" OR "marshall_visible_price_check" OR "marshall_offer_check" OR "samsung_buds4_price_check" OR "jbl_tunebeam2_price_check" OR "sony_c710n_price_check" OR "sony_c710n_option_list"'
+   gcloud logging read "resource.type=\"cloud_run_job\" AND resource.labels.job_name=\"$CATALOG_JOB\" AND ($CATALOG_LOG_KEYS)" \
+     --project "$PROJECT" --freshness 1d --limit 200 --format json | jq -r 'sort_by(.timestamp) | .[] | "\(.timestamp) \(.textPayload // .jsonPayload.message // "")"'
    ```
 
+   - 지난 실행을 볼 때는 `--freshness` 대신 execution의 시작·종료 시각(UTC, `executions list`)을 timestamp 조건으로 둔다. `gcloud logging read --help`(Google Cloud SDK 570.0.0)는 `--freshness`(기본 `1d`)가 내림차순 정렬이고 timestamp 조건이 없는 filter에서만 동작한다고 설명하므로, 시각 조건을 두면 1일 기본값에 잘리지 않는다(help 설명 기준이며 실제 조회로는 확인하지 않았다). 예: 2026-11-30 첫 수동 실행.
+
+     ```bash
+     FROM=2026-11-30T13:08:00Z; TO=2026-11-30T13:13:00Z
+     gcloud logging read "resource.type=\"cloud_run_job\" AND resource.labels.job_name=\"$CATALOG_JOB\" AND timestamp>=\"$FROM\" AND timestamp<=\"$TO\" AND ($CATALOG_LOG_KEYS)" \
+       --project "$PROJECT" --limit 200 --format json | jq -r 'sort_by(.timestamp) | .[] | "\(.timestamp) \(.textPayload // .jsonPayload.message // "")"'
+     ```
+   - 제품은 순차 처리하므로, 거절 단계 로그(`*_price_check` 등)는 같은 제품의 `catalog_refresh … outcome=` 줄 앞에 나온다. 단계 로그의 의미와 한계는 [가격 검증 실패의 거절 단계 진단](../../docs/troubleshooting/catalog-price-rejection-stages.md)을 따른다. 단계 줄이 없으면 원인을 추정하기 전에 조회 기간·`--limit`·payload 형식부터 확인한다. 이 project의 Cloud Logging 보존 기간은 확인하지 않았다.
    - `catalog_refresh_run`의 `outcome`과 숫자를 본다. `price_attempted`가 활성 제품 수와 같고 `monthly_calls`가 그만큼 늘었는지 확인한다. 제품별 `catalog_refresh … outcome=`의 실패 코드는 [카탈로그 운영](../../docs/catalog-operations.md)의 원인 진단 대상이다(ADR 0026 결정 3).
    - 최종 결과의 기준은 DB의 `catalog_observations`다. Firecrawl 대시보드의 사용량이 시도 수와 맞는지도 본다.
    - 실패한 task는 한 번 재시도된다. 재시도로 성공하면 execution은 성공으로 보이므로 task 시도 수를 함께 본다.
@@ -593,7 +603,7 @@ CATALOG_JOB=decision-assistant-catalog-refresh
    2026-11-30 첫 수동 실행(관찰):
    - execution `decision-assistant-catalog-refresh-7jdt4`, 13:08:04 UTC 생성, 13:12:33 종료(약 4분), task 1/1, `Container called exit(0)`, 재시도 없음.
    - 요약: `product_event=catalog_refresh_run outcome=success price_outcome=success price_attempted=23 price_verified=20 price_failed=3 spec_workers=24 spec_failed=0 monthly_calls=23 monthly_limit=500`. `price_attempted=23`은 배포 commit `860f019`의 manifest 활성 제품 수 23과 같다(저장소 기준 대조).
-   - 가격 실패 3건은 모두 `PRICE_CONTEXT_MISSING`이다: `marshall-motif-ii-anc`, `anker-liberty5-pro-d1203`, `sennheiser-momentum-tw5`. 단계 로그(`marshall_visible_price_check`, `anker_price_check`, `sennheiser_price_check`)는 아직 조회하지 않아 원인은 진단하지 않았다. [기존 진단](../../docs/troubleshooting/catalog-price-rejection-stages.md)의 2026-11-29 개발 DB 기록은 Marshall은 할인 표시 구조, 앤커는 `priceValidUntil` 기간 경계(`2026-11-30 00:00` KST), 젠하이저는 미확인이다. 이번 실행(2026-11-30 22:08 KST)은 그 앤커 기간 경계 뒤이므로 같은 원인으로 단정하지 않는다.
+   - 가격 실패 3건은 모두 `PRICE_CONTEXT_MISSING`이다: `marshall-motif-ii-anc`, `anker-liberty5-pro-d1203`, `sennheiser-momentum-tw5`. 단계 로그(`marshall_visible_price_check`, `anker_price_check`, `sennheiser_price_check`)는 아직 조회하지 않아 원인은 진단하지 않았다. [기존 진단](../../docs/troubleshooting/catalog-price-rejection-stages.md)의 2026-11-29 개발 DB 기록은 Marshall은 할인 표시 구조, 앤커는 `priceValidUntil` 기간 경계(`2026-11-30 00:00` KST), 젠하이저는 미확인이다. 이번 실행(2026-11-30 22:08 KST)은 그 앤커 기간 경계 뒤이므로 같은 원인으로 단정하지 않는다. 당시 위 조회식에는 단계 로그 키워드가 없었다(2026-12-02 보완). 로그 조회 전 정적 확인은 [가격 검증 실패의 거절 단계 진단](../../docs/troubleshooting/catalog-price-rejection-stages.md#2026-11-30-운영-job-실패-3건의-정적-확인)에 있다.
    - `catalog_price_change` 줄은 없었다. 운영 DB의 첫 관측이라 비교할 이전 가격이 없었기 때문으로 본다(추정).
    - 사양: 제품별 `catalog_spec_refresh` 줄은 활성 제품 22개의 34개 항목이 모두 `outcome=VERIFIED`였고 `UNVERIFIED`·`SOURCE_UNAVAILABLE` 줄은 없었다(관찰, 같은 조회의 결과가 `--limit 100`보다 적어 잘리지 않음). 나머지 worker 2개(`marshall-minor-iv-black`, `qcy-ht10-hires`)는 비활성 제품 대상이라 조회하지 않는다(코드 기준). `spec_failed=0`은 worker 밖으로 나온 예외 수일 뿐이므로 사양 결과는 제품별 줄로 판단한다.
    - Firecrawl 대시보드의 사용량 증가분은 아직 확인하지 않았다.
