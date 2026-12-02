@@ -41,7 +41,7 @@ Reload to try again, or go back.
 - `ComparisonSummary`(`frontend/features/decision-editor/comparison-workspace.tsx`): 이전 형식의 "결정 당시 기록"(`comparisonSnapshot`)에 `options`·`productFacts` key가 없으면 API가 `null`을 보낸다. parameter 기본값 `options = []`가 적용되지 않아 `options.filter`에서 예외가 나고 결정 화면 전체가 열리지 않았다. 이제 `?? []`로 정규화한다.
 - 수치 기준 설명(`frontend/features/decision-editor/decision-editor.tsx`, "점수 기준과 필수 조건"): `bestAnchor`·`worstAnchor`가 `null`이면 "최선 null, 최악 null"로 표시됐다. 이제 같은 계열 화면의 표기대로 "미입력"으로 표시한다.
 
-미해결: OpenAPI에서 만든 타입은 선택 속성을 `T | undefined`로만 표현하지만 실제 응답은 `null`을 보내므로, 타입 검사가 이 불일치를 잡지 못한다. 2026-12-02 human 결정으로 계약 표현을 "OpenAPI에 null 표기 추가(배열 포함)"로 정했다. 생성 타입이 `T | null`을 포함하게 하는 구현은 Issue #111에 남아 있다.
+상태: **해결(계약 표현).** OpenAPI에서 만든 타입이 선택 속성을 `T | undefined`로만 표현해 타입 검사가 실제 응답의 `null`을 잡지 못하던 문제는 2026-12-02 human 결정("OpenAPI에 null 표기 추가(배열 포함)")에 따라 고쳤다(Issue #111). `OpenApiNullableConfiguration`이 required가 아니고 Java primitive가 아닌 schema 속성에 null을 허용하므로 생성 타입이 `T | null`을 갖는다. 이 변경으로 드러난 typecheck 오류 46건은 `null`을 `undefined`와 같게 다루도록 고쳤다. template literal의 `null` 출력처럼 타입 검사가 잡지 못하는 경우는 남아 있으므로 아래 판단은 계속 유효하다.
 
 ## 다음 진단에서 반복할 판단
 

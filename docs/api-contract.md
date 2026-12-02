@@ -36,6 +36,8 @@
 
 Backend controller와 DTO annotation이 code-first source다. 실행된 integration test가 `/api/openapi` 결과를 `backend/build/generated/openapi.json`에 저장하며, review 가능한 계약은 `docs/api/openapi.json`에 commit한다.
 
+응답은 값이 없는 선택 속성을 생략하지 않고 `null`로 보낸다. 그래서 OpenAPI는 required가 아니고 Java primitive가 아닌 schema 속성에 null을 허용한다(`type: [..., "null"]`, `$ref`는 `anyOf`에 `{"type": "null"}`, enum은 값 목록에 `null`). 이 규칙은 `OpenApiNullableConfiguration`이 적용하며, 생성 타입은 해당 속성을 `T | null`로 표현한다. 배열 item과 map 값에는 적용하지 않는다.
+
 사용자 API는 `DECISION_ASSISTANT_SESSION` same-origin cookie 인증을 사용한다. `GET /api/v1/me`가 현재 사용자 정보와 readable `XSRF-TOKEN` cookie를 준비하며 browser는 변경 요청에 `X-XSRF-TOKEN` header를 보낸다. 인증되지 않은 API는 `401`, 유효한 사용자가 소유하지 않은 resource는 `404`다. OpenAPI endpoint는 local/test 검증에서만 노출한다.
 
 변경 순서:
