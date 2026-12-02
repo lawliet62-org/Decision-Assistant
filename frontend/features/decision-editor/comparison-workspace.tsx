@@ -103,10 +103,13 @@ export function ComparisonWorkspace({ decision, disabled, apply, run, onEditing 
   </section>;
 }
 
-export function ComparisonSummary({ data, options = [], products = [], onConfirm, onDefer }: {
-  data: Data; options?: DecisionResponse["options"]; products?: DecisionResponse["productFacts"];
+export function ComparisonSummary({ data, options: givenOptions, products: givenProducts, onConfirm, onDefer }: {
+  data: Data; options?: DecisionResponse["options"] | null; products?: DecisionResponse["productFacts"] | null;
   onConfirm?: (optionId: string, feature: string) => void; onDefer?: (optionId: string) => void;
 }) {
+  // 이전 형식의 결정 당시 기록에는 목록 key가 없어 API가 null을 보낸다. 기본값 parameter는 null에 적용되지 않는다.
+  const options = givenOptions ?? [];
+  const products = givenProducts ?? [];
   const visible = options.filter(option => !data.settings?.deferredOptionIds?.includes(option.id!));
   const common = (data.options?.find(item => item.optionId === visible[0]?.id)?.checks ?? []).filter(check => visible.length > 1 && visible.every(option => data.options?.find(item => item.optionId === option.id)?.checks?.some(other => other.id === check.id && other.status === "MEETS")));
   const commonIds = new Set(common.map(check => check.id));
