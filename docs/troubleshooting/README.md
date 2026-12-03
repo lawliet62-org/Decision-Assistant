@@ -52,7 +52,7 @@
 - [AI 품질 문제의 원인을 분리하는 방법](ai-quality-diagnosis.md): 수집·입력·추출·검증·표현을 구분하는 진단 절차
 
 - [공식 판매처의 페이지 변경과 실제 갱신 실패](catalog-source-drift.md): 판매 종료·상품명 identity 변경·구매 가격 표현을 구분한 진단
-- [가격 검증 실패의 거절 단계 진단](catalog-price-rejection-stages.md): 할인 기간 경계·할인 종료 라벨·같은 영역의 정상가와 할인가·품절 구분, 직접 HTTP·로컬 렌더링 대조와 단일 필드 치환
+- [가격 검증 실패의 거절 단계 진단](catalog-price-rejection-stages.md): 할인 기간 경계·할인 종료 라벨·같은 영역의 정상가와 할인가·품절 구분, 직접 HTTP·로컬 렌더링 대조와 단일 필드 치환, 운영 job 실패의 로그 조회 전 정적 확인(시간대 무관, Marshall 단계 로그의 범위)과 운영 단계 로그 비교(앤커 JSON-LD 가격 의미 변경, 젠하이저 연속 canonical 거절)
 
 ## 자율 작성 기준
 

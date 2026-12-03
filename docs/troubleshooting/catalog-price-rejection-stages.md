@@ -22,7 +22,7 @@
 
 5개 상품의 직접 HTTP 응답과 P31i 렌더링 응답에서 모든 Offer(색상별 Offer 포함)의 `priceValidUntil`이 `2026-11-30 00:00`였다. 이 필드만 `2026-12-31 00:00`으로 바꾼 사본은 직접 응답 5개와 P31i 렌더링 모두 VERIFIED였으므로, 같은 응답에서 다른 조건은 통과했다. 사이트 메뉴에 `블랙프라이데이` 행사 링크가 있어 행사 할인 종료일로 보이지만, 이는 메뉴 표시에 근거한 추정이며 할인 기간 안내 문구는 확인하지 않았다. 직접 HTTP에서 canonical과 Offer URL은 한글 slug 경로(`/product/<slug>/43/`)였다. 기존 `samePage`는 경로의 상품 번호를 비교하므로 통과했다.
 
-72시간 동안 유지된다는 근거가 없는 할인가를 거절하는 것은 수용 조건대로의 동작이다. 수정하지 않았다. 할인 종료 후 판매처가 새 기간을 게시하는지, 할인 행이 사라지는지는 알 수 없다. 할인가 행 없이 정상가만 표시되면 현재 검증기는 다른 단계에서 거절할 수 있다. 12월 1일 정상 예약의 결과는 `anker_price_check` 단계로 확인한다.
+72시간 동안 유지된다는 근거가 없는 할인가를 거절하는 것은 수용 조건대로의 동작이다. 수정하지 않았다. 할인 종료 후 판매처가 새 기간을 게시하는지, 할인 행이 사라지는지는 알 수 없다. 할인가 행 없이 정상가만 표시되면 현재 검증기는 다른 단계에서 거절할 수 있다. 2026-11-30 운영 job으로 전환하면서 개발 DB 정기 갱신을 멈췄으므로([Cloud Run 문서 7단계](../../deploy/cloudrun/README.md#운영-절차운영자-human-승인-뒤), 운영자 보고), 결과는 운영 job의 `anker_price_check` 단계 로그로 확인한다. 2026-11-30 운영 실행에서는 앤커 5개 중 리버티 5 프로(154)만 `CANONICAL`에서 실패했고, 2026-12-02 실행에서는 5개 모두 `DISPLAYED_REGULAR_PRICE`에서 실패했다. 기간 경계가 아니라 JSON-LD 가격의 의미가 바뀐 것으로 보인다([아래](#운영-job-단계-로그2026-11-30-2026-12-02)).
 
 ### 삼성: 즉시 할인이 끝난 상태
 
@@ -48,6 +48,59 @@ JSON-LD Offer가 `https://schema.org/OutOfStock`이었고, 화면에는 `품절`
 
 직접 HTTP에는 `.senn-final-price`가 없다. 판매처 script가 렌더링 후 삽입하기 때문이다. 로컬 렌더링은 기존 검증을 통과해 429,000원이었다. 이번 응답에는 `최대할인가 399,000원(30,000원 할인)` 행과 `MTW 5 런칭 특별할인` 쿠폰 영역이 있었다. 이전 응답과 비교할 기록이 없어 새로 생긴 것인지는 알 수 없다. 판매처 script는 이 행을 최종가 계산에 쓰지 않았고 최종가는 429,000원이었다. 쿠폰 영역은 관찰 사항이며 실패 원인으로 확인되지 않았다. Firecrawl 응답의 렌더링 완료 여부, 수집 시점의 화면 상태 중 무엇이 달랐는지는 알 수 없다. 다음 실패 때 `sennheiser_price_check`의 단계와 `finalPriceAreas`(미렌더링 0, 중복 2 이상)로 구분한다.
 
+## 2026-11-30 운영 job 실패 3건의 정적 확인
+
+2026-11-30 운영 카탈로그 갱신 job의 첫 수동 실행(execution `decision-assistant-catalog-refresh-7jdt4`, 13:08-13:12 UTC)에서 Marshall MOTIF II A.N.C., 앤커 리버티 5 프로(상품 154), 젠하이저 MOMENTUM TW5가 `PRICE_CONTEXT_MISSING`이었다([실행 기록](../../deploy/cloudrun/README.md#카탈로그-갱신-job)). 아래는 단계 로그를 조회하기 전인 2026-12-02에 코드와 저장소 기록으로 확인한 사실과, 그 사실에서 계산한 값이다. 원인 판단은 포함하지 않는다. 이후 조회한 단계 로그는 [다음 절](#운영-job-단계-로그2026-11-30-2026-12-02)에 있다.
+
+- **코드 동일성.** 운영 job image는 `860f019`(v0.2.5)의 build다(Cloud Run 문서 3단계 관찰). 단계 로그를 추가한 PR #128(`2bca784`)은 그 조상이다. `860f019`와 2026-12-02의 `origin/main`(`f7cf64d`) 사이에 `backend/` 변경은 없다. 따라서 11-30 실행은 이 문서의 단계 로그를 출력하는 코드였다.
+- **거절 위치.** 세 제품의 `PRICE_CONTEXT_MISSING`은 각 검증기의 거절에서만 생긴다. 앤커는 `AnkerProductVerifier`, 젠하이저는 `SennheiserProductVerifier`, Marshall은 `VisiblePrice`의 공통 대조다. 그 앞 단계의 실패는 다른 결과 코드(`CANONICAL_URL_MISMATCH`, `UNAVAILABLE`, `IDENTITY_INVALID` 등)로 끝나고, 수집 예외는 `COLLECTION_FAILED`가 된다. 앤커와 젠하이저 검증기는 모든 거절 경로에서 단계 로그를 남긴다.
+- **시간대·locale.** 앤커의 `priceValidUntil`(`uuuu-MM-dd HH:mm`)은 `Asia/Seoul`로 명시 해석하고, 수집 직후 시각(`Instant`)에 72시간을 더한 값과 비교한다. 세 검증기에는 JVM(Java Virtual Machine) 기본 시간대나 locale에 따라 결과가 달라지는 코드가 없다. Marshall 금액 형식은 `Locale.US`로 고정했고, 앤커 기간 pattern은 숫자만 쓴다. 따라서 Cloud Run container(UTC)와 개발 PC(KST)의 차이로 판정이 달라지지 않는다. 같은 비교식과 금액 형식을 시간대·locale 5개 조합으로 단독 실행한 결과도 모두 같았다(2026-12-02 진단 실험, 저장소 밖).
+- **앤커 기간 경계(계산).** 13:08-13:12 UTC에 수집한 응답이 통과하려면 모든 색상 Offer의 `priceValidUntil`이 KST 2026-12-03 22:08-22:12(수집 시각에 따라 다름) 이후여야 한다. 11-29에 관측한 `2026-11-30 00:00`이 그대로였다면 `PRICE_VALID_UNTIL`에서 거절된다. 같은 실행에서 통과한 앤커 43·45·40·91은 이 조건을 만족하는 기간이었다. 각 값은 확인하지 않았다.
+- **상품 154의 기록.** 154는 43·45·40과 같은 검증 메서드를 쓰고 상품명·색상 상수만 다르다. 실제 Firecrawl 응답으로 2026-11-03([기록](../evaluations/catalog-2026-10-29/README.md)), 11-13, 11-17([기록](../evaluations/catalog-refresh-2026-11-17/README.md)의 실행 전후 DB 사본)에 VERIFIED였다. 11-29 직접 HTTP 응답은 `priceValidUntil`만 바꾼 사본이 통과했다([위](#앤커-기간-종료가-가까운-할인)). PR #128은 이 메서드의 판정을 바꾸지 않았다(로그 추가와 같은 거절의 단계 분리).
+- **수집 경로.** 가격은 Firecrawl `/scrape`로만 수집한다. 운영에서 CT06 직접 수집은 꺼져 있다. 따라서 판매처가 보는 요청 출발지는 Cloud Run이 아니라 Firecrawl이다. 요청 옵션은 코드에 고정돼 있고(`maxAge: 0`, `storeInCache: false`, `onlyMainContent: true`, `rawHtml`), 세 상품에는 `location`·`proxy`·`waitFor`·`actions`가 없다. job template과 profile 설정에는 이 값의 덮어쓰기가 없다. 개발과 운영은 같은 Firecrawl 계정을 쓴다([ADR 0026](../decisions/0026-catalog-refresh-job-and-claude-provider.md) 배경, human 제공 정보). 개발 PC `backend/.env`의 덮어쓰기 여부는 확인하지 않았다.
+- **Marshall 단계 로그의 범위.** 로그의 의미(전용 대조가 통과하지 못했을 때 기록되고, 이후 공통 검증이 통과하면 최종 결과는 VERIFIED일 수 있음)는 [카탈로그 갱신 불변식](catalog-refresh-invariants.md#부분-실패의-세부-원인을-소급-추정하지-않기)을 따른다. 전용 대조는 페이지 title·h1·og:title 중 하나에 `MOTIF II A.N.C.`가 있을 때만 실행된다. canonical 불일치는 그보다 앞에서 `CANONICAL_URL_MISMATCH`로 끝나므로 여기에 해당하지 않는다. 이름 확인에 실패하면 단계 로그 없이 공통 대조로 넘어간다. 공통 대조는 schema.org `Product` microdata 영역의 행만 읽는다. 결과는 그 영역의 내용에 따라 `PRICE_CONTEXT_MISSING`, `CONDITIONAL_PRICE`, VERIFIED 중 하나다. Marshall 페이지에 그 영역이 있는지는 확인하지 않았다. 2026-11-29 개발 실행에서는 단계 로그가 나왔으므로, 그 응답은 이름 확인을 통과했다.
+- **다음 시도(계산).** 다음 시도 시각은 제품을 고른 시각에 48시간을 더한 값이다. 세 제품은 2026-12-02 13:08-13:12 UTC부터 기한이 된다. 예약 일정은 `45 */6 * * *`, `Etc/UTC`(운영자 보고)이고 job mode에는 별도 예약 작업이 없다. 따라서 첫 기회는 2026-12-02 18:45 UTC(12-03 03:45 KST) 실행이다. 실제로 그 사이 예약 실행 8번은 모두 `price_attempted=0`이었고, 18:45 실행에서 11-30에 시도한 활성 제품 23개가 모두 다시 시도됐다(관찰).
+- **조회식.** 11-30 당시 [Cloud Run 문서 5단계](../../deploy/cloudrun/README.md#운영-절차운영자-human-승인-뒤)의 조회식에는 단계 로그 키워드가 없었고 기간도 `--freshness 1d`였다. 2026-12-02에 키워드와 기간 지정 방법을 보완했다. 단계 줄이 보이지 않으면 원인을 추정하기 전에 조회 기간·`--limit`·payload 형식부터 확인한다.
+
+## 운영 job 단계 로그(2026-11-30, 2026-12-02)
+
+2026-12-02와 12-03에 두 실행의 로그를 [Cloud Run 문서 5단계](../../deploy/cloudrun/README.md#운영-절차운영자-human-승인-뒤)의 timestamp 조건 조회로 읽었다. 12-02 실행 전체 로그(72줄)에서 각 단계 줄은 같은 제품의 `catalog_refresh … outcome=` 줄 바로 앞에 있었다.
+
+| 항목 | 2026-11-30 13:08 UTC(`7jdt4`, 수동) | 2026-12-02 18:45 UTC(`55nc7`, 예약) |
+|---|---|---|
+| 요약 | `price_attempted=23 price_verified=20 price_failed=3` | `price_attempted=23 price_verified=15 price_failed=8` |
+| 앤커 154 | `stage=CANONICAL` | `stage=DISPLAYED_REGULAR_PRICE` |
+| 앤커 45·40·43·91 | VERIFIED | 모두 `stage=DISPLAYED_REGULAR_PRICE` |
+| 젠하이저 731 | `stage=CANONICAL` | `stage=CANONICAL` |
+| Marshall MOTIF II | `stage=PURCHASE_AREA regularMatches=1 purchaseAreas=2 purchaseContainers=1 pageDiscountLabels=2` | 같은 단계·같은 개수 |
+| 삼성 버즈4 | VERIFIED | `samsung_buds4_price_check stage=PROMOTION_HORIZON` |
+
+실패한 8개는 모두 `PRICE_CONTEXT_MISSING`이고, `CatalogProduct.rejected()`에 따라 신규 추천에서 빠진다. 앤커 제품은 전부 빠진 상태다.
+
+### 앤커: JSON-LD 가격이 할인가로 바뀜
+
+`DISPLAYED_REGULAR_PRICE`는 JSON-LD Offer의 `price`가 화면 정상가(`#span_product_price_text`)와 다를 때의 거절이다. 2026-12-03에 5개 상품 페이지를 직접 HTTP로 한 번씩 읽었더니, 모두 JSON-LD `price`가 화면 할인가(`#span_optimum_discount_price`)와 같았다(예: 45는 JSON-LD 129900, 정상가 159,990원, 할인가 129,900원). `priceValidUntil`은 `2026-12-31 00:00`이었다. `AnkerProductVerifierTest`와 `AnkerP41iVerifierTest`(91)의 fixture는 JSON-LD `price`를 정상가로 둔다. 11-30에 4개 제품이 같은 검증을 통과했으므로, 그 뒤 판매처가 JSON-LD 가격의 의미를 바꾼 것으로 판단한다(변경 시점은 관측하지 않아 추정). 직접 응답은 Firecrawl 응답과 같지 않지만, 거절 단계와 직접 응답의 불일치가 정확히 맞는다.
+
+검증기를 새 구조에 맞추는 것은 어떤 가격을 정상가·할인가의 근거로 인정할지 바꾸는 수용 조건 변경이다. 수정하지 않고 #151에 결정 대상으로 등록했다.
+
+154의 11-30 `CANONICAL` 거절은 12-02에 재현되지 않았다(canonical을 통과해 뒤 단계에서 거절). 원인은 설명하지 못했다. 같은 날 직접 HTTP에서 canonical은 1개였다.
+
+### 젠하이저: 두 번 연속 canonical 거절
+
+`SennheiserProductVerifier`는 `link[rel=canonical]`이 정확히 1개가 아니면 `CANONICAL`로 거절한다. 두 실행 모두 이 단계였고, 2026-12-02 12:13 UTC의 직접 HTTP 응답에는 canonical이 1개(한글 slug 경로)였다. 11-29 개발 실행까지 포함하면 Firecrawl 수집에서 세 번 연속 실패했으므로, 일시적 수집 차이가 아니라 Firecrawl 응답과 직접 응답이 계속 다른 상태로 보인다(추정). Firecrawl 응답의 canonical 개수는 로그에 없어 확인하지 못했다. 11-29 로컬 렌더링은 VERIFIED였다([위](#젠하이저-재현되지-않음)).
+
+### 삼성: 행사 기간 확인 실패
+
+`PROMOTION_HORIZON`은 즉시 할인이 0원보다 크고, 페이지 본문의 `기간 : YYYY.MM.DD ~ YYYY.MM.DD` 문구에서 서로 다른 기간이 하나가 아니거나, 날짜를 해석하지 못하거나, 그 기간이 수집 시각부터 72시간을 덮지 못할 때의 거절이다. 직접 HTTP 응답에는 그 문구와 할인 금액 속성이 모두 없었다(렌더링 전). 그래서 둘 중 어느 조건이 실패했는지는 확인하지 못했다. 11-29의 할인 종료 상태와 달리 할인이 다시 생긴 것은 단계로 확인된다.
+
+### Marshall MOTIF II: 변화 없음
+
+단계와 `regularMatches=1 purchaseAreas=2`는 11-29 개발 실행(Firecrawl)과 같다. 네 개수 모두는 11-30·12-02 운영 실행에서 같고, 나중에 추가한 두 개수(`purchaseContainers=1 pageDiscountLabels=2`)는 11-29 로컬 렌더링 값과 같다. 2026-11-29 owner 결정(현행 유지)에 따른 예상된 거절이다.
+
+### 다음 시도(계산)
+
+다음 시도 시각은 각 제품을 고른 시각(`refreshOne`의 `Instant.now()`)에 48시간을 더한 값이다. 2026-12-02 실행은 18:45:52 UTC에 기동을 마치고 18:48:55까지 제품을 골랐으므로, 기한은 2026-12-04 18:45-18:49 UTC다. 12-04 18:45 실행도 기동에 약 45초가 걸리므로 제품을 고르는 시각이 기한과 초 단위로 겹친다. 어느 제품이 12-04 18:45 실행과 12-05 00:45 실행 중 어디서 시도될지는 정할 수 없다.
+
 ## 거절 단계 로그
 
 | 로그 | 대상 | 기록 항목 |
@@ -64,12 +117,14 @@ JSON-LD Offer가 `https://schema.org/OutOfStock`이었고, 화면에는 `품절`
 
 1. 같은 상품을 직접 HTTP와 로컬 headless 렌더링으로 한 번씩 읽어 `inspectCatalogPage` 경로에 넣는다. 둘의 결과가 다르면 렌더링 의존 요소(삼성 가격 영역, 젠하이저 최종가)를 먼저 의심한다. 둘 다 Firecrawl 응답의 대체가 아니다.
 2. 재현되면 의심 필드 하나만 바꾼 임시 사본을 다시 검사한다(진단 전용). 앤커의 `priceValidUntil`, 삼성의 `#bcPriceNm`처럼 한 필드만으로 통과하면 그 필드를 유일한 차이로 본다. 이 사본은 진단용이다. 수정 근거는 실제 구조의 의미(할인 기간, 할인 0원)여야 하며 fixture 통과가 근거가 되어서는 안 된다.
-3. 같은 실패 코드가 여러 상품에서 동시에 나면 판매처 공통 행사부터 확인한다. 이번 앤커 5개와 Marshall MOTIF II는 같은 블랙프라이데이 기간에 실패했지만 원인은 달랐다. 앤커는 기간 경계, Marshall은 할인 표시 구조였다.
+3. 같은 실패 코드가 여러 상품에서 동시에 나면 판매처 공통 행사부터 확인한다. 이번 앤커 5개와 Marshall MOTIF II는 같은 블랙프라이데이 기간에 실패했지만 원인은 달랐다. 앤커는 기간 경계, Marshall은 할인 표시 구조였다. 같은 판매처의 여러 상품이 같은 단계에서 한꺼번에 실패하면 판매처 구조 변경을 먼저 본다. 2026-12-02 앤커 5개는 모두 `DISPLAYED_REGULAR_PRICE`였고, 구조화 가격의 의미가 바뀐 경우였다.
 4. 개수 로그의 일치 항목은 페이지의 다른 상품 카드일 수 있다. MOTIF II의 `regularMatches=1`처럼 개수가 맞아도 대상 상품 영역인지 따로 확인한다.
 
 ## 남은 불확실성
 
-- 직접 HTTP·로컬 렌더링 결과를 Firecrawl 응답과 대조하지 않았다. 다음 정상 예약(2026-12-01 18:37 KST 이후)의 단계 로그로 확인한다.
-- 앤커·삼성·Marshall의 할인 종료 후 페이지 구조는 관측하지 않았다.
-- 젠하이저 실패 원인은 미확인이다.
-- MOTIF II의 정상 가격 영역 대조가 페이지 전체에서 일치 항목을 찾는 점은 다른 상품 카드와의 우연한 일치를 허용한다. 이번 수정 범위 밖이다.
+- 직접 HTTP·로컬 렌더링 결과를 Firecrawl 응답과 대조하지 않았다. 개발 DB 정기 갱신은 2026-11-30에 멈췄으므로 운영 job의 단계 로그로 확인한다.
+- Marshall의 할인 종료 후 페이지 구조는 관측하지 않았다. 앤커는 할인 기간이 바뀐 뒤 JSON-LD 가격의 의미가 바뀌었고(#151), 삼성은 할인이 다시 생겼다.
+- 젠하이저의 canonical 거절 원인은 미확인이다. Firecrawl 응답의 canonical 개수를 알 수 없다.
+- 삼성 `PROMOTION_HORIZON`이 기간 문구 개수와 기간 범위 중 어느 조건에서 났는지는 미확인이다.
+- 앤커 154의 2026-11-30 `CANONICAL` 거절은 재현되지 않았고 원인도 미확인이다.
+- MOTIF II의 정상 가격 영역 대조가 페이지 전체에서 일치 항목을 찾는 점은 다른 상품 카드와의 우연한 일치를 허용한다. 이번 수정 범위 밖이다. MOTIF II는 기록된 시도 기준 11-17, 11-29, 11-30, 12-02 네 번 연속 `PRICE_CONTEXT_MISSING`이었다.
