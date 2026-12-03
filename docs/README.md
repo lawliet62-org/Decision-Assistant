@@ -40,12 +40,13 @@
 - [이어폰 데이터 확대와 혼합 수집](catalog-expansion.md): 주류 브랜드·가격대 확대 완료 기준과 제한된 OpenAI 공식 출처 조사
 
 - [MVP 배포 준비 보고서](mvp-readiness.md): 승인된 범위·검증 결과·무료 VM 가능성·배포 전 남은 작업
-- [단일 VM 배포 자산](../deploy/README.md): 컨테이너·로컬 smoke·백업/복원·비용 통제
+- [단일 VM 배포 자산](../deploy/README.md): 역사 기록(VM 2026-12-03 삭제). 컨테이너·로컬 smoke·백업/복원·비용 통제
 - [목록 관리·영구 삭제 결정](decisions/0018-decision-management-and-deletion.md)
 - [초대형 MVP 배포 준비 결정](decisions/0019-portfolio-deployment-preparation.md)
-- [Cloud Run·Neon 운영 전환 결정](decisions/0025-cloud-run-neon-deployment.md): sidecar 단일 서비스·싱가포르 DB·human 승인 수동 배포·일회 실행 purge와 백업, 전환 전 VM 유지
+- [Cloud Run·Neon 운영 전환 결정](decisions/0025-cloud-run-neon-deployment.md): sidecar 단일 서비스·싱가포르 DB·human 승인 수동 배포·일회 실행 purge와 백업, 2026-11-30 전환 완료와 운영 조회 권한 구조
 - [운영 카탈로그 갱신 job과 Claude API 전환 결정](decisions/0026-catalog-refresh-job-and-claude-provider.md): Cloud Run Job(6시간 주기 제안)·운영 Firecrawl 월 500회·OpenAI 비활성화와 Claude 대체·PR만 올리는 Claude Code 예약 점검
 - [Cloud Run 배포 자산](../deploy/cloudrun/README.md): 승인 관문·WIF 신뢰 경계·수동 배포와 rollback·릴리스 노트 생성과 보완 규칙·서비스 정의 template
+- [운영 에이전트 지침](ops-agent-guide.md): 운영 점검 에이전트의 읽기 전용 신원과 금지 사항·정상 기준·정기 점검·이상 대응과 2단 작업 요청
 
 - [조건 비교와 결정 당시 근거](decisions/0017-comparison-and-resolution-context.md): 같은 후보에서 조건 변경, 직접 확인, 보류·복원, 결정 snapshot
 - [비교 흐름 검증과 사용자 평가 준비](evaluations/comparison-flow-2026-11-05/README.md): 자동 검증·가상 자료·범용 AI와 비교할 과제·미검증 한계
