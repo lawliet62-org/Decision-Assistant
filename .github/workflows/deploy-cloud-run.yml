@@ -135,9 +135,7 @@ jobs:
             backend/gradle/wrapper/gradle-wrapper.properties
 
       - name: Build backend jar
-        run: |
-          chmod +x backend/gradlew
-          backend/gradlew -p backend bootJar
+        run: backend/gradlew -p backend bootJar
 
       # GCP 인증 전에 build해 build context에 인증 파일(gha-creds-*.json)이 생기기 전 상태로 image를 만든다.
       # --provenance=false --sbom=false: attestation manifest와 그것을 묶는 image index 없이 tag마다 image manifest
