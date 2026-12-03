@@ -36,6 +36,7 @@ ADR 0019의 단일 VM은 image 전달·Compose 기동·백업 timer·TLS 인증�
 - 2026-12-03 VM 삭제: human 승인 아래 VM `decision-assistant-prod`를 disk와 함께 삭제했다. VM 시기의 백업(bucket의 `backups/<시각>.dump`)은 기존 7일 lifecycle로 만료된다.
 - 2026-12-03 secret 정리: 서비스와 purge·backup job이 `db-password` version 2를 참조하는 것을 확인한 뒤 version 1을 사용 중지했다.
 - 2026-12-03 운영 조회 권한 구조: 에이전트의 GCP 조회는 읽기 전용 서비스 계정 `da-ops-agent`(`roles/run.viewer`, `roles/logging.viewer`, `roles/cloudscheduler.viewer`, `roles/secretmanager.viewer`)로 한다. 에이전트 전용 Google 계정은 이 계정에 대한 `roles/iam.serviceAccountTokenCreator`만 갖고, 운영자 PC의 gcloud는 이 신원으로 impersonation한다. 관리자 계정은 human만 브라우저·Cloud Shell에서 쓰며 운영자 PC에서는 로그아웃했다. 2026-11-26 `da-ops-agent`에 부여했던 project 수준 `roles/iam.serviceAccountTokenCreator`는 모든 서비스 계정을 빌려 쓸 수 있게 하므로 2026-12-03 회수했다. 운영 범위와 금지 사항은 [운영 에이전트 지침](../ops-agent-guide.md)에 있다.
+- 2026-12-04 GitHub 봇 인증 정리: 운영자 PC에서 개인 계정을 로그아웃하자 개인 계정 토큰을 쓰던 GitHub 봇 helper가 멈췄다. human 승인 아래 에이전트 전용 계정에 GitHub App 서명용 `github-dev-agent` 서비스 계정(별도 project)에 대한 `roles/iam.serviceAccountTokenCreator`를 부여하고 helper를 이 계정으로 옮겼다. helper가 에이전트 계정 자체의 토큰을 받도록 `da-ops-agent` impersonation은 기본 gcloud 구성에서 빼 `da-agent` 구성으로 옮겼고, 운영 조회 명령은 `--configuration=da-agent`를 붙인다.
 
 ## ADR 0019와의 관계
 

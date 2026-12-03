@@ -51,6 +51,7 @@
   - 2026-12-02 저장소 이전([ADR 0028](../../docs/decisions/0028-organization-merge-queue.md)): 저장소가 `lawliet62-org/Decision-Assistant`로 옮겨졌다. 공개 API 조회로 `repository_id`는 `1339097882` 그대로이고 owner id는 `363663025`임을 확인했다. 위 조건의 `repository_owner_id`는 `363663025`로, `attribute.workflow_ref`는 `lawliet62-org/Decision-Assistant/.github/workflows/deploy-cloud-run.yml@refs/heads/main`으로 바꿔야 한다. human이 갱신했다고 보고했으나 GCP 조건 값을 조회하지 않았고, 이전 뒤 배포 인증도 실행으로 확인하지 않았다.
 - **(다) 관문의 범위.** 이 관문은 GitHub와 WIF 범위의 강제다. 에이전트가 PC에서 human의 개인 `gh` 로그인이나 배포 권한이 있는 `gcloud` 계정을 쓸 수 있다면 우회된다. 그 격리는 운영 에이전트의 권한 구성에서 따로 다룬다(미해결).
   - 2026-12-03: `gcloud` 쪽은 운영자 PC가 읽기 전용 `da-ops-agent`만 빌려 쓰고 관리자 계정은 PC에서 로그아웃했다([운영 전환 기록](#운영-전환-기록)). 개인 `gh` 로그인의 격리는 이 기록에서 확인하지 않았다.
+  - 2026-12-04: GitHub 봇 helper(`agent.ps1`)도 에이전트 전용 계정으로 옮겼다. 이 계정은 GitHub App 서명용 `github-dev-agent` 서비스 계정(별도 project)에 대한 `roles/iam.serviceAccountTokenCreator`를 받았고, `da-ops-agent` 빌려 쓰기는 기본 구성이 아닌 `da-agent` gcloud 구성에만 둔다. GitHub App에는 workflow 실행 권한이 있지만 배포 job은 `production` 환경의 human 승인을 거친다.
 - **(라) 대리 승인 경로 없음.** "human이 명령하면 에이전트가 직접 승인·배포"하는 경로는 두지 않는다. 그런 경로는 에이전트의 자기 승인과 구분해 강제할 수 없기 때문이다.
 - environment 이름은 정확히 `production`이어야 한다. workflow가 존재하지 않는 environment 이름을 참조하면 GitHub가 **보호 규칙 없는 environment를 자동으로 만들어** 승인 없이 job이 실행된다. 이름을 바꾸거나 새 job에 environment를 붙일 때는 GitHub 설정에 같은 이름의 보호 규칙이 먼저 있어야 한다.
 - 서비스 계정 key와 GitHub secret은 없다. workflow에 적힌 project·리전·서비스·저장소·provider·계정 email은 식별자이며 비밀값이 아니다.
@@ -699,7 +700,7 @@ CATALOG_JOB=decision-assistant-catalog-refresh
   - 운영자 계정의 `actAs`가 수동 실행·Scheduler job 생성·배포 image 갱신에는 필요 없다는 판단(권한 구조 기준).
   - 절차의 `gcloud secrets create`·`versions add`(이번에는 secret이 이미 있어 실행하지 않았다), `scheduler jobs pause`, `run jobs executions cancel`의 인자 해석.
 - Cloud Run Job 전반에서 아직 실제로 확인하지 않은 것:
-  - Neon compute의 6시간 주기 시작(2026-11-30 18:45 UTC부터 00:45·06:45·12:45·18:45)의 출처. 그 시각 Cloud Run 서비스 요청 로그는 없었다(관찰). 시각과 시작 시점이 카탈로그 갱신 job의 예약(`45 */6 * * *`, 첫 예약 실행 2026-11-30 18:45)과 같아 그 job으로 보지만(추론), Neon 작업 기록과 job execution 시각을 직접 대조하지 않았다.
+  - Neon compute의 6시간 주기 시작(2026-11-30 18:45 UTC부터 00:45·06:45·12:45·18:45)의 출처. 그 시각 Cloud Run 서비스 요청 로그는 없었다(관찰). 시각과 시작 시점이 카탈로그 갱신 job의 예약(`45 */6 * * *`, 첫 예약 실행 2026-11-30 18:45)과 같아 그 job으로 본다(추론). 2026-12-03에 job execution 생성 시각(예: `567fv` 00:45:04, `7crmx` 06:45:04)과 Neon compute 시작 시각이 분 단위로 같음을 확인했지만, 같은 시각에 다른 접속이 없었는지는 확인하지 않았다.
   - 강제 실행(`scheduler jobs run`)이 execution을 두 개 만든 원인. 예약 실행에서는 하나였다.
   - runtime 계정의 bucket 권한이 `roles/storage.objectCreator` 하나뿐인지. upload 성공으로는 생성이 허용된다는 것만 안다.
   - 없는 job을 job 수준 권한만 가진 배포용 계정이 조회할 때의 오류가 NOT_FOUND인지 권한 거부인지(둘 다 "건너뜀"으로 기록하지만 문구가 다르다). 실제 NOT_FOUND 오류 문구(`Cannot find job`)도 확인하지 않았다.
