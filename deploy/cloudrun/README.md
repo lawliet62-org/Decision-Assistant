@@ -603,7 +603,7 @@ CATALOG_JOB=decision-assistant-catalog-refresh
    2026-11-30 첫 수동 실행(관찰):
    - execution `decision-assistant-catalog-refresh-7jdt4`, 13:08:04 UTC 생성, 13:12:33 종료(약 4분), task 1/1, `Container called exit(0)`, 재시도 없음.
    - 요약: `product_event=catalog_refresh_run outcome=success price_outcome=success price_attempted=23 price_verified=20 price_failed=3 spec_workers=24 spec_failed=0 monthly_calls=23 monthly_limit=500`. `price_attempted=23`은 배포 commit `860f019`의 manifest 활성 제품 수 23과 같다(저장소 기준 대조).
-   - 가격 실패 3건은 모두 `PRICE_CONTEXT_MISSING`이다: `marshall-motif-ii-anc`, `anker-liberty5-pro-d1203`, `sennheiser-momentum-tw5`. 단계 로그(`marshall_visible_price_check`, `anker_price_check`, `sennheiser_price_check`)는 아직 조회하지 않아 원인은 진단하지 않았다. [기존 진단](../../docs/troubleshooting/catalog-price-rejection-stages.md)의 2026-11-29 개발 DB 기록은 Marshall은 할인 표시 구조, 앤커는 `priceValidUntil` 기간 경계(`2026-11-30 00:00` KST), 젠하이저는 미확인이다. 이번 실행(2026-11-30 22:08 KST)은 그 앤커 기간 경계 뒤이므로 같은 원인으로 단정하지 않는다. 당시 위 조회식에는 단계 로그 키워드가 없었다(2026-12-02 보완). 로그 조회 전 정적 확인은 [가격 검증 실패의 거절 단계 진단](../../docs/troubleshooting/catalog-price-rejection-stages.md#2026-11-30-운영-job-실패-3건의-정적-확인)에 있다.
+   - 가격 실패 3건은 모두 `PRICE_CONTEXT_MISSING`이다: `marshall-motif-ii-anc`, `anker-liberty5-pro-d1203`, `sennheiser-momentum-tw5`. 당시 위 조회식에는 단계 로그 키워드가 없었다(2026-12-02 보완). 2026-12-02에 위 timestamp 조건 조회로 단계 로그를 읽었다. Marshall은 `PURCHASE_AREA`(`regularMatches`·`purchaseAreas`는 2026-11-29 개발 실행과 같음), 앤커 154와 젠하이저는 `CANONICAL`이었다. 11-29 개발 DB 기록의 앤커 `priceValidUntil` 기간 경계와는 다른 단계다. 진단은 [가격 검증 실패의 거절 단계 진단](../../docs/troubleshooting/catalog-price-rejection-stages.md#운영-job-단계-로그2026-11-30-2026-12-02)에 있다.
    - `catalog_price_change` 줄은 없었다. 운영 DB의 첫 관측이라 비교할 이전 가격이 없었기 때문으로 본다(추정).
    - 사양: 제품별 `catalog_spec_refresh` 줄은 활성 제품 22개의 34개 항목이 모두 `outcome=VERIFIED`였고 `UNVERIFIED`·`SOURCE_UNAVAILABLE` 줄은 없었다(관찰, 같은 조회의 결과가 `--limit 100`보다 적어 잘리지 않음). 나머지 worker 2개(`marshall-minor-iv-black`, `qcy-ht10-hires`)는 비활성 제품 대상이라 조회하지 않는다(코드 기준). `spec_failed=0`은 worker 밖으로 나온 예외 수일 뿐이므로 사양 결과는 제품별 줄로 판단한다.
    - Firecrawl 대시보드의 사용량 증가분은 아직 확인하지 않았다.
@@ -616,7 +616,12 @@ CATALOG_JOB=decision-assistant-catalog-refresh
      --format 'value(state,schedule,timeZone)'
    ```
 
-   2026-11-30: Scheduler job `decision-assistant-catalog-refresh`를 `45 */6 * * *`, `Etc/UTC`, 위 `schedule` 함수와 같은 HTTP target으로 만들었다(운영자 보고). 이로써 결제 계정당 무료 3개를 모두 쓴다. 수동 실행 직후라 강제 실행(`scheduler jobs run`)은 하지 않았고, 첫 예약 실행 결과는 아직 확인하지 않았다.
+   2026-11-30: Scheduler job `decision-assistant-catalog-refresh`를 `45 */6 * * *`, `Etc/UTC`, 위 `schedule` 함수와 같은 HTTP target으로 만들었다(운영자 보고). 이로써 결제 계정당 무료 3개를 모두 쓴다. 수동 실행 직후라 강제 실행(`scheduler jobs run`)은 하지 않았다.
+
+   예약 실행 결과(2026-12-03 관찰, `executions list`와 위 조회식):
+   - 2026-11-30 18:45 UTC부터 6시간마다 execution이 만들어졌고, 생성 주체(`run.googleapis.com/creator`)는 Scheduler 호출 계정이었다. 12-03 06:45 UTC까지 11번 모두 task 성공이었다.
+   - 11-30 18:45부터 12-02 12:45까지 8번은 `price_attempted=0`이었다. 수동 실행에서 시도한 제품의 다음 시도 기한(48시간 뒤)이 오지 않았기 때문이다. `monthly_calls`는 12-01 00:45 실행부터 0으로 표시됐다(월 단위 집계, UTC).
+   - 2026-12-02 18:45 실행(`55nc7`, 약 4분)은 `price_attempted=23 price_verified=15 price_failed=8 spec_failed=0 monthly_calls=23`이었다. 실패 8건은 모두 `PRICE_CONTEXT_MISSING`이다: 앤커 5개(`DISPLAYED_REGULAR_PRICE`, #151), 젠하이저(`CANONICAL`), Marshall MOTIF II(`PURCHASE_AREA`), 삼성 버즈4(`PROMOTION_HORIZON`). 진단은 [가격 검증 실패의 거절 단계 진단](../../docs/troubleshooting/catalog-price-rejection-stages.md#운영-job-단계-로그2026-11-30-2026-12-02)에 있다.
 
 7. 운영 job이 예약 실행되기 시작하면 개발 DB의 정기 가격 갱신을 멈춘다. 개발과 운영이 같은 Firecrawl 계정을 쓰기 때문이다(ADR 0026 결정 2). 개발 환경은 운영자 PC의 `npm run dev`에서 실행된다.
    - `npm run dev`를 실행하는 checkout의 `backend/.env`에 `DECISION_ASSISTANT_CATALOG_REFRESH_ENABLED=false`를 둔다. 사양 갱신도 운영 job이 수행하므로 `DECISION_ASSISTANT_CATALOG_SPEC_REFRESH_ENABLED=false`를 권장한다. 같은 제조사 페이지에 대한 중복 요청을 피하기 위해서다.
@@ -674,10 +679,9 @@ CATALOG_JOB=decision-assistant-catalog-refresh
 
 미검증:
 
-- 카탈로그 갱신 job에서 아직 확인하지 않은 것(2026-11-30 기준):
+- 카탈로그 갱신 job에서 아직 확인하지 않은 것(2026-11-30 기준, 2026-12-03 갱신):
   - 배포용 계정의 `gcloud run jobs update --image`가 이 job(전용 실행 계정)에서 허용되는지. 다음 배포 릴리스 노트의 job별 결과가 "갱신함(decision-assistant-catalog-refresh)"인지로 확인한다.
-  - 첫 예약 실행의 결과. Scheduler 호출 계정의 이 job `:run` 호출을 포함한다.
-  - 2026-11-30 수동 실행의 가격 실패 3건(`PRICE_CONTEXT_MISSING`)의 원인. 단계 로그를 아직 조회하지 않아 진단하지 않았다.
+  - 가격 실패의 원인 중 젠하이저 canonical 거절, 삼성 `PROMOTION_HORIZON`의 세부 조건, 앤커 154의 11-30 canonical 거절. 단계는 2026-12-02와 12-03에 조회했다(6단계의 예약 실행 결과). 첫 예약 실행과 Scheduler 호출 계정의 `:run` 호출은 확인됐다.
   - Firecrawl 대시보드 사용량이 시도 수(23)만큼 늘었는지, Firecrawl 무료 플랜의 운영 사용 조건.
   - 운영자 임시 권한의 회수와 개발 정기 갱신 중지(7단계). 둘 다 운영자 보고만 있고 조회 결과는 보지 않았다.
   - 운영자 계정의 `actAs`가 수동 실행·Scheduler job 생성·배포 image 갱신에는 필요 없다는 판단(권한 구조 기준).
