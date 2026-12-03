@@ -48,11 +48,11 @@ Neon 시각은 Neon의 operation 기록, 나머지는 Cloud Run execution과 log
 
 ## 조치
 
-상태: **완화 적용, 효과 미확인.**
+상태: **완화 적용, 변경 뒤 4일(2026-11-30 - 2026-12-03) 재발 없음.** 효과는 추론이다.
 
 - 2026-11-29 리드가 human 승인 아래 purge Scheduler job의 schedule을 `5 3 * * *`에서 `15 3 * * *`(UTC)로 바꿨다. backup이 깨운 compute의 일시중지(03:05 무렵)와 겹치지 않게 하고, purge가 backup처럼 일시중지된 Neon을 깨워 시작하게 한다. 명령과 현재 값은 [Cloud Scheduler 절](../../deploy/cloudrun/README.md#cloud-scheduler운영자-human-승인-뒤)에 있다.
 - job 정의의 `maxRetries: 1`은 그대로 둔다. 이번 실패를 흡수한 것이 이 재시도다.
-- 변경 뒤의 예약 실행은 아직 관찰하지 않았다.
+- 변경 뒤 2026-11-30 - 2026-12-03 예약 실행에서 purge는 매일 첫 task 시도에 성공했다(failed 0, retried 0. execution `smlj7`, `bxrbl`, `b52gw`, `xjr44`). Neon compute는 backup 뒤 03:05:30 무렵 일시중지됐고, purge 때 03:15:3x에 다시 시작해 purge 중에는 일시중지되지 않았다(관찰, 리드 확인). 이 시각 변경이 실패 조건을 피했다고 본다(추론, 4일 관찰). 세부는 [배포 문서의 확인한 항목](../../deploy/cloudrun/README.md#확인한-항목과-미검증-항목)에 있다.
 
 남은 위험(추론): 03:15 무렵 다른 접속(사용자 요청, backup 지연)이 Neon을 깨워 두면 그 접속이 끝난 뒤 5분 시점과 purge 기동이 다시 겹칠 수 있다. 이 경우에도 재시도 한 번이 남는다.
 
