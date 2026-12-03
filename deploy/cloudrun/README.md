@@ -42,9 +42,10 @@
 - 2026-12-03: 서비스와 purge·backup job이 `db-password` version 2를 참조하는 것을 확인한 뒤 version 1을 사용 중지(disable)했다. 사용 중지 전에는 카탈로그 갱신 job을 확인 대상에 넣지 않았다. 이 job도 `DB_SECRET_VERSION=2`로 version 2를 참조함은 사용 중지 뒤 같은 날 job 정의 조회로 확인했다(관찰). 사용 중지 시각을 기록하지 않아, 사용 중지 뒤 이 job이 실제로 성공한 첫 실행은 특정하지 않았다.
 - 2026-12-03: 에이전트의 운영 조회 경로를 읽기 전용 서비스 계정 `da-ops-agent`로 바꾸고, 운영자 PC의 gcloud에서 관리자 계정과 운영자 개인 Google 계정, ADC(Application Default Credentials)를 로그아웃했다. 결정은 [ADR 0025](../../docs/decisions/0025-cloud-run-neon-deployment.md)의 2026-12-03 기록, 권한과 점검 절차는 [운영 에이전트 지침](../../docs/ops-agent-guide.md)에 있다.
 - 2026-12-04: 운영자 임시 권한 회수. human이 project의 IAM API를 켜고 관리자 계정의 Cloud Shell에서 두 서비스 계정의 정책을 조회했다(관찰, human이 공유한 출력).
-  - Scheduler 호출 계정 `decision-assistant-scheduler`에는 관리자 계정의 `roles/iam.serviceAccountUser`가 남아 있었다. 2026-11-28 기록의 "운영자 개인 `gcloud` 계정"은 실제로는 관리자 계정이었다고 본다(추론. 운영자 개인 Google 계정의 binding은 없었다).
-  - 카탈로그 갱신 job 실행 계정 `decision-assistant-catalog`에도 배포용 계정 외에 관리자 계정의 `roles/iam.serviceAccountUser`가 남아 있었다. 2026-11-30 "바로 회수했다"는 운영자 보고와 다르다. 회수 명령이 실행되지 않았는지, 회수 뒤 다시 부여됐는지는 확인하지 않았다.
-  - human 승인 아래 같은 날 두 binding을 회수했다. 회수 뒤 Scheduler 호출 계정의 정책에는 binding이 없고, 카탈로그 갱신 job 실행 계정에는 배포용 계정 `github-deployer`의 `roles/iam.serviceAccountUser`만 남았다(관찰). 이후 Scheduler job이나 카탈로그 갱신 job 정의를 바꿀 때는 아래 절차대로 관리자 계정에 임시로 부여하고 끝나면 회수한다.
+  - Scheduler 호출 계정 `decision-assistant-scheduler`: 관리자 계정의 `roles/iam.serviceAccountUser` 하나가 있었다. 운영자 개인 Google 계정의 binding은 없었다(관찰).
+  - 카탈로그 갱신 job 실행 계정 `decision-assistant-catalog`: 배포용 계정 `github-deployer`와 관리자 계정의 `roles/iam.serviceAccountUser`가 있었다. 운영자 개인 Google 계정의 binding은 없었다(관찰).
+  - 해석(추론, 확인하지 않음): 2026-11-28·11-30 기록의 "운영자 개인 `gcloud` 계정"이 실제로는 관리자 계정이었다면, 두 binding은 그때 준 임시 권한이고 카탈로그 쪽은 "바로 회수했다"는 운영자 보고와 다르다. 당시 운영자 PC의 gcloud에는 두 계정이 모두 로그인돼 있었으므로, 임시 권한은 개인 계정에 주고 보고대로 회수했으며 관리자 계정 binding은 다른 경위로 생겼을 가능성도 있다.
+  - human 승인 아래 같은 날 관리자 계정 binding 두 건을 회수했다. 회수 뒤 Scheduler 호출 계정의 정책에는 binding이 없고, 카탈로그 갱신 job 실행 계정에는 `github-deployer`의 `roles/iam.serviceAccountUser`만 남았다(관찰). 이후 Scheduler job이나 카탈로그 갱신 job 정의를 바꿀 때는 아래 절차대로 명령을 실행하는 계정에 임시로 부여하고 끝나면 회수한다.
 
 ## 신뢰 경계
 
@@ -255,7 +256,7 @@ bash deploy/cloudrun/smoke.sh https://decision-assistant-277935636498.asia-south
 - **세션 데이터 제외.** `pg_dump`는 `--exclude-table-data=public.spring_session --exclude-table-data=public.spring_session_attributes`로 두 세션 table의 행을 넣지 않고 table·index·제약 정의만 넣는다(2026-11-28 human 결정, [ADR 0025](../../docs/decisions/0025-cloud-run-neon-deployment.md) 결정 5). 세션 행에는 직렬화된 Spring Security context(OIDC ID token, email claim 포함)가 들어 있다. 이유는 세 가지다. 세션은 복원할 가치가 없고(복구 절차가 세션 무효화를 요구한다), 백업에 담기는 개인정보를 줄이며, 복원 뒤 이미 로그아웃한 세션이 되살아나지 않게 한다. 따라서 이 백업에서 복원한 database에는 로그인 세션이 없고 모든 사용자가 다시 로그인한다. 다른 table을 빼려면 같은 방식으로 이름을 명시해 추가하며 wildcard는 쓰지 않는다. VM 백업(`deploy/backup.sh`)은 바꾸지 않는다. 2026-11-28 기준 VM은 #116 이전 image를 실행해 세션을 DB에 저장하지 않고, 전환 뒤 종료할 대상이다.
 - **배포용 계정.** workflow는 두 job의 image만 바꾸며 job을 실행하지 않는다. 그러려면 배포용 서비스 계정에 두 job 수준의 `roles/run.developer`가 있어야 하고, 리드가 2026-11-28 job을 만든 뒤 human 승인 아래 따로 부여했다. 이 역할은 IAM상 job의 env·서비스 계정·secret 참조도 바꿀 수 있으며, image만 바꾸는 것은 서비스와 같이 workflow 내용으로 지키는 약속이다. 승인된 배포는 두 job에서도 임의의 code를 runtime 계정으로 실행할 수 있다(`actAs`).
 - **Scheduler 호출 계정.** 전용 서비스 계정 `decision-assistant-scheduler`에 두 job 수준의 `roles/run.invoker`만 준다(project 수준 역할 없음, 2026-11-28 관찰). 이 계정은 job 실행만 요청할 수 있고 job 정의를 바꾸지 못한다.
-- **운영자 계정의 임시 권한.** Scheduler job을 만들려면 명령을 실행하는 사람이 Scheduler 호출 계정을 `actAs`할 수 있어야 한다. 그래서 2026-11-28 운영자 개인 `gcloud` 계정에 이 서비스 계정 하나에 대한 `roles/iam.serviceAccountUser`를 부여했다(project 수준이 아니다). 이 계정을 쓰는 Scheduler job을 새로 만들거나 바꾸지 않는 한 필요 없으므로 전환 끝에 회수할 목록에 둔다([IAM 절](#iam리드가-human-승인-아래-부여)). 2026-12-04 조회에서 이 binding은 관리자 계정에 있었고 같은 날 회수했다([운영 전환 기록](#운영-전환-기록)).
+- **운영자 계정의 임시 권한.** Scheduler job을 만들려면 명령을 실행하는 사람이 Scheduler 호출 계정을 `actAs`할 수 있어야 한다. 그래서 2026-11-28 운영자 개인 `gcloud` 계정에 이 서비스 계정 하나에 대한 `roles/iam.serviceAccountUser`를 부여했다(project 수준이 아니다). 이 계정을 쓰는 Scheduler job을 새로 만들거나 바꾸지 않는 한 필요 없으므로 전환 끝에 회수할 목록에 둔다([IAM 절](#iam리드가-human-승인-아래-부여)). 2026-12-04 조회에서 운영자 개인 Google 계정의 binding은 없었고 관리자 계정의 binding이 있어 같은 날 회수했다. 두 binding이 같은 부여인지는 추론이다([운영 전환 기록](#운영-전환-기록)).
 - **시험용 endpoint 변경.** `backup.sh`는 로컬 시험에서만 `BACKUP_TEST_ENDPOINTS=1`과 `BACKUP_METADATA_BASE_URL`·`BACKUP_STORAGE_BASE_URL`로 metadata·Storage 주소를 바꿀 수 있다. job 정의에는 넣지 않는다. 이 값 없이 주소 변경 env만 있으면 script가 실패한다.
 
 ### job 정의 render와 적용(운영자)
@@ -335,7 +336,7 @@ runtime 계정이 `db-password`·`auth0-client-secret`을 읽는 권한은 서�
 
 - 배포용 계정: 두 job 수준 `roles/run.developer`. `v0.2.3` 배포의 job image 갱신이 두 job 모두 "갱신함"이었다.
 - Scheduler 호출 계정: 두 job 수준 `roles/run.invoker`만([Cloud Scheduler 절](#cloud-scheduler운영자-human-승인-뒤)).
-- 운영자 개인 `gcloud` 계정: Scheduler 호출 계정 하나에 대한 `roles/iam.serviceAccountUser`. Scheduler job을 그 계정으로 만들기 위한 임시 권한이며 **전환 끝에 회수한다**(email은 저장소에 적지 않는다). 2026-12-04 관리자 계정에 있던 이 binding을 회수했다([운영 전환 기록](#운영-전환-기록)).
+- 운영자 개인 `gcloud` 계정: Scheduler 호출 계정 하나에 대한 `roles/iam.serviceAccountUser`. Scheduler job을 그 계정으로 만들기 위한 임시 권한이며 **전환 끝에 회수한다**(email은 저장소에 적지 않는다). 2026-12-04 조회에서 운영자 개인 Google 계정의 binding은 없었고, 관리자 계정에 있던 같은 역할의 binding을 회수했다([운영 전환 기록](#운영-전환-기록)).
 
 runtime 계정의 bucket 권한은 수동 backup 실행의 upload 성공으로 object 생성이 허용됨을 확인했다. 어느 binding으로 허용되는지는 이 문서에 따로 기록하지 않았다.
 
@@ -474,7 +475,7 @@ gcloud scheduler jobs describe decision-assistant-backup --project "$PROJECT" --
   - 검토한 대안: 배포용 계정에 이 계정의 `actAs`를 주지 않는 방식은 채택하지 않았다. 배포마다 이 job의 image 갱신이 "실패"로 기록되고 운영자가 image를 수동으로 맞춰야 한다. 맞추지 않으면 schema 변경 뒤 job이 오래된 code로 실행될 위험이 있다.
   - Firecrawl 결제 수단이 없는 구성이라면 미결 결정 4의 기본안(기존 runtime 계정 재사용, `firecrawl-api-key` 하나에 대한 accessor만 추가)을 쓴다. 이 경우 runtime 계정으로 실행하는 서비스와 두 job도 Firecrawl 키를 읽을 수 있게 된다.
 - **배포용 계정과 Scheduler 호출 계정.** 기존 두 job과 같다. 배포용 계정에는 이 job 수준 `roles/run.developer`, Scheduler 호출 계정에는 이 job 수준 `roles/run.invoker`만 준다.
-- **운영자 계정의 임시 권한.** job 정의를 `gcloud run jobs replace`로 만들거나 바꾸는 사람은 실행 계정에 대한 `iam.serviceAccounts.actAs`가 필요하다. 2026-11-30 운영자 개인 `gcloud` 계정에는 이 권한이 없어 첫 `replace`가 거부됐다(관찰). project Owner에는 `actAs`가 포함되므로 이 계정은 Owner가 아니라고 본다(거부 사실에서의 추론, 역할은 조회하지 않음). 그래서 `replace`할 때만 이 계정 하나에 대한 `roles/iam.serviceAccountUser`를 부여하고 끝나면 바로 회수한다(3단계). 이후 job 설정을 바꿀 때도 같은 방식으로 부여·회수한다. 수동 실행(job 수준 실행 권한), Scheduler job 생성(Scheduler 호출 계정의 `actAs`), 배포의 image 갱신(배포용 계정의 `actAs`)에는 이 권한이 필요 없다고 본다(권한 구조에 근거한 리드 판단, 실행으로 확인하지 않음). 2026-11-30에 준 권한은 바로 회수했으므로 [IAM 절](#iam리드가-human-승인-아래-부여)의 "전환 끝에 회수"할 목록에 더할 것은 없다(회수는 운영자 보고). 2026-12-04 조회에서는 이 계정에 관리자 계정의 binding이 남아 있었고 같은 날 회수했다([운영 전환 기록](#운영-전환-기록)).
+- **운영자 계정의 임시 권한.** job 정의를 `gcloud run jobs replace`로 만들거나 바꾸는 사람은 실행 계정에 대한 `iam.serviceAccounts.actAs`가 필요하다. 2026-11-30 운영자 개인 `gcloud` 계정에는 이 권한이 없어 첫 `replace`가 거부됐다(관찰). project Owner에는 `actAs`가 포함되므로 이 계정은 Owner가 아니라고 본다(거부 사실에서의 추론, 역할은 조회하지 않음). 그래서 `replace`할 때만 이 계정 하나에 대한 `roles/iam.serviceAccountUser`를 부여하고 끝나면 바로 회수한다(3단계). 이후 job 설정을 바꿀 때도 같은 방식으로 부여·회수한다. 수동 실행(job 수준 실행 권한), Scheduler job 생성(Scheduler 호출 계정의 `actAs`), 배포의 image 갱신(배포용 계정의 `actAs`)에는 이 권한이 필요 없다고 본다(권한 구조에 근거한 리드 판단, 실행으로 확인하지 않음). 2026-11-30에 준 권한은 바로 회수했으므로 [IAM 절](#iam리드가-human-승인-아래-부여)의 "전환 끝에 회수"할 목록에 더할 것은 없다(회수는 운영자 보고). 2026-12-04 조회에서 `decision-assistant-catalog`에는 운영자 개인 Google 계정의 binding이 없었고 관리자 계정의 binding이 있어 같은 날 회수했다. 이것이 운영자 보고와 다른지는 당시 쓴 계정에 달려 있어 확인하지 않았다([운영 전환 기록](#운영-전환-기록)).
 
 ### 운영 절차(운영자, human 승인 뒤)
 
@@ -576,7 +577,7 @@ CATALOG_JOB=decision-assistant-catalog-refresh
 
    2026-11-30 결과:
    - 서비스 확인(관찰): backend image `asia-southeast1-docker.pkg.dev/decision-assistant-prod/decision-assistant/backend@sha256:664b73f1be871e6797f383d3c4639c722f3fe25a5da9b7b6e8d79bd6eab93b06`(`v0.2.5`, PR #131 merge commit `860f019`에서 배포), traffic `decision-assistant-00015-nok` 100%.
-   - 첫 `replace`는 거부됐다(관찰): `Permission 'iam.serviceaccounts.actAs' denied on service account decision-assistant-catalog@decision-assistant-prod.iam.gserviceaccount.com`. human 승인으로 위 임시 부여 뒤 `replace`가 성공했다. 임시 권한의 회수와 회수 확인은 운영자 보고다.
+   - 첫 `replace`는 거부됐다(관찰): `Permission 'iam.serviceaccounts.actAs' denied on service account decision-assistant-catalog@decision-assistant-prod.iam.gserviceaccount.com`. human 승인으로 위 임시 부여 뒤 `replace`가 성공했다. 임시 권한의 회수와 회수 확인은 운영자 보고다. 2026-12-04 조회 결과는 [운영 전환 기록](#운영-전환-기록)에 있다.
    - 적용 결과(관찰): `sa=decision-assistant-catalog@decision-assistant-prod.iam.gserviceaccount.com`, image는 위 digest, env 23개.
 
 4. job 수준 IAM을 준다. 배포용 계정 권한이 없으면 workflow는 이 job 갱신을 "건너뜀"으로 기록한다.
@@ -696,11 +697,11 @@ CATALOG_JOB=decision-assistant-catalog-refresh
 
 미검증:
 
-- 카탈로그 갱신 job에서 아직 확인하지 않은 것(2026-11-30 기준, 2026-12-03 갱신):
+- 카탈로그 갱신 job에서 아직 확인하지 않은 것(2026-11-30 기준, 2026-12-04 갱신):
   - 배포용 계정의 `gcloud run jobs update --image`가 이 job(전용 실행 계정)에서 허용되는지. 다음 배포 릴리스 노트의 job별 결과가 "갱신함(decision-assistant-catalog-refresh)"인지로 확인한다.
   - 가격 실패의 원인 중 젠하이저 canonical 거절, 삼성 `PROMOTION_HORIZON`의 세부 조건, 앤커 154의 11-30 canonical 거절. 단계는 2026-12-02와 12-03에 조회했다(6단계의 예약 실행 결과). 첫 예약 실행과 Scheduler 호출 계정의 `:run` 호출은 확인됐다.
   - Firecrawl 대시보드 사용량이 시도 수(23)만큼 늘었는지, Firecrawl 무료 플랜의 운영 사용 조건.
-  - 운영자 임시 권한의 회수와 개발 정기 갱신 중지(7단계). 둘 다 운영자 보고만 있고 조회 결과는 보지 않았다.
+  - 개발 정기 갱신 중지(7단계). 운영자 보고만 있고 조회 결과는 보지 않았다. 운영자 임시 권한은 2026-12-04 조회와 회수로 정리했다([운영 전환 기록](#운영-전환-기록)).
   - 운영자 계정의 `actAs`가 수동 실행·Scheduler job 생성·배포 image 갱신에는 필요 없다는 판단(권한 구조 기준).
   - 절차의 `gcloud secrets create`·`versions add`(이번에는 secret이 이미 있어 실행하지 않았다), `scheduler jobs pause`, `run jobs executions cancel`의 인자 해석.
 - Cloud Run Job 전반에서 아직 실제로 확인하지 않은 것:
