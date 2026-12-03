@@ -71,7 +71,7 @@ export function ClickIntake({ initialCategory }: { initialCategory?: string }) {
     {manual ? <DecisionCreateForm /> : <form onSubmit={submit} className="space-y-7 rounded-3xl border border-zinc-200 bg-white p-6 shadow-sm">
       <OfficialPolicyNotice version={web?.discoveryPolicy?.version} placement="input" />
       <fieldset disabled={pending || !web || !template} className="space-y-7">
-        <ChoiceGroup title="제품군" options={templates.map(item => ({ value: item.key!, label: item.label! }))} selected={template?.key} onSelect={value => { setCategory(value!); setUses([]); setBudget(50000); setCompatibility(undefined); setMinimumRequirements({}); }} />
+        <ChoiceGroup title="제품군" options={templates.map(item => ({ value: item.key!, label: item.label! }))} selected={template?.key ?? undefined} onSelect={value => { setCategory(value!); setUses([]); setBudget(50000); setCompatibility(undefined); setMinimumRequirements({}); }} />
         {template && <>
           <ChoiceGroup title="주로 어떻게 쓰나요? (복수 선택)" options={[{ label: "아직 모르겠어요" }, ...(template.uses ?? []).map(value => ({ value, label: value }))]} selected={uses} onSelect={value => setUses(current => value === undefined ? [] : current.includes(value) ? current.filter(item => item !== value) : [...current, value])} />
           <div className="max-w-md"><BudgetInput label="최대 예산" value={budget} onChange={setBudget} /></div>
@@ -81,7 +81,7 @@ export function ClickIntake({ initialCategory }: { initialCategory?: string }) {
             <legend className="px-1 font-semibold">필요한 최소 사양 (선택)</legend>
             <p className="text-sm text-zinc-600">필요한 항목만 선택하세요. 조건 충족 제품은 판매가 낮은 순으로 보여드리며, 미달하거나 근거가 부족한 제품은 따로 표시합니다.</p>
             {template.minimumRequirements.map(item => <ChoiceGroup key={item.id} title={item.label!}
-              options={[{ label: "상관없음" }, ...(item.choices ?? []).map(choice => ({ value: choice.id, label: choice.label! }))]}
+              options={[{ label: "상관없음" }, ...(item.choices ?? []).map(choice => ({ value: choice.id ?? undefined, label: choice.label! }))]}
               selected={minimumRequirements[item.id!]} onSelect={value => setMinimumRequirements(current => {
                 const next = { ...current };
                 if (value === undefined || current[item.id!] === value) delete next[item.id!]; else next[item.id!] = value;

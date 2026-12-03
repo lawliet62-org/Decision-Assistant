@@ -13,7 +13,7 @@ export function MemoryInsight({ decisionId, resolutionId, hasUnsavedChanges, onA
   decisionId: string; resolutionId: string; hasUnsavedChanges: boolean; onApply: (note: string) => void;
 }) {
   const [view, setView] = useState<View>();
-  const [result, setResult] = useState<Response>();
+  const [result, setResult] = useState<Response | null>();
   const [consent, setConsent] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");

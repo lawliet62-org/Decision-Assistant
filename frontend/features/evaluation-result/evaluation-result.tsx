@@ -49,6 +49,6 @@ export function EvaluationResultView({ evaluation }: { evaluation: EvaluationRes
   );
 }
 
-function ResultList({ title, items }: { title: string; items?: string[] }) {
+function ResultList({ title, items }: { title: string; items?: string[] | null }) {
   return <div><strong>{title}</strong><ul className="mt-1 list-disc pl-5 text-zinc-300">{items?.map((item) => <li key={item}>{item}</li>)}</ul></div>;
 }

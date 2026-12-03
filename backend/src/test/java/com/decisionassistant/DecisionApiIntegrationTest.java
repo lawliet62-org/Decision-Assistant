@@ -38,6 +38,7 @@ import static org.springframework.test.web.servlet.request.MockMvcRequestBuilder
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.put;
 import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.authentication;
 import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.csrf;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.content;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
@@ -740,6 +741,21 @@ class DecisionApiIntegrationTest {
         var openApi = mvc.perform(get("/api/openapi"))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.openapi").exists())
+                // 값이 없는 선택 속성은 응답에 null로 나가므로 계약에도 null을 표기한다. required·primitive 속성은 제외한다.
+                .andExpect(jsonPath("$.components.schemas.Settings.properties.maxBudget.type",
+                        org.hamcrest.Matchers.contains("number", "null")))
+                .andExpect(jsonPath("$.components.schemas.Settings.properties.focus.type").value("string"))
+                .andExpect(jsonPath("$.components.schemas.Settings.properties.ancRequired.type").value("boolean"))
+                .andExpect(jsonPath("$.components.schemas.DecisionResponse.properties.options.type",
+                        org.hamcrest.Matchers.contains("array", "null")))
+                .andExpect(jsonPath("$.components.schemas.DecisionResponse.properties.comparison.anyOf[0]['$ref']")
+                        .value("#/components/schemas/Data"))
+                .andExpect(jsonPath("$.components.schemas.DecisionResponse.properties.comparison.anyOf[1].type").value("null"))
+                .andExpect(jsonPath("$.components.schemas.DecisionResponse.properties.templateKey.enum",
+                        org.hamcrest.Matchers.hasItem(org.hamcrest.Matchers.nullValue())))
+                .andExpect(jsonPath("$.components.schemas.DecisionResponse.properties.version.type").value("integer"))
+                .andExpect(content().string(org.hamcrest.Matchers.not(org.hamcrest.Matchers.containsString(
+                        "x-java-primitive"))))
                 .andReturn().getResponse().getContentAsString();
         var output = Path.of("build", "generated", "openapi.json");
         Files.createDirectories(output.getParent());

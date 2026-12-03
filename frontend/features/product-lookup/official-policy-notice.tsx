@@ -1,4 +1,4 @@
-export function OfficialPolicyNotice({ version, placement }: { version?: string; placement: "home" | "input" | "result" }) {
+export function OfficialPolicyNotice({ version, placement }: { version?: string | null; placement: "home" | "input" | "result" }) {
   if (version === "catalog-v1") return <aside aria-label="등록 제품 추천 기준" className="space-y-2 rounded-2xl bg-emerald-50 p-4 text-sm text-emerald-950">
     <p className="font-semibold">공식 근거를 확인한 소규모 이어폰 목록에서 추천합니다.</p>
     <p>필수 조건과 72시간 안에 확인한 판매가를 기준으로 비교합니다. 전체 시장·최저가를 보장하지 않으며 구매 전 판매처에서 가격과 재고를 확인하세요.</p>
