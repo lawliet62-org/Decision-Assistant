@@ -1,5 +1,7 @@
 # 단일 VM 배포 준비
 
+> **역사 기록.** 운영 VM `decision-assistant-prod`는 2026-11-30 Cloud Run 전환 때 중지했고 2026-12-03 human 승인 아래 disk와 함께 삭제했다. 이 문서의 구성과 절차는 현재 운영에 적용하지 않는다. 현재 운영은 [Cloud Run 배포](cloudrun/README.md)와 [ADR 0025](../docs/decisions/0025-cloud-run-neon-deployment.md)를 따른다.
+
 현재 범위는 설정·로컬 검증이다. 아래 운영 명령은 **실제 배포 승인, 크레딧/비용 확인, PR 병합 이후 운영자만** 실행한다. 무료라고 가정해 VM·IP·bucket을 생성하지 않는다. 추가 유료 지출 승인액은 0원이다.
 
 [ADR 0025](../docs/decisions/0025-cloud-run-neon-deployment.md)로 Cloud Run·Neon 구성으로의 전환이 결정되었다. 전환이 완료될 때까지는 이 문서의 단일 VM 구성과 절차가 운영 기준이다. 전환 전 검증 서비스의 배포 자산과 절차는 [Cloud Run 배포](cloudrun/README.md)에 있다.

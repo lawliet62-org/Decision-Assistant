@@ -1,10 +1,10 @@
 # ADR 0025: Cloud Run과 Neon으로 운영 환경 전환
 
-- 상태: Accepted (구조·정책), 실제 전환 미완료
+- 상태: Accepted (구조·정책), 2026-11-30 전환 완료(기존 VM은 2026-12-03 삭제)
 - 날짜: 2026-11-28
 - 승인: human이 단일 GCP VM의 수동 운영을 중단하고 Cloud Run(`asia-southeast1`)·Neon 무료 플랜 PostgreSQL(`aws-ap-southeast-1`)·GitHub Actions 배포로 옮기는 구조를 선택했다(배포 시점은 결정 3). 추가 유료 지출 0원 원칙은 유지한다.
 
-[ADR 0019](0019-portfolio-deployment-preparation.md)의 runtime·DB·배포 자동화 결정을 대체한다. 실제 리소스 생성, 전환(cutover), 기존 VM 종료는 이 ADR에 포함하지 않으며 각각 별도 승인 절차로 수행한다. 전환이 끝날 때까지 기존 VM 구성과 [배포 자산](../../deploy/README.md)이 운영 기준이다.
+[ADR 0019](0019-portfolio-deployment-preparation.md)의 runtime·DB·배포 자동화 결정을 대체한다. 실제 리소스 생성, 전환(cutover), 기존 VM 종료는 이 ADR에 포함하지 않으며 각각 별도 승인 절차로 수행한다. 전환은 2026-11-30에 끝났고([운영 기록](#운영-기록)), 기존 VM 구성과 [배포 자산](../../deploy/README.md)은 역사 기록으로만 남는다.
 
 ## 배경
 
@@ -21,12 +21,22 @@ ADR 0019의 단일 VM은 image 전달·Compose 기동·백업 timer·TLS 인증�
 4. 휴지통 30일 만료 삭제([ADR 0020](0020-decision-retention-and-personalization.md))는 Cloud Scheduler가 하루 한 번 실행하는 전용 일회 실행 경로로 보장한다. 요청이 없으면 인스턴스가 0개가 되어 `@Scheduled` 작업인 `DecisionPurgeWorker`가 실행되지 않기 때문이다. 새 공개 HTTP endpoint는 추가하지 않는 방향이며, 구체 구현(예: 같은 backend image를 Cloud Run Job으로 일회 실행)은 후속 PR에서 정한다.
    - 2026-11-28 구현: 같은 backend image를 `DECISION_ASSISTANT_JOB=purge-expired-decisions`(또는 `--decision-assistant.job=purge-expired-decisions`)로 실행하는 job mode다. 이 값 하나로 web server, 모든 `@Scheduled` 작업, 기동 시 카탈로그 import·refresh, Flyway migration, OAuth2 client 자동 구성(Auth0 issuer discovery 호출)을 끈다. 만료 결정이 남지 않을 때까지 purge한 뒤 종료 코드(성공 0, 실패 또는 만료 결정 잔여 1)로 끝난다. 알 수 없는 job 이름은 기동을 거부한다. `oidc` profile과 `gcp` secrets mode, DB·Auth0 secret 조회 규칙은 바꾸지 않는다. Cloud Run Job·Scheduler 구성은 후속 PR에서 다룬다.
    - 2026-11-29 운영 기록: 두 Cloud Run Job과 Cloud Scheduler job은 2026-11-28 human 승인 아래 만들었다(purge 03:05 UTC, backup 03:00 UTC). 2026-11-29 첫 예약 실행에서 purge의 첫 task 시도가 기동 중 DB 연결 종료로 실패했고 재시도(`maxRetries: 1`)로 성공했다. 실패 시각이 backup이 깨운 Neon compute의 5분 유휴 일시중지 시각과 같아, 일시중지가 연결을 닫은 것으로 본다(추론). human 승인 아래 purge 실행 시각을 03:15 UTC로 옮겨 그 일시중지와 겹치지 않게 했다(효과 미확인). 하루 한 번 실행한다는 결정은 바뀌지 않는다. 경위는 [사례](../troubleshooting/cloud-run-purge-neon-autosuspend.md)에 있다.
+   - 2026-12-03 운영 기록: 2026-11-30-12-03 예약 실행에서 purge는 매일 첫 시도에 성공했고(재시도 0), Neon compute는 backup 뒤 03:05:30 무렵 일시중지된 다음 purge 때 다시 시작해 purge 중에는 일시중지되지 않았다(관찰). 세부 기록은 [Cloud Run 배포 문서](../../deploy/cloudrun/README.md#확인한-항목과-미검증-항목)에 있다.
 5. 백업은 Cloud Run Job이 `pg_dump`를 실행해 기존 비공개 GCS(Google Cloud Storage) bucket(7일 lifecycle)에 올리고 Cloud Scheduler가 매일 실행한다. DB 비밀번호를 GitHub에 두지 않는다.
    - 2026-11-28 human 결정: (1) 백업 image는 `postgres:17-alpine`(Neon과 같은 PostgreSQL 17) 기반의 작은 전용 image로 `pg_dump`와 upload script만 담는다. (2) 기존 runtime 서비스 계정, 기존 애플리케이션 DB role, 기존 `db-password` secret을 쓰며 백업용 서비스 계정·DB role·secret을 새로 만들지 않는다. 비밀번호는 job 정의의 숫자 version secret 참조로 env에 주입한다. (3) 기존 bucket(`us-central1`, bucket 전체 7일 삭제 lifecycle, uniform access, public access prevention, soft delete 끔)을 유지하고 새 object는 `backups/neon/` 아래에 둔다. VM은 전환까지 `backups/<시각>.dump`를 계속 쓴다. 두 job은 Cloud Scheduler(무료 3개 중 2개)가 매일 실행하며 추가 유료 지출은 0원을 유지한다. 구현과 절차는 [Cloud Run 배포 문서](../../deploy/cloudrun/README.md#cloud-run-job휴지통-만료-삭제백업)에 있다.
    - 2026-11-28 human 결정(PR #116 뒤): 일일 백업은 `public.spring_session`·`public.spring_session_attributes`의 데이터를 넣지 않고 구조만 남긴다(`pg_dump --exclude-table-data`, table 이름 명시). 이유는 세션에 복원 가치가 없고(복구 절차가 세션 무효화를 요구한다), 직렬화된 Spring Security context(OIDC ID token, email claim)를 백업에서 빼 개인정보를 줄이며, 복원 뒤 로그아웃한 세션이 되살아나지 않게 하기 위해서다. VM 백업(`deploy/backup.sh`)은 바꾸지 않는다. VM은 #116 이전 image라 세션을 DB에 저장하지 않으며 전환 뒤 종료한다.
 6. 공개 주소는 기존 hostname을 Cloud Run 도메인 매핑으로 연결한다. 현재 DNS 서비스가 필요한 레코드를 지원하지 않으면 Cloud Run 기본 `run.app` 주소를 쓴다. 로드 밸런서는 추가하지 않는다.
 7. 유료 결제 계정 전환은 새 구성을 검증한 뒤 무료 체험 종료일(2026-12-15) 전에 human이 직접 수행한다. Cloud Run 지출 상한 예산(spend cap budget)과 결제 계정 전체의 알림 전용 예산을 설정한다.
 8. 기존 VM 구성은 새 구성이 검증되어 전환할 때까지 그대로 운영한다.
+   - 2026-12-03 운영 기록: 2026-11-30 전환과 함께 VM을 중지했고 2026-12-03 삭제했다(아래 운영 기록).
+
+## 운영 기록
+
+- 2026-11-30 전환: Cloud Run 서비스가 운영 서비스가 됐고 공개 주소는 Cloud Run 기본 `run.app` 주소다. human이 기존 `dns.army` hostname을 Auth0 설정과 dynv6에서 제거했다. 같은 날 VM `decision-assistant-prod`를 중지했다.
+- 2026-12-03 VM 삭제: human 승인 아래 VM `decision-assistant-prod`를 disk와 함께 삭제했다. VM 시기의 백업(bucket의 `backups/<시각>.dump`)은 기존 7일 lifecycle로 만료된다.
+- 2026-12-03 secret 정리: 서비스와 purge·backup job이 `db-password` version 2를 참조하는 것을 확인한 뒤 version 1을 사용 중지했다. 카탈로그 갱신 job도 version 2를 참조함은 사용 중지 뒤 같은 날 확인했다([운영 전환 기록](../../deploy/cloudrun/README.md#운영-전환-기록)).
+- 2026-12-03 운영 조회 권한 구조: 에이전트의 GCP 조회는 읽기 전용 서비스 계정 `da-ops-agent`(`roles/run.viewer`, `roles/logging.viewer`, `roles/cloudscheduler.viewer`, `roles/secretmanager.viewer`)로 한다. 에이전트 전용 Google 계정은 이 계정에 대한 `roles/iam.serviceAccountTokenCreator`만 갖고, 운영자 PC의 gcloud는 이 신원으로 impersonation한다. 관리자 계정은 human만 브라우저·Cloud Shell에서 쓰며, 운영자 PC의 gcloud에서는 관리자 계정과 운영자 개인 Google 계정, ADC(Application Default Credentials)를 로그아웃했다. 2026-11-26 `da-ops-agent`에 부여했던 project 수준 `roles/iam.serviceAccountTokenCreator`는 모든 서비스 계정을 빌려 쓸 수 있게 하므로 2026-12-03 회수했다. 운영 범위와 금지 사항은 [운영 에이전트 지침](../ops-agent-guide.md)에 있다.
+- 2026-12-04 GitHub 봇 인증 정리: GitHub 봇 helper는 GitHub 토큰이 아니라 운영자 PC gcloud의 Google 계정 토큰으로 서명용 서비스 계정을 빌려 GitHub App token을 만든다. 이 Google 계정이 운영자 개인 계정이었으므로 2026-12-03 로그아웃 뒤 2026-12-04까지 helper가 동작하지 않았다. human 승인 아래 에이전트 전용 계정에 GitHub App 서명용 `github-dev-agent` 서비스 계정(별도 project)에 대한 `roles/iam.serviceAccountTokenCreator`를 부여하고 helper를 이 계정으로 옮겼다. helper가 에이전트 계정 자체의 토큰을 받도록 `da-ops-agent` impersonation은 기본 gcloud 구성에서 빼 `da-agent` 구성으로 옮겼고, 운영 조회 명령은 `--configuration=da-agent`를 붙인다.
 
 ## ADR 0019와의 관계
 
