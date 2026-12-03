@@ -39,8 +39,9 @@
 
 - 2026-11-30: Cloud Run 서비스가 운영 서비스가 됐다. 공개 주소는 위 `run.app` 주소다. human이 기존 `dns.army` hostname을 Auth0 설정과 dynv6에서 제거했다. 같은 날 운영 VM `decision-assistant-prod`를 중지했다.
 - 2026-12-03: human 승인 아래 VM `decision-assistant-prod`를 disk와 함께 삭제했다. VM 시기의 백업(bucket의 `backups/<시각>.dump`)은 bucket의 7일 lifecycle로 만료된다.
-- 2026-12-03: 서비스와 purge·backup job이 `db-password` version 2를 참조하는 것을 확인한 뒤 version 1을 사용 중지(disable)했다.
-- 2026-12-03: 에이전트의 운영 조회 경로를 읽기 전용 서비스 계정 `da-ops-agent`로 바꾸고 관리자 계정을 운영자 PC에서 로그아웃했다. 결정은 [ADR 0025](../../docs/decisions/0025-cloud-run-neon-deployment.md)의 2026-12-03 기록, 권한과 점검 절차는 [운영 에이전트 지침](../../docs/ops-agent-guide.md)에 있다.
+- 2026-12-03: 서비스와 purge·backup job이 `db-password` version 2를 참조하는 것을 확인한 뒤 version 1을 사용 중지(disable)했다. 사용 중지 전에는 카탈로그 갱신 job을 확인 대상에 넣지 않았다. 이 job도 `DB_SECRET_VERSION=2`로 version 2를 참조함은 사용 중지 뒤 같은 날 job 정의 조회로 확인했다(관찰). 사용 중지 시각을 기록하지 않아, 사용 중지 뒤 이 job이 실제로 성공한 첫 실행은 특정하지 않았다.
+- 미확인: 2026-11-28 운영자 개인 `gcloud` 계정에 준 Scheduler 호출 계정 `roles/iam.serviceAccountUser`(아래 [Cloud Scheduler 절](#cloud-scheduler운영자-human-승인-뒤)의 "전환 끝에 회수")와 2026-11-30 카탈로그 갱신 job 절차의 운영자 임시 권한을 회수했는지 이 기록에서 조회하지 않았다. 운영자 개인 계정은 운영자 PC에서 로그아웃했지만 IAM binding은 남아 있을 수 있다.
+- 2026-12-03: 에이전트의 운영 조회 경로를 읽기 전용 서비스 계정 `da-ops-agent`로 바꾸고, 운영자 PC의 gcloud에서 관리자 계정과 운영자 개인 Google 계정, ADC(Application Default Credentials)를 로그아웃했다. 결정은 [ADR 0025](../../docs/decisions/0025-cloud-run-neon-deployment.md)의 2026-12-03 기록, 권한과 점검 절차는 [운영 에이전트 지침](../../docs/ops-agent-guide.md)에 있다.
 
 ## 신뢰 경계
 
@@ -51,7 +52,7 @@
   - 2026-12-02 저장소 이전([ADR 0028](../../docs/decisions/0028-organization-merge-queue.md)): 저장소가 `lawliet62-org/Decision-Assistant`로 옮겨졌다. 공개 API 조회로 `repository_id`는 `1339097882` 그대로이고 owner id는 `363663025`임을 확인했다. 위 조건의 `repository_owner_id`는 `363663025`로, `attribute.workflow_ref`는 `lawliet62-org/Decision-Assistant/.github/workflows/deploy-cloud-run.yml@refs/heads/main`으로 바꿔야 한다. human이 갱신했다고 보고했으나 GCP 조건 값을 조회하지 않았고, 이전 뒤 배포 인증도 실행으로 확인하지 않았다.
 - **(다) 관문의 범위.** 이 관문은 GitHub와 WIF 범위의 강제다. 에이전트가 PC에서 human의 개인 `gh` 로그인이나 배포 권한이 있는 `gcloud` 계정을 쓸 수 있다면 우회된다. 그 격리는 운영 에이전트의 권한 구성에서 따로 다룬다(미해결).
   - 2026-12-03: `gcloud` 쪽은 운영자 PC가 읽기 전용 `da-ops-agent`만 빌려 쓰고 관리자 계정은 PC에서 로그아웃했다([운영 전환 기록](#운영-전환-기록)). 개인 `gh` 로그인의 격리는 이 기록에서 확인하지 않았다.
-  - 2026-12-04: GitHub 봇 helper(`agent.ps1`)도 에이전트 전용 계정으로 옮겼다. 이 계정은 GitHub App 서명용 `github-dev-agent` 서비스 계정(별도 project)에 대한 `roles/iam.serviceAccountTokenCreator`를 받았고, `da-ops-agent` 빌려 쓰기는 기본 구성이 아닌 `da-agent` gcloud 구성에만 둔다. GitHub App에는 workflow 실행 권한이 있지만 배포 job은 `production` 환경의 human 승인을 거친다.
+  - 2026-12-04: GitHub 봇 helper(`agent.ps1`)도 에이전트 전용 계정으로 옮겼다. helper는 GitHub 토큰이 아니라 운영자 PC gcloud의 Google 계정 토큰으로 서명용 서비스 계정을 빌려 GitHub App token을 만든다. 2026-12-03 운영자 개인 Google 계정을 로그아웃한 뒤 2026-12-04 옮길 때까지 helper가 동작하지 않았다. 이 계정은 GitHub App 서명용 `github-dev-agent` 서비스 계정(별도 project)에 대한 `roles/iam.serviceAccountTokenCreator`를 받았고, `da-ops-agent` 빌려 쓰기는 기본 구성이 아닌 `da-agent` gcloud 구성에만 둔다. GitHub App에는 workflow 실행 권한이 있지만 배포 job은 `production` 환경의 human 승인을 거친다.
 - **(라) 대리 승인 경로 없음.** "human이 명령하면 에이전트가 직접 승인·배포"하는 경로는 두지 않는다. 그런 경로는 에이전트의 자기 승인과 구분해 강제할 수 없기 때문이다.
 - environment 이름은 정확히 `production`이어야 한다. workflow가 존재하지 않는 environment 이름을 참조하면 GitHub가 **보호 규칙 없는 environment를 자동으로 만들어** 승인 없이 job이 실행된다. 이름을 바꾸거나 새 job에 environment를 붙일 때는 GitHub 설정에 같은 이름의 보호 규칙이 먼저 있어야 한다.
 - 서비스 계정 key와 GitHub secret은 없다. workflow에 적힌 project·리전·서비스·저장소·provider·계정 email은 식별자이며 비밀값이 아니다.
@@ -237,7 +238,7 @@ bash deploy/cloudrun/smoke.sh https://decision-assistant-277935636498.asia-south
 
 | job | image | 하는 일 | 실행 시각(UTC) |
 |---|---|---|---|
-| `decision-assistant-purge` | 서비스와 같은 backend image | `DECISION_ASSISTANT_JOB=purge-expired-decisions`로 web server·예약 작업·Flyway·카탈로그 기동 작업 없이 기동해 만료된 휴지통 결정을 남은 대상이 없을 때까지 삭제하고 끝난다. `product_event=decision_purge_run outcome=success\|incomplete\|failed purged=<n> remaining=<n\|unknown>`을 남기고 성공이면 0, 아니면 1로 끝난다 | 매일 03:15(2026-11-29 03:05에서 변경. 백업 뒤 Neon 자동 일시중지와 겹치지 않게 하려는 조치이며 2026-11-30-12-03 예약 실행에서 효과를 확인했다(아래 확인한 항목). [사례](../../docs/troubleshooting/cloud-run-purge-neon-autosuspend.md)) |
+| `decision-assistant-purge` | 서비스와 같은 backend image | `DECISION_ASSISTANT_JOB=purge-expired-decisions`로 web server·예약 작업·Flyway·카탈로그 기동 작업 없이 기동해 만료된 휴지통 결정을 남은 대상이 없을 때까지 삭제하고 끝난다. `product_event=decision_purge_run outcome=success\|incomplete\|failed purged=<n> remaining=<n\|unknown>`을 남기고 성공이면 0, 아니면 1로 끝난다 | 매일 03:15(2026-11-29 03:05에서 변경. 백업 뒤 Neon 자동 일시중지와 겹치지 않게 하려는 조치다. 2026-11-30 - 2026-12-03 예약 실행 4일 동안 첫 시도 실패가 없었고(관찰), 시각 변경의 효과로 본다(추론, 아래 확인한 항목). [사례](../../docs/troubleshooting/cloud-run-purge-neon-autosuspend.md)) |
 | `decision-assistant-backup` | [`backup/`](backup/)의 image(`postgres:17-alpine` + `curl`·`jq`) | `pg_dump -Fc`(TLS `sslmode=require`)로 dump를 임시 파일에 받고(로그인 세션 table `public.spring_session`·`public.spring_session_attributes`는 구조만 넣고 행은 넣지 않는다. 아래 신뢰 경계), 비어 있지 않은지와 `pg_restore --list`로 읽히는지 확인한 뒤 `gs://<bucket>/backups/neon/<UTC 시각>.dump`로 올린다. 마지막 줄은 `backup_completed object=... bytes=<n>`, 실패하면 `backup_failed reason=...`과 1 | 매일 03:00 |
 
 일회 실행 mode는 backend의 별도 변경으로 들어간다. purge job은 그 변경이 포함된 backend image에서만 의도대로 동작한다.

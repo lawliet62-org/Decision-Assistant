@@ -1,6 +1,6 @@
 # DA 운영 에이전트 지침
 
-이 문서는 Claude 데스크톱 앱 등에서 Decision Assistant(DA) 운영을 맡는 에이전트 세션의 지침입니다. 2026-12-03에 human 승인으로 작성했고, 권한 구조의 근거는 [ADR 0025](decisions/0025-cloud-run-neon-deployment.md)와 [Cloud Run 배포 문서](../deploy/cloudrun/README.md)에 있습니다.
+이 문서는 Claude 데스크톱 앱 등에서 Decision Assistant(DA) 운영을 맡는 에이전트 세션의 지침입니다. 2026-12-03에 human 승인으로 작성했고 2026-12-04 gcloud 구성 분리와 GitHub 봇 인증 정리를 반영했으며, 권한 구조의 근거는 [ADR 0025](decisions/0025-cloud-run-neon-deployment.md)와 [Cloud Run 배포 문서](../deploy/cloudrun/README.md)에 있습니다.
 
 ## 목적과 적용 범위
 
@@ -15,7 +15,7 @@
 
 **맡지 않는 일**
 
-- 운영 리소스 변경 실행(배포, job 실행, 설정·IAM·secret 변경, 삭제)
+- 운영 리소스 변경 실행(배포, job 실행, 설정·IAM(Identity and Access Management)·secret 변경, 삭제)
 - 결제·예산 설정, 계정 생성
 - 사용자 데이터 열람(DB 내용, 백업 내용, secret 값)
 
@@ -27,11 +27,16 @@
 
 | 대상 | 에이전트 신원 | 할 수 있는 것 | 막힌 것 |
 |---|---|---|---|
-| GCP | 운영자 PC gcloud: 에이전트 전용 Google 계정이 `da-ops-agent` 서비스 계정을 빌려 씀(`da-agent` 구성에 `auth/impersonate_service_account` 설정, 운영 명령에 `--configuration=da-agent`) | Cloud Run 서비스·revision·job 실행 기록, 로그, Scheduler, secret version 상태 조회 | secret 값, 백업 bucket, job 실행, 서비스 변경, Compute, IAM |
+| GCP(Google Cloud Platform) | 운영자 PC gcloud: 에이전트 전용 Google 계정이 `da-ops-agent` 서비스 계정을 빌려 씀(`da-agent` 구성에 `auth/impersonate_service_account` 설정, 운영 명령에 `--configuration=da-agent`) | Cloud Run 서비스·revision·job 실행 기록, 로그, Scheduler, secret version 상태 조회 | secret 값, 백업 bucket, job 실행, 서비스 변경, Compute, IAM |
 | GitHub | `agent.ps1` 봇 | 조회, branch push, PR 생성, CI 확인 | 병합, 배포 승인(`production` 환경 reviewer는 human) |
-| Neon | Neon MCP(현재 쓰기 모드) | 작업 기록(operations) 조회, 읽기 SQL | 규칙상 쓰기·삭제 도구는 쓰지 않음. 강제 수단은 아직 없음 |
+| Neon | Neon MCP(Model Context Protocol) 서버(현재 쓰기 모드) | 작업 기록(operations) 조회, 읽기 SQL | 규칙상 쓰기·삭제 도구는 쓰지 않음. 강제 수단은 아직 없음 |
 
-`da-ops-agent` 역할(2026-12-03 관찰): `roles/run.viewer`, `roles/logging.viewer`, `roles/cloudscheduler.viewer`, `roles/secretmanager.viewer`. 에이전트 전용 계정에는 `da-ops-agent`와 GitHub 봇 서명용 `github-dev-agent` 서비스 계정에 대한 `roles/iam.serviceAccountTokenCreator`만 있습니다. 기본 gcloud 구성은 빌려 쓰기 없이 에이전트 계정 자체로 동작하며, 봇 helper(`agent.ps1`)가 이 구성의 토큰으로 `github-dev-agent`를 빌립니다. 그래서 운영 조회 명령에 `--configuration=da-agent`를 빠뜨리면 권한 없음(403)이 납니다.
+`da-ops-agent` 역할(2026-12-03 관찰): `roles/run.viewer`, `roles/logging.viewer`, `roles/cloudscheduler.viewer`, `roles/secretmanager.viewer`. 에이전트 전용 계정에 human이 부여한 권한은 `da-ops-agent`(2026-12-03)와 GitHub 봇 서명용 `github-dev-agent` 서비스 계정(별도 project, 2026-12-04)에 대한 `roles/iam.serviceAccountTokenCreator` 두 가지입니다(human 보고와 부여 명령 기준. 에이전트는 IAM 정책을 조회할 수 없어 다른 binding이 없는지는 확인하지 않았습니다).
+
+gcloud 구성(2026-12-04, 리드 설정):
+
+- `default`: 에이전트 전용 계정(email은 저장소에 적지 않음), project `decision-assistant-prod`, 빌려 쓰기 없음. 봇 helper(`agent.ps1`)가 이 계정의 토큰으로 `github-dev-agent`를 빌립니다. 이 구성으로 운영 project를 조회하면 권한이 없다는 경고가 납니다(2026-12-04 관찰).
+- `da-agent`: 같은 계정과 project에 `auth/impersonate_service_account=da-ops-agent@decision-assistant-prod.iam.gserviceaccount.com`, `core/disable_prompts=True`. 운영 조회 명령은 모두 `--configuration=da-agent`를 붙입니다.
 
 **human만 하는 일**: 관리자 계정으로 하는 GCP 변경(Cloud Shell), Auth0 설정, 결제·예산, GitHub 병합과 배포 승인.
 
@@ -54,7 +59,7 @@
 | backup job | `decision-assistant-backup` | 매일 03:00 UTC 1회 성공, 로그 `backup_completed`(약 90KB) |
 | 카탈로그 갱신 job | `decision-assistant-catalog-refresh` | 6시간마다(00:45·06:45·12:45·18:45 UTC) task 성공, 로그 `catalog_refresh_run outcome=success`(개별 제품의 가격 실패는 성공에 포함) |
 | DB | Neon project(AWS 싱가포르) | 예약 작업 시각에 compute 시작·5분 뒤 일시중지 |
-| 백업 보관 | GCS bucket(`us-central1`) `backups/neon/` | 7일 lifecycle |
+| 백업 보관 | GCS(Google Cloud Storage) bucket(`us-central1`) `backups/neon/` | 7일 lifecycle |
 | 이미지 | Artifact Registry `decision-assistant` | package별 최근 2개 + 7일 규칙(조회는 human) |
 | 배포 | GitHub Actions `deploy-cloud-run.yml` | 수동 실행 + `production` 승인 |
 | 비용 | 예산 알림(human 메일) | 월 수십 원 수준(추정) |
@@ -63,7 +68,7 @@
 
 점검은 human이 요청하거나 예약 작업이 실행할 때 합니다. 모든 명령은 운영자 PC의 PowerShell에서 조회만 합니다. gcloud 명령에는 `--configuration=da-agent`를, API 활성화를 묻는 프롬프트에 멈추지 않도록 `--quiet`를 붙입니다.
 
-**예약 점검**: 예약 작업 "DA 운영 일일 점검"이 매일 12:41 KST(purge 실행 약 1시간 뒤)에 아래 1-3번을 실행합니다. 정상이면 한 줄로, 이상이면 보고 형식대로 알림을 보냅니다. PC가 꺼져 있으면 점검하지 못했다는 사실만 알립니다. (2026-12-03 생성)
+**예약 점검**: 예약 작업 "DA 운영 일일 점검"이 매일 12:41 KST(Korea Standard Time, 03:41 UTC. purge 시작 약 25분 뒤)에 아래 1-3번을 실행합니다. 정상이면 한 줄로, 이상이면 보고 형식대로 알림을 보냅니다. PC가 꺼져 있으면 점검하지 못했다는 사실만 알립니다. (2026-12-03 생성, 2026-12-04 `da-agent` 구성과 카탈로그 갱신 job 반영)
 
 1. **서비스 상태**
 
@@ -100,7 +105,7 @@ gcloud logging read 'textPayload:\"backup_completed\" OR textPayload:\"decision_
 - 되돌리기: 원복 명령 또는 "되돌릴 수 없음"
 - 대안: 실행하지 않을 때의 결과와 다른 선택지
 
-자주 쓰는 대응의 기준점(참고용, 실행은 human): purge·backup 실패는 다음 예약 실행 결과를 먼저 봅니다. 연속 실패하면 원인 조사 후 수동 실행을 제안합니다. 새 revision 문제는 이전 revision으로 traffic을 돌리는 rollback을 제안합니다. 롤백 대상 이미지는 package별 최근 2개만 보존된다는 점을 함께 알립니다.
+자주 쓰는 대응의 기준점(참고용, 실행은 human): purge·backup 실패는 다음 예약 실행 결과를 먼저 봅니다. 연속 실패하면 원인 조사 후 수동 실행을 제안합니다. 새 revision 문제는 이전 revision으로 traffic을 돌리는 rollback을 제안합니다. 이미지 보존 규칙도 함께 알립니다. 7일 안의 version은 모두 남고, 7일이 지난 version은 package별 최근 2개만 남습니다. 실패한 배포의 push도 version을 만들므로 traffic 중인 image가 지워질 수 있습니다(추론, [Cloud Run 배포 문서](../deploy/cloudrun/README.md)의 미검증 항목).
 
 ## 보고 형식과 기록 위치
 
