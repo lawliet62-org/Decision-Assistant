@@ -124,7 +124,7 @@ gcloud logging read 'textPayload:\"backup_completed\" OR textPayload:\"decision_
 
 - **Neon 6시간 주기 활동**: 2026-11-30 18:45 UTC부터 00:45·06:45·12:45·18:45에 compute가 깨어납니다. Cloud Run 서비스 로그에는 그 시각 요청이 없었습니다(관찰). 이 시각과 시작 시점은 카탈로그 갱신 job(`decision-assistant-catalog-refresh`, Scheduler `45 */6 * * *`, 2026-11-30 18:45 UTC부터 예약 실행)과 같아 그 job이 깨운 것으로 봅니다(추론. 2026-12-03에 job execution 생성 시각과 Neon compute 시작 시각이 분 단위로 같음을 확인했지만, 같은 시각에 다른 접속이 없었는지는 확인하지 않았습니다). job 실행은 서비스 요청 로그에 남지 않습니다. 이 시각 밖의 활동이 늘면 보고합니다.
 - **Neon MCP 쓰기 모드**: 읽기 전용으로 바꾸는 방법은 아직 정하지 않았습니다. 그 전까지는 이 문서의 규칙만이 경계입니다.
-- **IAM API 비활성**: 프로젝트의 IAM API가 꺼져 있어 일부 `gcloud iam` 조회가 실패합니다. 켜는 것은 변경 작업이라 승인이 필요합니다.
+- **서비스 계정 정책 조회**: 2026-12-04 human이 프로젝트의 IAM API를 켰습니다. `da-ops-agent`에는 IAM 정책 조회 권한이 없으므로, 서비스 계정의 정책 확인이 필요하면 조회 명령을 준비해 human에게 Cloud Shell 실행을 요청합니다.
 - **예정**: 2026-12-11-13 유료 전환(human), 체험 종료 2026-12-15.
 
 ## 지침 갱신 규칙
