@@ -7,7 +7,7 @@ function kindOf(url: string): Kind {
   } catch { /* 저장된 출처의 표시만 수행한다. */ }
   return "WEB";
 }
-export function SourceLink({ url, kind, label }: { url?: string; kind?: Kind; label?: string }) {
+export function SourceLink({ url, kind, label }: { url?: string | null; kind?: Kind | null; label?: string }) {
   if (!url) return null;
   const type = kind ?? kindOf(url);
   const title = type === "VIDEO" ? "영상" : type === "BLOG" ? "블로그" : type === "OFFICIAL_STORE" ? "공식 판매처" : "웹페이지";

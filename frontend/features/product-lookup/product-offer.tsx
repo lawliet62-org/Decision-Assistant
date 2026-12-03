@@ -5,7 +5,7 @@ import type { components } from "@/shared/api/schema";
 import { SourceLink } from "./source-link";
 import { confirmationTime } from "./confirmation-time";
 
-export function ProductOffer({ offer, name }: { offer?: components["schemas"]["OfficialOffer"]; name?: string }) {
+export function ProductOffer({ offer, name }: { offer?: components["schemas"]["OfficialOffer"] | null; name?: string | null }) {
   if (!offer) return null;
   return <div className="space-y-2">
     <ProductImage key={offer.imageUrl} url={offer.imageUrl} name={name} />
@@ -16,7 +16,7 @@ export function ProductOffer({ offer, name }: { offer?: components["schemas"]["O
     {offer.policyVersion === "catalog-v1" && <p className="text-xs text-zinc-500">저장된 비교 시점의 판매 정보입니다. 확인 후 72시간이 지난 가격은 새 예산 판정에 사용할 수 없습니다. 구매 전 판매처에서 가격과 재고를 확인하세요.</p>}
   </div>;
 }
-function ProductImage({ url, name }: { url?: string; name?: string }) {
+function ProductImage({ url, name }: { url?: string | null; name?: string | null }) {
   const [failed, setFailed] = useState(false);
   return <div className="flex h-36 items-center justify-center overflow-hidden rounded-xl bg-zinc-50">
     {url && !failed ?

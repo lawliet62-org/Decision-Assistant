@@ -11,7 +11,7 @@ import { confirmationTime } from "@/features/product-lookup/confirmation-time";
 type Fact = components["schemas"]["ProductFact"];
 type Check = components["schemas"]["RequirementCheck"];
 
-export function RequirementChecks({ checks, label = "최소 사양 확인", compact = false }: { checks?: Check[]; label?: string; compact?: boolean }) {
+export function RequirementChecks({ checks, label = "최소 사양 확인", compact = false }: { checks?: Check[] | null; label?: string; compact?: boolean }) {
   if (!checks?.length) return null;
   return <ul aria-label={label} className="space-y-3 text-sm">{checks.map(check => {
     const confirmed = check.facts?.length && check.facts.every(fact => fact.verificationStatus === "CONFIRMED");

@@ -13,13 +13,13 @@ type Status = NonNullable<Summary["status"]>;
 type Sort = "UPDATED_AT" | "CREATED_AT" | "TITLE" | "TEMPLATE_KEY";
 const statuses: Status[] = ["DRAFT", "CHOSEN", "ARCHIVED"];
 const labels: Record<Status, string> = { DRAFT: "비교 중", DEFERRED: "결정 완료 · 보류", CHOSEN: "결정 완료", ABANDONED: "결정 완료 · 구매하지 않음", ARCHIVED: "보관됨" };
-const groupStatus = (status?: Status) => (status === "ABANDONED" || status === "DEFERRED") ? "CHOSEN" : status;
+const groupStatus = (status?: Status | null) => (status === "ABANDONED" || status === "DEFERRED") ? "CHOSEN" : status;
 const apiStatuses = (scope: Status[]) => scope.flatMap(s => s === "CHOSEN" ? ["CHOSEN", "ABANDONED", "DEFERRED"] as Status[] : [s]);
 const categories: Record<string, string> = { LAPTOP: "노트북", PHONE: "휴대폰", TABLET: "태블릿", MONITOR: "모니터", EARBUDS: "무선 이어폰", CUSTOM: "직접 비교" };
 const sorts: Record<Sort, string> = { UPDATED_AT: "수정일", CREATED_AT: "생성일", TITLE: "제목", TEMPLATE_KEY: "제품군" };
 const button = "rounded-lg border border-zinc-300 px-3 py-2 text-sm hover:bg-zinc-100 disabled:opacity-40 disabled:cursor-not-allowed";
 const pressedButton = button + " aria-disabled:opacity-40 aria-disabled:cursor-wait aria-pressed:bg-emerald-700 aria-pressed:text-white aria-pressed:border-emerald-700 aria-pressed:hover:bg-emerald-800";
-const date = (value?: string) => value ? new Intl.DateTimeFormat("ko-KR", { dateStyle: "medium", timeZone: "Asia/Seoul" }).format(new Date(value)) : "확인 필요";
+const date = (value?: string | null) => value ? new Intl.DateTimeFormat("ko-KR", { dateStyle: "medium", timeZone: "Asia/Seoul" }).format(new Date(value)) : "확인 필요";
 
 function changeQuery(change: (params: URLSearchParams) => void) {
   const params = new URLSearchParams(window.location.search);

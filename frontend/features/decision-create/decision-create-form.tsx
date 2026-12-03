@@ -12,7 +12,7 @@ export function DecisionCreateForm() {
   const [title, setTitle] = useState("");
   const titleHint = useId();
   const [sources, setSources] = useState<SelectedSource[]>([]);
-  const [templateKey, setTemplateKey] = useState<DecisionResponse["templateKey"]>("EARBUDS");
+  const [templateKey, setTemplateKey] = useState<NonNullable<DecisionResponse["templateKey"]>>("EARBUDS");
   const [aiConsent, setAiConsent] = useState(false);
   const [acknowledged, setAcknowledged] = useState(false);
   const [ai, setAi] = useState<AiCapabilitiesResponse>();

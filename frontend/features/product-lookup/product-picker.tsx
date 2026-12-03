@@ -67,7 +67,7 @@ export function ProductPicker({ selectedUrls, onSelect, disabled = false }: {
     </div>
     {results && results.length > 0 && <ul aria-label="제품 검색 결과" className="space-y-3">{results.map((result) => <li key={result.url} className="rounded-xl border border-zinc-200 p-4">
       <p className="font-semibold">{result.title}</p><p className="mt-1 text-sm text-zinc-600">{result.description}</p>
-      <a href={result.url} target="_blank" rel="noreferrer" className="my-2 block break-all text-xs text-emerald-700">{result.url}</a>
+      <a href={result.url ?? undefined} target="_blank" rel="noreferrer" className="my-2 block break-all text-xs text-emerald-700">{result.url}</a>
       <button type="button" disabled={disabled || busy || selectedUrls.includes(result.url!)} onClick={() => choose({ url: result.url!, name: result.title })} className={buttonClass}>{selectedUrls.includes(result.url!) ? "이미 추가됨" : "이 제품 선택"}</button>
     </li>)}</ul>}
     <details className="rounded-xl border border-zinc-200 p-4"><summary className="cursor-pointer text-sm font-medium">URL 직접 추가 (검색이 어렵다면)</summary>

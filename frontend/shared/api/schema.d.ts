@@ -628,151 +628,151 @@ export interface components {
         };
         CandidateSuggestionData: {
             /** Format: uuid */
-            id?: string;
-            name?: string;
-            url?: string;
-            reason?: string;
-            status?: string;
-            facts?: components["schemas"]["ProductFact"][];
+            id?: string | null;
+            name?: string | null;
+            url?: string | null;
+            reason?: string | null;
+            status?: string | null;
+            facts?: components["schemas"]["ProductFact"][] | null;
             /** Format: date-time */
-            fetchedAt?: string;
-            sourceExcerpt?: string;
-            requirementChecks?: components["schemas"]["RequirementCheck"][];
-            officialOffer?: components["schemas"]["OfficialOffer"];
-            /** @enum {string} */
-            sourceKind?: "VIDEO" | "BLOG" | "OFFICIAL_STORE" | "WEB";
-            /** @enum {string} */
-            recommendationGroup?: "RECOMMENDED" | "UNKNOWN" | "BELOW" | "LEGACY";
-            compatibilityCheck?: components["schemas"]["RequirementCheck"];
-            priceStatus?: string;
+            fetchedAt?: string | null;
+            sourceExcerpt?: string | null;
+            requirementChecks?: components["schemas"]["RequirementCheck"][] | null;
+            officialOffer?: components["schemas"]["OfficialOffer"] | null;
+            /** @enum {string|null} */
+            sourceKind?: "VIDEO" | "BLOG" | "OFFICIAL_STORE" | "WEB" | null;
+            /** @enum {string|null} */
+            recommendationGroup?: "RECOMMENDED" | "UNKNOWN" | "BELOW" | "LEGACY" | null;
+            compatibilityCheck?: components["schemas"]["RequirementCheck"] | null;
+            priceStatus?: string | null;
         };
         Confirmation: {
             /** Format: uuid */
-            optionId?: string;
-            feature?: string;
+            optionId?: string | null;
+            feature?: string | null;
             supported?: boolean;
-            note?: string;
-            sourceUrl?: string;
+            note?: string | null;
+            sourceUrl?: string | null;
             /** Format: date-time */
-            confirmedAt?: string;
+            confirmedAt?: string | null;
         };
         ConstraintData: {
             /** Format: uuid */
-            id?: string;
+            id?: string | null;
             name: string;
             /** @enum {string} */
             kind: "NUMERIC_MIN" | "NUMERIC_MAX" | "BOOLEAN_REQUIRED" | "MANUAL";
             /** Format: uuid */
-            criterionId?: string;
-            threshold?: number;
-            unit?: string;
-            description?: string;
+            criterionId?: string | null;
+            threshold?: number | null;
+            unit?: string | null;
+            description?: string | null;
             active?: boolean;
         };
         ConstraintResultData: {
             /** Format: uuid */
-            id?: string;
+            id?: string | null;
             /** Format: uuid */
             optionId: string;
             /** Format: uuid */
             constraintId: string;
             /** @enum {string} */
             status: "PASS" | "FAIL" | "UNKNOWN";
-            note?: string;
+            note?: string | null;
         };
         ContextData: {
-            intendedUse?: string;
-            budget?: number;
-            currency?: string;
-            notes?: string;
+            intendedUse?: string | null;
+            budget?: number | null;
+            currency?: string | null;
+            notes?: string | null;
         };
         CriterionData: {
             /** Format: uuid */
-            id?: string;
+            id?: string | null;
             name: string;
             /** @enum {string} */
             kind: "NUMERIC_UTILITY" | "RATING_1_TO_5";
             /** @enum {string} */
             direction: "HIGHER_BETTER" | "LOWER_BETTER" | "NOT_APPLICABLE";
             weight: number;
-            worstAnchor?: number;
-            bestAnchor?: number;
-            unit?: string;
+            worstAnchor?: number | null;
+            bestAnchor?: number | null;
+            unit?: string | null;
             active?: boolean;
         };
         Data: {
-            settings?: components["schemas"]["Settings"];
-            confirmations?: components["schemas"]["Confirmation"][];
-            options?: components["schemas"]["OptionComparison"][];
+            settings?: components["schemas"]["Settings"] | null;
+            confirmations?: components["schemas"]["Confirmation"][] | null;
+            options?: components["schemas"]["OptionComparison"][] | null;
         };
         DecisionResponse: {
             /** Format: uuid */
-            id?: string;
+            id?: string | null;
             /** Format: int64 */
             version?: number;
-            title?: string;
-            /** @enum {string} */
-            templateKey?: "LAPTOP" | "PHONE" | "TABLET" | "MONITOR" | "EARBUDS" | "CUSTOM";
-            templateVersion?: string;
-            /** @enum {string} */
-            status?: "DRAFT" | "CHOSEN" | "DEFERRED" | "ABANDONED" | "ARCHIVED";
-            context?: components["schemas"]["ContextData"];
-            options?: components["schemas"]["OptionData"][];
-            criteria?: components["schemas"]["CriterionData"][];
-            values?: components["schemas"]["OptionValueData"][];
-            constraints?: components["schemas"]["ConstraintData"][];
-            constraintResults?: components["schemas"]["ConstraintResultData"][];
-            resolutions?: components["schemas"]["ResolutionData"][];
-            outcomes?: components["schemas"]["OutcomeData"][];
-            guidance?: components["schemas"]["GuidanceData"];
+            title?: string | null;
+            /** @enum {string|null} */
+            templateKey?: "LAPTOP" | "PHONE" | "TABLET" | "MONITOR" | "EARBUDS" | "CUSTOM" | null;
+            templateVersion?: string | null;
+            /** @enum {string|null} */
+            status?: "DRAFT" | "CHOSEN" | "DEFERRED" | "ABANDONED" | "ARCHIVED" | null;
+            context?: components["schemas"]["ContextData"] | null;
+            options?: components["schemas"]["OptionData"][] | null;
+            criteria?: components["schemas"]["CriterionData"][] | null;
+            values?: components["schemas"]["OptionValueData"][] | null;
+            constraints?: components["schemas"]["ConstraintData"][] | null;
+            constraintResults?: components["schemas"]["ConstraintResultData"][] | null;
+            resolutions?: components["schemas"]["ResolutionData"][] | null;
+            outcomes?: components["schemas"]["OutcomeData"][] | null;
+            guidance?: components["schemas"]["GuidanceData"] | null;
             /** Format: date-time */
-            createdAt?: string;
+            createdAt?: string | null;
             /** Format: date-time */
-            updatedAt?: string;
-            discovery?: components["schemas"]["DiscoveryData"];
-            productFacts?: components["schemas"]["ProductFactsData"][];
-            comparison?: components["schemas"]["Data"];
-            /** @enum {string} */
-            phase?: "COMPARING" | "DEFERRED" | "COMPLETED" | "ARCHIVED";
-            /** @enum {string} */
-            result?: "OPTION_SELECTED" | "NOT_PURCHASED";
-            /** @enum {string} */
-            editMode?: "CORRECTION" | "RECONSIDERATION";
+            updatedAt?: string | null;
+            discovery?: components["schemas"]["DiscoveryData"] | null;
+            productFacts?: components["schemas"]["ProductFactsData"][] | null;
+            comparison?: components["schemas"]["Data"] | null;
+            /** @enum {string|null} */
+            phase?: "COMPARING" | "DEFERRED" | "COMPLETED" | "ARCHIVED" | null;
+            /** @enum {string|null} */
+            result?: "OPTION_SELECTED" | "NOT_PURCHASED" | null;
+            /** @enum {string|null} */
+            editMode?: "CORRECTION" | "RECONSIDERATION" | null;
             /** Format: uuid */
-            currentResolutionId?: string;
+            currentResolutionId?: string | null;
             /** Format: uuid */
-            revisionBaseId?: string;
+            revisionBaseId?: string | null;
             personalizationEnabled?: boolean;
         };
         DiscoveryData: {
             /** Format: int64 */
             version?: number;
-            status?: string;
-            error?: string;
-            conditions?: components["schemas"]["DiscoveryRequest"];
+            status?: string | null;
+            error?: string | null;
+            conditions?: components["schemas"]["DiscoveryRequest"] | null;
             /** Format: date-time */
-            updatedAt?: string;
-            policyVersion?: string;
-            stage?: string;
+            updatedAt?: string | null;
+            policyVersion?: string | null;
+            stage?: string | null;
             /** Format: uuid */
-            executionId?: string;
-            emptyReason?: string;
+            executionId?: string | null;
+            emptyReason?: string | null;
             /** Format: int32 */
             generation?: number;
             /** Format: int32 */
             displayedGeneration?: number;
-            history?: components["schemas"]["DiscoveryHistoryData"][];
+            history?: components["schemas"]["DiscoveryHistoryData"][] | null;
         };
         DiscoveryHistoryData: {
             /** Format: int32 */
             generation?: number;
-            status?: string;
-            error?: string;
-            emptyReason?: string;
-            policyVersion?: string;
+            status?: string | null;
+            error?: string | null;
+            emptyReason?: string | null;
+            policyVersion?: string | null;
             /** Format: date-time */
-            completedAt?: string;
-            candidates?: components["schemas"]["CandidateSuggestionData"][];
+            completedAt?: string | null;
+            candidates?: components["schemas"]["CandidateSuggestionData"][] | null;
         };
         DiscoveryRequest: {
             templateVersion: string;
@@ -780,217 +780,217 @@ export interface components {
              * @deprecated
              * @description uses가 없을 때 사용하는 기존 단일 용도
              */
-            use?: string;
-            uses?: string[];
-            maxBudget?: number;
-            compatibility?: string;
+            use?: string | null;
+            uses?: string[] | null;
+            maxBudget?: number | null;
+            compatibility?: string | null;
             searchConsent: boolean;
             collectionConsent: boolean;
             aiConsent: boolean;
             sensitiveDataAcknowledged: boolean;
             minimumRequirements?: {
                 [key: string]: string;
-            };
+            } | null;
         };
         EvidenceData: {
             /** Format: uuid */
-            id?: string;
+            id?: string | null;
             /** Format: uuid */
-            optionId?: string;
-            url?: string;
-            status?: string;
-            title?: string;
-            excerpt?: string;
-            error?: string;
+            optionId?: string | null;
+            url?: string | null;
+            status?: string | null;
+            title?: string | null;
+            excerpt?: string | null;
+            error?: string | null;
             /** Format: date-time */
-            fetchedAt?: string;
+            fetchedAt?: string | null;
             stale?: boolean;
         };
         GuidanceData: {
-            intentText?: string;
+            intentText?: string | null;
             aiConsent?: boolean;
             webConsent?: boolean;
-            /** @enum {string} */
-            processingStatus?: "IMPORTING" | "NEEDS_INPUT" | "READY" | "FAILED";
-            readiness?: string;
-            summary?: string;
-            questions?: components["schemas"]["QuestionData"][];
-            evidence?: components["schemas"]["EvidenceData"][];
-            candidateSuggestions?: components["schemas"]["CandidateSuggestionData"][];
-            appliedPreferences?: components["schemas"]["PreferenceData"][];
-            reminders?: components["schemas"]["ReminderData"][];
+            /** @enum {string|null} */
+            processingStatus?: "IMPORTING" | "NEEDS_INPUT" | "READY" | "FAILED" | null;
+            readiness?: string | null;
+            summary?: string | null;
+            questions?: components["schemas"]["QuestionData"][] | null;
+            evidence?: components["schemas"]["EvidenceData"][] | null;
+            candidateSuggestions?: components["schemas"]["CandidateSuggestionData"][] | null;
+            appliedPreferences?: components["schemas"]["PreferenceData"][] | null;
+            reminders?: components["schemas"]["ReminderData"][] | null;
         };
         OfficialOffer: {
-            purchaseUrl?: string;
-            seller?: string;
-            price?: number;
-            currency?: string;
-            imageUrl?: string;
+            purchaseUrl?: string | null;
+            seller?: string | null;
+            price?: number | null;
+            currency?: string | null;
+            imageUrl?: string | null;
             /** Format: date-time */
-            fetchedAt?: string;
-            priceBasis?: string;
-            policyVersion?: string;
+            fetchedAt?: string | null;
+            priceBasis?: string | null;
+            policyVersion?: string | null;
         };
         OptionComparison: {
             /** Format: uuid */
-            optionId?: string;
-            price?: number;
-            priceOrigin?: string;
-            checks?: components["schemas"]["RequirementCheck"][];
+            optionId?: string | null;
+            price?: number | null;
+            priceOrigin?: string | null;
+            checks?: components["schemas"]["RequirementCheck"][] | null;
         };
         OptionData: {
             /** Format: uuid */
-            id?: string;
+            id?: string | null;
             name: string;
-            description?: string;
-            sourceUrl?: string;
-            sourceText?: string;
+            description?: string | null;
+            sourceUrl?: string | null;
+            sourceText?: string | null;
         };
         OptionValueData: {
             /** Format: uuid */
-            id?: string;
+            id?: string | null;
             /** Format: uuid */
             optionId: string;
             /** Format: uuid */
             criterionId: string;
-            numericValue?: number;
+            numericValue?: number | null;
             /** Format: int32 */
-            rating?: number;
+            rating?: number | null;
             /** @enum {string} */
             certainty: "CONFIRMED" | "ESTIMATED";
-            sourceUrl?: string;
-            sourceNote?: string;
-            /** @enum {string} */
-            origin?: "USER" | "WEB_EXTRACTED" | "AI_INFERRED";
-            /** @enum {string} */
-            verificationStatus?: "UNREVIEWED" | "CONFIRMED" | "DISPUTED";
+            sourceUrl?: string | null;
+            sourceNote?: string | null;
+            /** @enum {string|null} */
+            origin?: "USER" | "WEB_EXTRACTED" | "AI_INFERRED" | null;
+            /** @enum {string|null} */
+            verificationStatus?: "UNREVIEWED" | "CONFIRMED" | "DISPUTED" | null;
         };
         OutcomeData: {
             /** Format: uuid */
-            id?: string;
+            id?: string | null;
             /** Format: int32 */
             satisfaction?: number;
-            /** @enum {string} */
-            expectationStatus?: "MET" | "PARTIALLY_MET" | "NOT_MET" | "TOO_EARLY";
-            notes?: string;
-            wouldChooseAgain?: boolean;
-            workedWell?: string;
-            disappointedBy?: string;
+            /** @enum {string|null} */
+            expectationStatus?: "MET" | "PARTIALLY_MET" | "NOT_MET" | "TOO_EARLY" | null;
+            notes?: string | null;
+            wouldChooseAgain?: boolean | null;
+            workedWell?: string | null;
+            disappointedBy?: string | null;
             /** Format: date-time */
-            createdAt?: string;
+            createdAt?: string | null;
             /** Format: uuid */
-            resolutionId?: string;
+            resolutionId?: string | null;
         };
         PreferenceData: {
             /** Format: uuid */
-            id?: string;
-            /** @enum {string} */
-            templateKey?: "LAPTOP" | "PHONE" | "TABLET" | "MONITOR" | "EARBUDS" | "CUSTOM";
-            criterionName?: string;
-            statement?: string;
+            id?: string | null;
+            /** @enum {string|null} */
+            templateKey?: "LAPTOP" | "PHONE" | "TABLET" | "MONITOR" | "EARBUDS" | "CUSTOM" | null;
+            criterionName?: string | null;
+            statement?: string | null;
             /** Format: int32 */
             strength?: number;
-            status?: string;
-            confidence?: string;
+            status?: string | null;
+            confidence?: string | null;
             /** Format: uuid */
-            sourceDecisionId?: string;
+            sourceDecisionId?: string | null;
         };
         ProductFact: {
-            name?: string;
-            value?: string;
-            sourceUrl?: string;
-            quote?: string;
+            name?: string | null;
+            value?: string | null;
+            sourceUrl?: string | null;
+            quote?: string | null;
             /** Format: date-time */
-            fetchedAt?: string;
-            verificationStatus?: string;
-            normalizationVersion?: string;
+            fetchedAt?: string | null;
+            verificationStatus?: string | null;
+            normalizationVersion?: string | null;
         };
         ProductFactsData: {
             /** Format: uuid */
-            optionId?: string;
-            facts?: components["schemas"]["ProductFact"][];
+            optionId?: string | null;
+            facts?: components["schemas"]["ProductFact"][] | null;
             /** Format: date-time */
-            fetchedAt?: string;
-            sourceExcerpt?: string;
-            requirementChecks?: components["schemas"]["RequirementCheck"][];
-            officialOffer?: components["schemas"]["OfficialOffer"];
-            /** @enum {string} */
-            sourceKind?: "VIDEO" | "BLOG" | "OFFICIAL_STORE" | "WEB";
-            compatibilityCheck?: components["schemas"]["RequirementCheck"];
+            fetchedAt?: string | null;
+            sourceExcerpt?: string | null;
+            requirementChecks?: components["schemas"]["RequirementCheck"][] | null;
+            officialOffer?: components["schemas"]["OfficialOffer"] | null;
+            /** @enum {string|null} */
+            sourceKind?: "VIDEO" | "BLOG" | "OFFICIAL_STORE" | "WEB" | null;
+            compatibilityCheck?: components["schemas"]["RequirementCheck"] | null;
         };
         QuestionData: {
             /** Format: uuid */
-            id?: string;
-            kind?: string;
-            targetKey?: string;
-            prompt?: string;
-            impact?: string;
-            options?: string[];
-            answer?: string;
-            status?: string;
+            id?: string | null;
+            kind?: string | null;
+            targetKey?: string | null;
+            prompt?: string | null;
+            impact?: string | null;
+            options?: string[] | null;
+            answer?: string | null;
+            status?: string | null;
         };
         ReminderData: {
             /** Format: uuid */
-            id?: string;
+            id?: string | null;
             /** Format: date-time */
-            dueAt?: string;
-            status?: string;
-            channel?: string;
+            dueAt?: string | null;
+            status?: string | null;
+            channel?: string | null;
         };
         RequirementCheck: {
-            id?: string;
-            label?: string;
-            requiredValue?: string;
-            /** @enum {string} */
-            status?: "MEETS" | "BELOW" | "UNKNOWN";
-            facts?: components["schemas"]["ProductFact"][];
-            /** @enum {string} */
-            unknownReason?: "MISSING" | "AMBIGUOUS" | "CONFLICT";
+            id?: string | null;
+            label?: string | null;
+            requiredValue?: string | null;
+            /** @enum {string|null} */
+            status?: "MEETS" | "BELOW" | "UNKNOWN" | null;
+            facts?: components["schemas"]["ProductFact"][] | null;
+            /** @enum {string|null} */
+            unknownReason?: "MISSING" | "AMBIGUOUS" | "CONFLICT" | null;
         };
         ResolutionData: {
             /** Format: uuid */
-            id?: string;
-            /** @enum {string} */
-            kind?: "CHOSEN" | "DEFERRED" | "ABANDONED";
+            id?: string | null;
+            /** @enum {string|null} */
+            kind?: "CHOSEN" | "DEFERRED" | "ABANDONED" | null;
             /** Format: uuid */
-            selectedOptionId?: string;
-            rationale?: string;
+            selectedOptionId?: string | null;
+            rationale?: string | null;
             /** Format: date-time */
-            createdAt?: string;
-            comparisonSnapshot?: components["schemas"]["Snapshot"];
-            /** @enum {string} */
-            editMode?: "CORRECTION" | "RECONSIDERATION";
+            createdAt?: string | null;
+            comparisonSnapshot?: components["schemas"]["Snapshot"] | null;
+            /** @enum {string|null} */
+            editMode?: "CORRECTION" | "RECONSIDERATION" | null;
             /** Format: uuid */
-            previousResolutionId?: string;
+            previousResolutionId?: string | null;
             /** Format: date-time */
-            supersededAt?: string;
-            reasonIds?: string[];
-            primaryReasonId?: string;
-            /** @enum {string} */
-            purchaseStatus?: "UNRECORDED" | "PLANNED" | "PURCHASED" | "NOT_PURCHASED";
+            supersededAt?: string | null;
+            reasonIds?: string[] | null;
+            primaryReasonId?: string | null;
+            /** @enum {string|null} */
+            purchaseStatus?: "UNRECORDED" | "PLANNED" | "PURCHASED" | "NOT_PURCHASED" | null;
             /** Format: date-time */
-            purchaseRecordedAt?: string;
+            purchaseRecordedAt?: string | null;
         };
         Settings: {
-            maxBudget?: number;
+            maxBudget?: number | null;
             ancRequired?: boolean;
-            compatibility?: string;
+            compatibility?: string | null;
             focus: string;
             deferredOptionIds: string[];
         };
         Snapshot: {
-            schemaVersion?: string;
+            schemaVersion?: string | null;
             /** Format: date-time */
-            capturedAt?: string;
-            context?: components["schemas"]["ContextData"];
-            options?: components["schemas"]["OptionData"][];
-            criteria?: components["schemas"]["CriterionData"][];
-            values?: components["schemas"]["OptionValueData"][];
-            constraints?: components["schemas"]["ConstraintData"][];
-            constraintResults?: components["schemas"]["ConstraintResultData"][];
-            productFacts?: components["schemas"]["ProductFactsData"][];
-            comparison?: components["schemas"]["Data"];
-            title?: string;
+            capturedAt?: string | null;
+            context?: components["schemas"]["ContextData"] | null;
+            options?: components["schemas"]["OptionData"][] | null;
+            criteria?: components["schemas"]["CriterionData"][] | null;
+            values?: components["schemas"]["OptionValueData"][] | null;
+            constraints?: components["schemas"]["ConstraintData"][] | null;
+            constraintResults?: components["schemas"]["ConstraintResultData"][] | null;
+            productFacts?: components["schemas"]["ProductFactsData"][] | null;
+            comparison?: components["schemas"]["Data"] | null;
+            title?: string | null;
         };
         UpdateDraftRequest: {
             /** Format: int64 */
@@ -1014,107 +1014,107 @@ export interface components {
             /** Format: uuid */
             optionId: string;
             feature: string;
-            supported?: boolean;
-            note?: string;
-            sourceUrl?: string;
+            supported?: boolean | null;
+            note?: string | null;
+            sourceUrl?: string | null;
         };
         LookupRequest: {
             query: string;
             searchConsent: boolean;
         };
         LookupResponse: {
-            results?: components["schemas"]["SearchResult"][];
+            results?: components["schemas"]["SearchResult"][] | null;
         };
         SearchResult: {
-            title?: string;
-            url?: string;
-            description?: string;
+            title?: string | null;
+            url?: string | null;
+            description?: string | null;
         };
         AddSourceRequest: {
             url: string;
-            name?: string;
+            name?: string | null;
         };
         CreateDecisionRequest: {
-            title?: string;
-            /** @enum {string} */
-            templateKey?: "LAPTOP" | "PHONE" | "TABLET" | "MONITOR" | "EARBUDS" | "CUSTOM";
-            intentText?: string;
-            sourceUrls?: string[];
-            aiConsent?: boolean;
-            webConsent?: boolean;
-            sensitiveDataAcknowledged?: boolean;
-            selectedSources?: components["schemas"]["AddSourceRequest"][];
-            discovery?: components["schemas"]["DiscoveryRequest"];
+            title?: string | null;
+            /** @enum {string|null} */
+            templateKey?: "LAPTOP" | "PHONE" | "TABLET" | "MONITOR" | "EARBUDS" | "CUSTOM" | null;
+            intentText?: string | null;
+            sourceUrls?: string[] | null;
+            aiConsent?: boolean | null;
+            webConsent?: boolean | null;
+            sensitiveDataAcknowledged?: boolean | null;
+            selectedSources?: components["schemas"]["AddSourceRequest"][] | null;
+            discovery?: components["schemas"]["DiscoveryRequest"] | null;
         };
         CreateStructureProposalRequest: {
             /** Format: int64 */
             expectedVersion?: number;
             aiConsent?: boolean;
-            sensitiveDataAcknowledged?: boolean;
+            sensitiveDataAcknowledged?: boolean | null;
         };
         ConstraintSuggestion: {
-            name?: string;
-            kind?: string;
-            criterionName?: string;
-            threshold?: number;
-            rationale?: string;
+            name?: string | null;
+            kind?: string | null;
+            criterionName?: string | null;
+            threshold?: number | null;
+            rationale?: string | null;
         };
         CriterionSuggestion: {
-            name?: string;
-            kind?: string;
-            direction?: string;
-            suggestedWeight?: number;
-            worstAnchor?: number;
-            bestAnchor?: number;
-            unit?: string;
-            rationale?: string;
+            name?: string | null;
+            kind?: string | null;
+            direction?: string | null;
+            suggestedWeight?: number | null;
+            worstAnchor?: number | null;
+            bestAnchor?: number | null;
+            unit?: string | null;
+            rationale?: string | null;
         };
         StructureProposal: {
-            criteria?: components["schemas"]["CriterionSuggestion"][];
-            values?: components["schemas"]["ValueSuggestion"][];
-            constraints?: components["schemas"]["ConstraintSuggestion"][];
-            missingInformation?: string[];
-            assumptions?: string[];
+            criteria?: components["schemas"]["CriterionSuggestion"][] | null;
+            values?: components["schemas"]["ValueSuggestion"][] | null;
+            constraints?: components["schemas"]["ConstraintSuggestion"][] | null;
+            missingInformation?: string[] | null;
+            assumptions?: string[] | null;
         };
         StructureRunResponse: {
             /** Format: uuid */
-            id?: string;
+            id?: string | null;
             /** Format: uuid */
-            decisionId?: string;
+            decisionId?: string | null;
             /** Format: int64 */
             decisionVersion?: number;
-            /** @enum {string} */
-            status?: "PENDING" | "SUCCEEDED" | "FAILED";
-            proposal?: components["schemas"]["StructureProposal"];
-            error?: string;
-            provider?: string;
-            model?: string;
-            promptVersion?: string;
-            schemaVersion?: string;
+            /** @enum {string|null} */
+            status?: "PENDING" | "SUCCEEDED" | "FAILED" | null;
+            proposal?: components["schemas"]["StructureProposal"] | null;
+            error?: string | null;
+            provider?: string | null;
+            model?: string | null;
+            promptVersion?: string | null;
+            schemaVersion?: string | null;
             /** Format: int64 */
-            latencyMs?: number;
+            latencyMs?: number | null;
             /** Format: int64 */
-            inputTokens?: number;
+            inputTokens?: number | null;
             /** Format: int64 */
-            outputTokens?: number;
+            outputTokens?: number | null;
             /** Format: date-time */
-            createdAt?: string;
+            createdAt?: string | null;
         };
         ValueSuggestion: {
-            optionId?: string;
-            criterionName?: string;
-            numericValue?: number;
+            optionId?: string | null;
+            criterionName?: string | null;
+            numericValue?: number | null;
             /** Format: int32 */
-            rating?: number;
-            certainty?: string;
-            evidenceNote?: string;
+            rating?: number | null;
+            certainty?: string | null;
+            evidenceNote?: string | null;
         };
         BeginRevisionRequest: {
             /** Format: int64 */
             expectedVersion: number;
             /** @enum {string} */
             mode: "CORRECTION" | "RECONSIDERATION";
-            notPurchased?: boolean;
+            notPurchased?: boolean | null;
         };
         VersionRequest: {
             /** Format: int64 */
@@ -1124,12 +1124,12 @@ export interface components {
             /** @enum {string} */
             kind: "CHOSEN" | "DEFERRED" | "ABANDONED";
             /** Format: uuid */
-            selectedOptionId?: string;
-            rationale?: string;
+            selectedOptionId?: string | null;
+            rationale?: string | null;
             /** Format: int64 */
-            expectedVersion?: number;
-            reasonIds?: string[];
-            primaryReasonId?: string;
+            expectedVersion?: number | null;
+            reasonIds?: string[] | null;
+            primaryReasonId?: string | null;
         };
         AnswerQuestionRequest: {
             answer: string;
@@ -1139,14 +1139,14 @@ export interface components {
             satisfaction?: number;
             /** @enum {string} */
             expectationStatus: "MET" | "PARTIALLY_MET" | "NOT_MET" | "TOO_EARLY";
-            notes?: string;
-            wouldChooseAgain?: boolean;
-            workedWell?: string;
-            disappointedBy?: string;
+            notes?: string | null;
+            wouldChooseAgain?: boolean | null;
+            workedWell?: string | null;
+            disappointedBy?: string | null;
             /** Format: uuid */
-            resolutionId?: string;
+            resolutionId?: string | null;
             /** Format: int64 */
-            expectedVersion?: number;
+            expectedVersion?: number | null;
         };
         GenerateRequest: {
             aiConsent?: boolean;
@@ -1154,90 +1154,90 @@ export interface components {
             expectedInputHash: string;
         };
         Insight: {
-            summary?: string;
-            relevance?: string;
-            conditions?: string[];
-            uncertainty?: string;
+            summary?: string | null;
+            relevance?: string | null;
+            conditions?: string[] | null;
+            uncertainty?: string | null;
         };
         InsightResponse: {
             /** Format: uuid */
-            sourceDecisionId?: string;
+            sourceDecisionId?: string | null;
             /** Format: uuid */
-            resolutionId?: string;
-            insight?: components["schemas"]["Insight"];
-            provider?: string;
-            model?: string;
-            promptVersion?: string;
+            resolutionId?: string | null;
+            insight?: components["schemas"]["Insight"] | null;
+            provider?: string | null;
+            model?: string | null;
+            promptVersion?: string | null;
             /** Format: date-time */
-            createdAt?: string;
+            createdAt?: string | null;
         };
         CreateEvaluationRequest: {
             /** Format: int64 */
             expectedVersion?: number;
             includeLlm?: boolean;
             aiConsent?: boolean;
-            sensitiveDataAcknowledged?: boolean;
+            sensitiveDataAcknowledged?: boolean | null;
         };
         AlgorithmResult: {
             /** Format: uuid */
-            recommendedOptionId?: string;
-            options?: components["schemas"]["OptionResult"][];
+            recommendedOptionId?: string | null;
+            options?: components["schemas"]["OptionResult"][] | null;
         };
         Contribution: {
             /** Format: uuid */
-            criterionId?: string;
-            criterionName?: string;
-            utility?: number;
-            weightedPoints?: number;
+            criterionId?: string | null;
+            criterionName?: string | null;
+            utility?: number | null;
+            weightedPoints?: number | null;
         };
         EvaluationResponse: {
             /** Format: uuid */
-            id?: string;
+            id?: string | null;
             /** Format: uuid */
-            decisionId?: string;
+            decisionId?: string | null;
             /** Format: int64 */
             decisionVersion?: number;
-            inputHash?: string;
-            algorithmResult?: components["schemas"]["AlgorithmResult"];
-            /** @enum {string} */
-            llmStatus?: "NOT_REQUESTED" | "PENDING" | "SUCCEEDED" | "FAILED";
-            llmAssessment?: components["schemas"]["LlmAssessment"];
-            llmError?: string;
-            provider?: string;
-            model?: string;
-            promptVersion?: string;
-            schemaVersion?: string;
+            inputHash?: string | null;
+            algorithmResult?: components["schemas"]["AlgorithmResult"] | null;
+            /** @enum {string|null} */
+            llmStatus?: "NOT_REQUESTED" | "PENDING" | "SUCCEEDED" | "FAILED" | null;
+            llmAssessment?: components["schemas"]["LlmAssessment"] | null;
+            llmError?: string | null;
+            provider?: string | null;
+            model?: string | null;
+            promptVersion?: string | null;
+            schemaVersion?: string | null;
             /** Format: int64 */
-            llmLatencyMs?: number;
+            llmLatencyMs?: number | null;
             /** Format: int64 */
-            inputTokens?: number;
+            inputTokens?: number | null;
             /** Format: int64 */
-            outputTokens?: number;
+            outputTokens?: number | null;
             /** Format: date-time */
-            createdAt?: string;
+            createdAt?: string | null;
         };
         LlmAssessment: {
-            recommendedOptionId?: string;
+            recommendedOptionId?: string | null;
             abstained?: boolean;
-            summary?: string;
-            decisiveFactors?: string[];
-            tradeOffs?: string[];
-            assumptions?: string[];
-            risks?: string[];
+            summary?: string | null;
+            decisiveFactors?: string[] | null;
+            tradeOffs?: string[] | null;
+            assumptions?: string[] | null;
+            risks?: string[] | null;
         };
         OptionResult: {
             /** Format: uuid */
-            optionId?: string;
-            optionName?: string;
+            optionId?: string | null;
+            optionName?: string | null;
             feasible?: boolean;
-            score?: number;
+            score?: number | null;
             usesEstimatedValues?: boolean;
-            contributions?: components["schemas"]["Contribution"][];
-            failedConstraints?: string[];
+            contributions?: components["schemas"]["Contribution"][] | null;
+            failedConstraints?: string[] | null;
         };
         RetryLlmRequest: {
             aiConsent?: boolean;
-            sensitiveDataAcknowledged?: boolean;
+            sensitiveDataAcknowledged?: boolean | null;
         };
         RetryDiscoveryRequest: {
             /** Format: int64 */
@@ -1245,23 +1245,23 @@ export interface components {
         };
         UpdatePreferenceRequest: {
             action: string;
-            statement?: string;
+            statement?: string | null;
             /** Format: int32 */
-            strength?: number;
+            strength?: number | null;
         };
         PreferenceResponse: {
             /** Format: uuid */
-            id?: string;
-            /** @enum {string} */
-            templateKey?: "LAPTOP" | "PHONE" | "TABLET" | "MONITOR" | "EARBUDS" | "CUSTOM";
-            criterionName?: string;
-            statement?: string;
+            id?: string | null;
+            /** @enum {string|null} */
+            templateKey?: "LAPTOP" | "PHONE" | "TABLET" | "MONITOR" | "EARBUDS" | "CUSTOM" | null;
+            criterionName?: string | null;
+            statement?: string | null;
             /** Format: int32 */
             strength?: number;
-            status?: string;
-            confidence?: string;
+            status?: string | null;
+            confidence?: string | null;
             /** Format: uuid */
-            sourceDecisionId?: string;
+            sourceDecisionId?: string | null;
         };
         UpdateNotificationPreferenceRequest: {
             emailEnabled?: boolean;
@@ -1270,10 +1270,10 @@ export interface components {
             emailEnabled?: boolean;
         };
         ConfirmValueRequest: {
-            numericValue?: number;
+            numericValue?: number | null;
             /** Format: int32 */
-            rating?: number;
-            disputed?: boolean;
+            rating?: number | null;
+            disputed?: boolean | null;
         };
         RetentionChange: {
             /** Format: int64 */
@@ -1283,72 +1283,72 @@ export interface components {
         };
         RetentionItem: {
             /** Format: uuid */
-            id?: string;
+            id?: string | null;
             /** Format: int64 */
             version?: number;
-            title?: string;
-            /** @enum {string} */
-            status?: "DRAFT" | "CHOSEN" | "DEFERRED" | "ABANDONED" | "ARCHIVED";
+            title?: string | null;
+            /** @enum {string|null} */
+            status?: "DRAFT" | "CHOSEN" | "DEFERRED" | "ABANDONED" | "ARCHIVED" | null;
             /** Format: date-time */
-            archivedAt?: string;
+            archivedAt?: string | null;
             /** Format: date-time */
-            deletedAt?: string;
+            deletedAt?: string | null;
             /** Format: date-time */
-            recoverableUntil?: string;
+            recoverableUntil?: string | null;
             recoverable?: boolean;
             personalizationEnabled?: boolean;
         };
         UpdateReminderRequest: {
             action: string;
             /** Format: date-time */
-            dueAt?: string;
+            dueAt?: string | null;
         };
         UpdateSuggestionRequest: {
             action: string;
         };
         Description: {
-            version?: string;
-            scope?: string;
-            priceBasis?: string;
+            version?: string | null;
+            scope?: string | null;
+            priceBasis?: string | null;
         };
         LookupCapabilities: {
             searchEnabled?: boolean;
-            searchProvider?: string;
-            searchNotice?: string;
+            searchProvider?: string | null;
+            searchNotice?: string | null;
             importEnabled?: boolean;
-            importProvider?: string;
-            importNotice?: string;
-            discoveryPolicy?: components["schemas"]["Description"];
+            importProvider?: string | null;
+            importNotice?: string | null;
+            discoveryPolicy?: components["schemas"]["Description"] | null;
             catalogEnabled?: boolean;
         };
         CurrentUserResponse: {
             /** Format: uuid */
-            id?: string;
-            email?: string;
-            displayName?: string;
+            id?: string | null;
+            email?: string | null;
+            displayName?: string | null;
         };
         IntakeTemplate: {
-            /** @enum {string} */
-            key?: "LAPTOP" | "PHONE" | "TABLET" | "MONITOR" | "EARBUDS" | "CUSTOM";
-            version?: string;
-            label?: string;
-            uses?: string[];
-            budgets?: number[];
-            compatibility?: string[];
-            facts?: string[];
-            minimumRequirements?: components["schemas"]["MinimumRequirement"][];
+            /** @enum {string|null} */
+            key?: "LAPTOP" | "PHONE" | "TABLET" | "MONITOR" | "EARBUDS" | "CUSTOM" | null;
+            version?: string | null;
+            label?: string | null;
+            uses?: string[] | null;
+            budgets?: number[] | null;
+            compatibility?: string[] | null;
+            facts?: string[] | null;
+            minimumRequirements?: components["schemas"]["MinimumRequirement"][] | null;
         };
         MinimumRequirement: {
-            id?: string;
-            label?: string;
-            factName?: string;
-            /** @enum {string} */
-            rule?: "CAPACITY" | "REFRESH_RATE" | "RESOLUTION" | "SUPPORT";
-            choices?: components["schemas"]["RequirementChoice"][];
+            id?: string | null;
+            label?: string | null;
+            factName?: string | null;
+            /** @enum {string|null} */
+            rule?: "CAPACITY" | "REFRESH_RATE" | "RESOLUTION" | "SUPPORT" | null;
+            choices?: components["schemas"]["RequirementChoice"][] | null;
         };
         RequirementChoice: {
-            id?: string;
-            label?: string;
+            id?: string | null;
+            label?: string | null;
             /** Format: int32 */
             minimum?: number;
             /** Format: int32 */
@@ -1357,7 +1357,7 @@ export interface components {
             height?: number;
         };
         DecisionPage: {
-            items?: components["schemas"]["DecisionSummary"][];
+            items?: components["schemas"]["DecisionSummary"][] | null;
             /** Format: int32 */
             page?: number;
             /** Format: int32 */
@@ -1369,87 +1369,87 @@ export interface components {
         };
         DecisionSummary: {
             /** Format: uuid */
-            id?: string;
+            id?: string | null;
             /** Format: int64 */
             version?: number;
-            title?: string;
-            /** @enum {string} */
-            templateKey?: "LAPTOP" | "PHONE" | "TABLET" | "MONITOR" | "EARBUDS" | "CUSTOM";
-            /** @enum {string} */
-            status?: "DRAFT" | "CHOSEN" | "DEFERRED" | "ABANDONED" | "ARCHIVED";
+            title?: string | null;
+            /** @enum {string|null} */
+            templateKey?: "LAPTOP" | "PHONE" | "TABLET" | "MONITOR" | "EARBUDS" | "CUSTOM" | null;
+            /** @enum {string|null} */
+            status?: "DRAFT" | "CHOSEN" | "DEFERRED" | "ABANDONED" | "ARCHIVED" | null;
             /** Format: date-time */
-            createdAt?: string;
+            createdAt?: string | null;
             /** Format: date-time */
-            updatedAt?: string;
-            /** @enum {string} */
-            phase?: "COMPARING" | "DEFERRED" | "COMPLETED" | "ARCHIVED";
-            /** @enum {string} */
-            result?: "OPTION_SELECTED" | "NOT_PURCHASED";
+            updatedAt?: string | null;
+            /** @enum {string|null} */
+            phase?: "COMPARING" | "DEFERRED" | "COMPLETED" | "ARCHIVED" | null;
+            /** @enum {string|null} */
+            result?: "OPTION_SELECTED" | "NOT_PURCHASED" | null;
         };
         Memory: {
             /** Format: uuid */
-            decisionId?: string;
-            title?: string;
+            decisionId?: string | null;
+            title?: string | null;
             /** Format: uuid */
-            resolutionId?: string;
-            /** @enum {string} */
-            kind?: "CHOSEN" | "DEFERRED" | "ABANDONED";
-            selectedName?: string;
-            rationale?: string;
-            reasonIds?: string[];
-            primaryReasonId?: string;
+            resolutionId?: string | null;
+            /** @enum {string|null} */
+            kind?: "CHOSEN" | "DEFERRED" | "ABANDONED" | null;
+            selectedName?: string | null;
+            rationale?: string | null;
+            reasonIds?: string[] | null;
+            primaryReasonId?: string | null;
             /** Format: date-time */
-            decidedAt?: string;
-            outcomes?: components["schemas"]["OutcomeData"][];
-            /** @enum {string} */
-            purchaseStatus?: "UNRECORDED" | "PLANNED" | "PURCHASED" | "NOT_PURCHASED";
-            context?: components["schemas"]["ContextData"];
-            conditions?: components["schemas"]["Settings"];
+            decidedAt?: string | null;
+            outcomes?: components["schemas"]["OutcomeData"][] | null;
+            /** @enum {string|null} */
+            purchaseStatus?: "UNRECORDED" | "PLANNED" | "PURCHASED" | "NOT_PURCHASED" | null;
+            context?: components["schemas"]["ContextData"] | null;
+            conditions?: components["schemas"]["Settings"] | null;
         };
         Input: {
-            currentTitle?: string;
-            currentContext?: components["schemas"]["ContextData"];
-            currentConditions?: components["schemas"]["Settings"];
-            source?: components["schemas"]["Memory"];
-            reasonLabels?: components["schemas"]["Reason"][];
+            currentTitle?: string | null;
+            currentContext?: components["schemas"]["ContextData"] | null;
+            currentConditions?: components["schemas"]["Settings"] | null;
+            source?: components["schemas"]["Memory"] | null;
+            reasonLabels?: components["schemas"]["Reason"][] | null;
         };
         InsightView: {
             available?: boolean;
-            provider?: string;
-            model?: string;
-            dataNotice?: string;
-            input?: components["schemas"]["Input"];
-            inputHash?: string;
-            saved?: components["schemas"]["InsightResponse"];
+            provider?: string | null;
+            model?: string | null;
+            dataNotice?: string | null;
+            input?: components["schemas"]["Input"] | null;
+            inputHash?: string | null;
+            saved?: components["schemas"]["InsightResponse"] | null;
         };
         Reason: {
-            id?: string;
-            label?: string;
-            /** @enum {string} */
-            kind?: "CHOSEN" | "DEFERRED" | "ABANDONED";
+            id?: string | null;
+            label?: string | null;
+            /** @enum {string|null} */
+            kind?: "CHOSEN" | "DEFERRED" | "ABANDONED" | null;
         };
         RecoveryNotice: {
             /** Format: date-time */
-            restoredTo?: string;
+            restoredTo?: string | null;
         };
         RetentionPage: {
-            items?: components["schemas"]["RetentionItem"][];
+            items?: components["schemas"]["RetentionItem"][] | null;
             /** Format: int32 */
             page?: number;
             hasNext?: boolean;
         };
         StatusCount: {
-            /** @enum {string} */
-            status?: "DRAFT" | "CHOSEN" | "DEFERRED" | "ABANDONED" | "ARCHIVED";
+            /** @enum {string|null} */
+            status?: "DRAFT" | "CHOSEN" | "DEFERRED" | "ABANDONED" | "ARCHIVED" | null;
             /** Format: int64 */
             count?: number;
         };
         AiCapabilitiesResponse: {
             enabled?: boolean;
-            provider?: string;
-            model?: string;
+            provider?: string | null;
+            model?: string | null;
             requiresSensitiveDataAcknowledgement?: boolean;
-            dataNotice?: string;
+            dataNotice?: string | null;
         };
     };
     responses: never;
