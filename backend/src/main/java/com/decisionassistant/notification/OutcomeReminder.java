@@ -50,6 +50,7 @@ public class OutcomeReminder {
     public Instant dueAt() { return dueAt; }
     public Status status() { return status; }
     public Channel channel() { return channel; }
+    public String providerMessageId() { return providerMessageId; }
     public String lastError() { return lastError; }
     public Instant sentAt() { return sentAt; }
     public int attemptCount() { return attemptCount; }
