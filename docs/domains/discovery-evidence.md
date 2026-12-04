@@ -48,4 +48,4 @@ AI 구조화 실행 StructureRun과 평가 결과의 관계는 [평가](evaluati
 
 - 규칙: [BR-EVD-01-03, BR-DISC-01-05, BR-COST-01](../business-rules.md), [ADR 0009](../decisions/0009-click-first-product-discovery.md), [ADR 0014](../decisions/0014-evidence-based-discovery-validation.md).
 - 구현: [DiscoveryService](../../backend/src/main/java/com/decisionassistant/guidance/DiscoveryService.java), [DiscoveryWorker](../../backend/src/main/java/com/decisionassistant/guidance/DiscoveryWorker.java), [EvidenceWorkflowWorker](../../backend/src/main/java/com/decisionassistant/guidance/EvidenceWorkflowWorker.java), [ProductLookupService](../../backend/src/main/java/com/decisionassistant/lookup/ProductLookupService.java).
-- 검증: `DiscoveryApiIntegrationTest`, `DiscoveryWorkerTest`, `EvidenceWorkflowWorkerTest`, `MinimumRequirementMatcherTest`, `frontend/e2e/click-discovery.spec.ts`, `frontend/e2e/minimum-requirements.spec.ts`.
+- 검증: `DiscoveryApiIntegrationTest`, `DiscoveryServiceTest`, `DiscoveryWorkerTest`, `EvidenceWorkflowWorkerTest`, `MinimumRequirementMatcherTest`, `PublicUrlPolicyTest`, `frontend/e2e/click-discovery.spec.ts`, `frontend/e2e/minimum-requirements.spec.ts`.
