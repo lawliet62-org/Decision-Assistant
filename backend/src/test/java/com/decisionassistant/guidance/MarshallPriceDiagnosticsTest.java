@@ -80,4 +80,27 @@ class MarshallPriceDiagnosticsTest {
                     "marshall_offer_check sku=OTHER stage=UNAVAILABLE availability=OutOfStock");
         }
     }
+
+    @Test void acceptedPurchaseAreaKeepsItsQuoteAndMismatchedLabelsAreCountedSeparately() {
+        var logger = (Logger) org.slf4j.LoggerFactory.getLogger(VisiblePrice.class);
+        var events = new ListAppender<ILoggingEvent>();
+        events.start();
+        logger.addAppender(events);
+        try {
+            var accepted = inspect(REGULAR + PURCHASE);
+            assertThat(accepted.rejection()).isNull();
+            assertThat(accepted.quote()).isEqualTo("구매 영역 판매가 ₩ 269,000");
+            // 본문 금액이 같아도 접근성 라벨의 금액이 다르면 정상 가격 영역으로 세지 않는다.
+            assertThat(inspect(REGULAR.replace("정상 가격: ₩ 269,000", "정상 가격: ₩ 289,000") + PURCHASE).rejection())
+                    .isEqualTo(OfficialProductParser.Rejection.PRICE_CONTEXT_MISSING);
+            // 장바구니가 아닌 알림받기 버튼은 구매 영역이 아니다(품절 화면).
+            assertThat(inspect(REGULAR + PURCHASE.replace("₩ 269,000 - 장바구니", "알림받기")).rejection())
+                    .isEqualTo(OfficialProductParser.Rejection.PRICE_CONTEXT_MISSING);
+            assertThat(events.list.stream().map(ILoggingEvent::getFormattedMessage)).containsExactly(
+                    message("REGULAR_PRICE_AREA", 0, 1), message("PURCHASE_AREA", 1, 0, 0, 0));
+        } finally {
+            logger.detachAppender(events);
+            events.stop();
+        }
+    }
 }
