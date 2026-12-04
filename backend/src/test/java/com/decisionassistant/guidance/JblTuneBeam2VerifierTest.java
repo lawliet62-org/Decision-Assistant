@@ -132,6 +132,72 @@ public class JblTuneBeam2VerifierTest {
         assertThat(JblTuneBeam2Verifier.price(HTML)).contains(new java.math.BigDecimal("99000"));
         assertRejectedAt(html, stage);
     }
+    // 숨김 판정: fixture의 상위 구조는 재구성본이므로 위치·신호별 로그 값까지 고정한다.
+    private static final String BUTTON = "<button id='btnDirect' data-cta-type='normal'>구매하기</button>";
+    private static final String REGION = "<div id='goodsRevampOrderSummary'>";
+    private static String wrapButton(String... openTags) {
+        var open = String.join("", openTags);
+        var close = new StringBuilder();
+        for (var tag : openTags) close.insert(0, "</" + tag.substring(1, tag.indexOf(' ')) + ">");
+        return HTML.replace(BUTTON, open + BUTTON + close);
+    }
+    private static String wrapRegion(String openTag) {
+        var tag = openTag.substring(1, openTag.indexOf(' '));
+        return HTML.replace(REGION, openTag + REGION).replace(BUTTON + "</div>", BUTTON + "</div></" + tag + ">");
+    }
+    static Stream<Arguments> hiddenPurchaseButtons() {
+        return Stream.of(
+                Arguments.of("버튼 hidden 속성", HTML.replace("id='btnDirect'", "id='btnDirect' hidden"), "HIDDEN_ATTRIBUTE depth=0 scope=SELF"),
+                Arguments.of("상위 hidden 속성", wrapButton("<div hidden>"), "HIDDEN_ATTRIBUTE depth=1 scope=INSIDE_REGION"),
+                Arguments.of("상위 disabled 속성", wrapButton("<fieldset disabled>"), "DISABLED depth=1 scope=INSIDE_REGION"),
+                Arguments.of("상위 aria-disabled", wrapButton("<div aria-disabled='true'>"), "ARIA_DISABLED depth=1 scope=INSIDE_REGION"),
+                Arguments.of("두 단계 위 display none", wrapButton("<div style='display:none'>", "<div class='cta'>"), "DISPLAY_NONE depth=2 scope=INSIDE_REGION"),
+                Arguments.of("상위 display none 대소문자·important", wrapButton("<div style='color: red; DISPLAY : None !important'>"), "DISPLAY_NONE depth=1 scope=INSIDE_REGION"),
+                Arguments.of("상위 visibility hidden", wrapButton("<div style='visibility: hidden'>"), "VISIBILITY_HIDDEN depth=1 scope=INSIDE_REGION"),
+                Arguments.of("상위 visibility collapse", wrapButton("<div style='visibility:collapse'>"), "VISIBILITY_HIDDEN depth=1 scope=INSIDE_REGION"),
+                Arguments.of("구매 영역 root hidden 속성", HTML.replace(REGION, "<div id='goodsRevampOrderSummary' hidden>"), "HIDDEN_ATTRIBUTE depth=1 scope=REGION_ROOT"),
+                Arguments.of("구매 영역 root display none", HTML.replace(REGION, "<div id='goodsRevampOrderSummary' style='display: none'>"), "DISPLAY_NONE depth=1 scope=REGION_ROOT"),
+                Arguments.of("구매 영역 위 display none", wrapRegion("<section style='display:none'>"), "DISPLAY_NONE depth=2 scope=ABOVE_REGION"),
+                Arguments.of("구매 영역 위 visibility hidden", wrapRegion("<section style='visibility: hidden'>"), "VISIBILITY_HIDDEN depth=2 scope=ABOVE_REGION"),
+                Arguments.of("가까운 visible 위의 display none", wrapButton("<div style='display:none'>", "<div style='visibility: visible'>"), "DISPLAY_NONE depth=2 scope=INSIDE_REGION"));
+    }
+    @ParameterizedTest(name = "{0}") @MethodSource("hiddenPurchaseButtons")
+    void rejectsHiddenPurchaseButtonWithSignalDepthAndScope(String name, String html, String fields) {
+        assertRejectedAt(html, "PURCHASE_BUTTON_HIDDEN signal=" + fields);
+    }
+    static Stream<Arguments> visiblePurchaseButtons() {
+        return Stream.of(
+                Arguments.of("상위 display block", wrapButton("<div style='display: block'>")),
+                Arguments.of("상위 빈 style", wrapButton("<div style=''>")),
+                Arguments.of("상위 backface-visibility hidden", wrapButton("<div style='backface-visibility: hidden'>")),
+                Arguments.of("상위 사용자 정의 속성 --cta-display none", wrapButton("<div style='--cta-display: none'>")),
+                Arguments.of("상위 aria-hidden", wrapButton("<div aria-hidden='true'>")),
+                Arguments.of("상위 aria-disabled false", wrapButton("<div aria-disabled='false'>")),
+                Arguments.of("버튼 형제의 숨겨진 요소", HTML.replace(BUTTON, "<span hidden style='display:none'>안내</span>" + BUTTON + "<p disabled style='visibility:hidden'>품절 안내</p>")),
+                Arguments.of("상위 visibility hidden 아래 가까운 visible", wrapButton("<div style='visibility: hidden'>", "<div style='visibility: visible'>")),
+                Arguments.of("구매 영역 위 visibility hidden 아래 root visible", wrapRegion("<section style='visibility:hidden'>").replace(REGION, "<div id='goodsRevampOrderSummary' style='visibility: visible'>")));
+    }
+    @ParameterizedTest(name = "{0}") @MethodSource("visiblePurchaseButtons")
+    void acceptsButtonWithoutHiddenSignal(String name, String html) {
+        try (var logs = new LogCapture(JblTuneBeam2Verifier.class)) {
+            assertThat(JblTuneBeam2Verifier.price(html)).contains(new java.math.BigDecimal("99000"));
+            assertThat(logs.messages()).isEmpty();
+        }
+    }
+    @Test void buttonOwnConditionsKeepTheirStageEvenWhenAncestorIsHidden() {
+        var hiddenParent = wrapButton("<div style='display:none'>");
+        assertRejectedAt(hiddenParent.replace("id='btnDirect'", "id='btnDirect' disabled"), "PURCHASE_BUTTON");
+        assertRejectedAt(hiddenParent.replace("id='btnDirect'", "id='btnDirect' class='btn soldout'"), "PURCHASE_BUTTON");
+        assertRejectedAt(hiddenParent.replace("id='btnDirect'", "id='btnDirect' style='display:none'"), "PURCHASE_BUTTON");
+    }
+    @Test void hiddenRejectionLogHasOnlyFixedValues() {
+        try (var logs = new LogCapture(JblTuneBeam2Verifier.class)) {
+            JblTuneBeam2Verifier.price(wrapButton("<div class='cta-wrap' style='display:none'>"));
+            assertThat(logs.messages()).singleElement().satisfies(text ->
+                    assertThat(text).doesNotContain("cta-wrap", "style", "99", "구매하기", "<"));
+        }
+    }
+
     @Test void missingOrOversizedInputIsRejectedBeforeParsing() {
         assertRejectedAt(null, "HTML_SIZE");
         assertRejectedAt(HTML + " ".repeat(2_000_000), "HTML_SIZE");

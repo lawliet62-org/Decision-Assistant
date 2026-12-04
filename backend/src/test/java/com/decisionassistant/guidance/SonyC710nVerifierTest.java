@@ -114,6 +114,59 @@ class SonyC710nVerifierTest {
         assertThat(SonyC710nVerifier.price(HTML)).contains(new java.math.BigDecimal("139000"));
         assertRejectedAt(html, stage(stage));
     }
+    // 숨김 판정: fixture의 상위 구조는 재구성본이므로 위치·신호별 로그 값까지 고정한다.
+    private static final String LINK_BOX = "<div class='result_btn_box'>";
+    private static final String ROOT = "<div class='product_view_about'>";
+    private static String region(String openTag, String closeTag) {
+        return HTML.replace(ROOT, openTag + ROOT).replace("바로 구매</a></div></div>", "바로 구매</a></div></div>" + closeTag);
+    }
+    static Stream<Arguments> hiddenPurchaseLinks() {
+        return Stream.of(
+                Arguments.of("링크 hidden 속성", HTML.replace("class='direct'", "class='direct' hidden"), "HIDDEN_ATTRIBUTE depth=0 scope=SELF"),
+                Arguments.of("링크 display none", HTML.replace("class='direct'", "class='direct' style='display:none'"), "DISPLAY_NONE depth=0 scope=SELF"),
+                Arguments.of("링크 visibility hidden", HTML.replace("class='direct'", "class='direct' style='visibility: hidden'"), "VISIBILITY_HIDDEN depth=0 scope=SELF"),
+                Arguments.of("버튼 영역 hidden 속성", HTML.replace(LINK_BOX, "<div class='result_btn_box' hidden>"), "HIDDEN_ATTRIBUTE depth=1 scope=INSIDE_REGION"),
+                Arguments.of("버튼 영역 disabled 속성", HTML.replace(LINK_BOX, "<div class='result_btn_box' disabled>"), "DISABLED depth=1 scope=INSIDE_REGION"),
+                Arguments.of("버튼 영역 aria-disabled", HTML.replace(LINK_BOX, "<div class='result_btn_box' aria-disabled='true'>"), "ARIA_DISABLED depth=1 scope=INSIDE_REGION"),
+                Arguments.of("버튼 영역 display none", HTML.replace(LINK_BOX, "<div class='result_btn_box' style='display: none !important'>"), "DISPLAY_NONE depth=1 scope=INSIDE_REGION"),
+                Arguments.of("버튼 영역 visibility collapse", HTML.replace(LINK_BOX, "<div class='result_btn_box' style='Visibility: Collapse'>"), "VISIBILITY_HIDDEN depth=1 scope=INSIDE_REGION"),
+                Arguments.of("상품 영역 root display none", HTML.replace(ROOT, "<div class='product_view_about' style='display:none'>"), "DISPLAY_NONE depth=2 scope=REGION_ROOT"),
+                Arguments.of("상품 영역 root hidden 속성", HTML.replace(ROOT, "<div class='product_view_about' hidden>"), "HIDDEN_ATTRIBUTE depth=2 scope=REGION_ROOT"),
+                Arguments.of("상품 영역 위 display none", region("<main style='display:none'>", "</main>"), "DISPLAY_NONE depth=3 scope=ABOVE_REGION"),
+                Arguments.of("상품 영역 위 hidden 속성", region("<main hidden>", "</main>"), "HIDDEN_ATTRIBUTE depth=3 scope=ABOVE_REGION"));
+    }
+    @ParameterizedTest(name = "{0}") @MethodSource("hiddenPurchaseLinks")
+    void rejectsHiddenPurchaseLinkWithSignalDepthAndScope(String name, String html, String fields) {
+        assertRejectedAt(html, stage("PURCHASE_LINK_HIDDEN signal=" + fields));
+    }
+    static Stream<Arguments> visiblePurchaseLinks() {
+        var blue = "<a class='opt_list'>WF-C710N / 글래스 블루</a>";
+        var pink = "<a class='opt_list'>WF-C710N / 핑크</a>";
+        return Stream.of(
+                Arguments.of("버튼 영역 display block", HTML.replace(LINK_BOX, "<div class='result_btn_box' style='display: block'>")),
+                Arguments.of("버튼 영역 빈 style", HTML.replace(LINK_BOX, "<div class='result_btn_box' style=''>")),
+                Arguments.of("링크 backface-visibility hidden", HTML.replace("class='direct'", "class='direct' style='backface-visibility: hidden'")),
+                Arguments.of("링크 사용자 정의 속성 --cta-display none", HTML.replace("class='direct'", "class='direct' style='--cta-display: none'")),
+                Arguments.of("버튼 영역 aria-hidden", HTML.replace(LINK_BOX, "<div class='result_btn_box' aria-hidden='true'>")),
+                Arguments.of("링크 형제의 숨겨진 요소", HTML.replace("바로 구매</a>", "바로 구매</a><a class='cart' hidden style='display:none'>장바구니</a>")),
+                Arguments.of("상품 영역 visibility hidden 아래 가까운 visible", HTML.replace(ROOT, "<div class='product_view_about' style='visibility:hidden'>")
+                        .replace(LINK_BOX, "<div class='result_btn_box' style='visibility: visible'>")),
+                Arguments.of("닫힌 옵션 목록 안의 선택 옵션", HTML.replace(blue, "<ul class='opt_layer' style='display:none' hidden>" + blue).replace(pink, pink + "</ul>")));
+    }
+    @ParameterizedTest(name = "{0}") @MethodSource("visiblePurchaseLinks")
+    void acceptsPurchaseLinkWithoutHiddenSignal(String name, String html) {
+        try (var logs = new LogCapture(SonyC710nVerifier.class)) {
+            assertThat(SonyC710nVerifier.price(html)).contains(new java.math.BigDecimal("139000"));
+            assertThat(logs.messages()).isEmpty();
+        }
+    }
+    @Test void linkOwnConditionsKeepTheirStageEvenWhenAncestorIsHidden() {
+        var hiddenBox = HTML.replace(LINK_BOX, "<div class='result_btn_box' style='display:none'>");
+        assertRejectedAt(hiddenBox.replace("class='direct'", "class='direct' disabled"), stage("PURCHASE_UNAVAILABLE"));
+        assertRejectedAt(hiddenBox.replace("class='direct'", "class='direct soldout'"), stage("PURCHASE_UNAVAILABLE"));
+        assertRejectedAt(hiddenBox.replace(">바로 구매<", ">품절<"), stage("PURCHASE_UNAVAILABLE"));
+    }
+
     @Test void missingOrOversizedInputIsRejectedBeforeParsing() {
         assertRejectedAt(null, stage("HTML_MISSING_OR_TOO_LARGE"));
         assertRejectedAt(HTML + " ".repeat(2_000_000), stage("HTML_MISSING_OR_TOO_LARGE"));
