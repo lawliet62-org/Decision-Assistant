@@ -273,15 +273,117 @@ class DecisionApiIntegrationTest {
     }
 
     @Test
-    void trashesThenPurgesOwnedAggregateAndDerivedMemoriesWithoutTouchingOtherDecisions() throws Exception {
+    void deleteRequiresAuthenticationCsrfOwnershipAndLatestVersion() throws Exception {
         var owner = createOtherUser();
         var id = seedDecision(owner, "삭제할 결정", "CHOSEN", "EARBUDS");
-        var keep = seedDecision(owner, "유지할 결정", "DRAFT", "EARBUDS");
+        mvc.perform(deleteRequest(id, 0).with(csrf())).andExpect(status().isUnauthorized());
+        mvc.perform(deleteRequest(id, 0).with(signedIn(owner))).andExpect(status().isForbidden());
+        mvc.perform(deleteRequest(id, 0).with(signedIn(createOtherUser())).with(csrf())).andExpect(status().isNotFound());
+        mvc.perform(deleteRequest(id, 99).with(signedIn(owner)).with(csrf())).andExpect(status().isConflict());
+        org.assertj.core.api.Assertions.assertThat(jdbc.queryForObject("select deleted_at is null from decisions where id = ?", Boolean.class, id)).isTrue();
+        mvc.perform(deleteRequest(id, 0).with(signedIn(owner)).with(csrf())).andExpect(status().isNoContent());
+        org.assertj.core.api.Assertions.assertThat(jdbc.queryForObject("select deleted_at is not null from decisions where id = ?", Boolean.class, id)).isTrue();
+        mvc.perform(get("/api/v1/decisions/{id}", id).with(signedIn(owner))).andExpect(status().isNotFound());
+        // 휴지통의 결정을 다시 삭제하면 이미 삭제된 것으로 404다.
+        mvc.perform(deleteRequest(id, 1).with(signedIn(owner)).with(csrf())).andExpect(status().isNotFound());
+    }
+
+    /** 영구 삭제가 지워야 하는 decision 종속 table. 모두 seed해 cascade가 없으면 실패하게 한다. */
+    private static final List<String> DEPENDENT_TABLES = List.of("decision_options", "criteria", "option_values",
+            "decision_constraints", "constraint_results", "resolutions", "outcome_check_ins", "evaluations", "structure_runs",
+            "evidence_imports", "candidate_suggestions", "decision_questions", "product_discoveries", "outcome_reminders",
+            "memory_insight_inputs", "memory_insights");
+
+    @Test
+    void purgeRemovesEveryDependentRowOnlyAfterRetentionExpiresAndKeepsOtherDecisions() throws Exception {
+        var owner = createOtherUser();
+        var id = seedDecision(owner, "삭제할 결정", "CHOSEN", "EARBUDS");
+        var keep = seedDecision(owner, "유지할 결정", "CHOSEN", "EARBUDS");
+        var idResolution = seedAggregate(owner, id);
+        var keepResolution = seedAggregate(owner, keep);
+        // 서로를 원본으로 쓴 기록 해석: 현재·원본 어느 쪽으로 연결돼도 영구 삭제 대상이다.
+        seedInsight(id, keep, keepResolution);
+        seedInsight(keep, id, idResolution);
+        for (var table : DEPENDENT_TABLES) {
+            org.assertj.core.api.Assertions.assertThat(dependentRows(table, id)).as("seed " + table).isPositive();
+            org.assertj.core.api.Assertions.assertThat(dependentRows(table, keep)).as("seed " + table).isPositive();
+        }
+        org.assertj.core.api.Assertions.assertThat(preferenceRows(id)).isEqualTo(3);
+        var catalogBefore = jdbc.queryForObject("select count(*) from catalog_products", Long.class);
+        mvc.perform(deleteRequest(id, 0).with(signedIn(owner)).with(csrf())).andExpect(status().isNoContent());
+        // 휴지통 이동은 데이터를 지우지 않는다.
+        org.assertj.core.api.Assertions.assertThat(preferenceRows(id)).isEqualTo(3);
+        org.assertj.core.api.Assertions.assertThat(dependentRows("decision_options", id)).isPositive();
+        org.assertj.core.api.Assertions.assertThat(retention.purgeExpired(id, Instant.now())).isFalse();
+        org.assertj.core.api.Assertions.assertThat(jdbc.queryForObject("select count(*) from decisions where id = ?", Long.class, id)).isEqualTo(1);
+
+        jdbc.update("update decisions set deleted_at = now() - interval '31 days' where id = ?", id);
+        org.assertj.core.api.Assertions.assertThat(retention.purgeExpired(id, Instant.now())).isTrue();
+
+        org.assertj.core.api.Assertions.assertThat(jdbc.queryForObject("select count(*) from decisions where id = ?", Long.class, id)).isZero();
+        for (var table : DEPENDENT_TABLES) {
+            org.assertj.core.api.Assertions.assertThat(dependentRows(table, id)).as(table).isZero();
+        }
+        org.assertj.core.api.Assertions.assertThat(preferenceRows(id)).isZero();
+        // 다른 결정의 자식 행은 남는다. 단, 삭제한 결정을 원본으로 쓴 해석은 함께 사라진다.
+        for (var table : DEPENDENT_TABLES.stream().filter(table -> !table.startsWith("memory_insight")).toList()) {
+            org.assertj.core.api.Assertions.assertThat(dependentRows(table, keep)).as("keep " + table).isPositive();
+        }
+        org.assertj.core.api.Assertions.assertThat(preferenceRows(keep)).isEqualTo(3);
+        org.assertj.core.api.Assertions.assertThat(jdbc.queryForObject("select count(*) from catalog_products", Long.class)).isEqualTo(catalogBefore);
+        mvc.perform(get("/api/v1/decisions/{id}", keep).with(signedIn(owner))).andExpect(status().isOk());
+        mvc.perform(deleteRequest(id, 0).with(signedIn(owner)).with(csrf())).andExpect(status().isNotFound());
+        // 이미 없는 결정은 다시 영구 삭제하지 않는다.
+        org.assertj.core.api.Assertions.assertThat(retention.purgeExpired(id, Instant.now())).isFalse();
+    }
+
+    @Test
+    void purgeAppliesTheThirtyDayBoundaryExactlyAndSkipsRestoredDecisions() throws Exception {
+        var owner = createOtherUser();
+        var id = seedDecision(owner, "경계", "ABANDONED", "LAPTOP");
+        var deletedAt = Instant.parse("2026-01-01T00:00:00Z");
+        jdbc.update("update decisions set deleted_at = ? where id = ?", java.sql.Timestamp.from(deletedAt), id);
+        var expiry = deletedAt.plus(30, java.time.temporal.ChronoUnit.DAYS);
+        org.assertj.core.api.Assertions.assertThat(retention.purgeExpired(id, expiry.minusMillis(1))).isFalse();
+        org.assertj.core.api.Assertions.assertThat(jdbc.queryForObject("select count(*) from decisions where id = ?", Long.class, id)).isEqualTo(1);
+        org.assertj.core.api.Assertions.assertThat(retention.purgeExpired(id, expiry)).isTrue();
+        org.assertj.core.api.Assertions.assertThat(jdbc.queryForObject("select count(*) from decisions where id = ?", Long.class, id)).isZero();
+
+        var restored = seedDecision(owner, "복구됨", "ABANDONED", "LAPTOP");
+        org.assertj.core.api.Assertions.assertThat(retention.purgeExpired(restored, expiry.plus(365, java.time.temporal.ChronoUnit.DAYS))).isFalse();
+        org.assertj.core.api.Assertions.assertThat(jdbc.queryForObject("select count(*) from decisions where id = ?", Long.class, restored)).isEqualTo(1);
+        org.assertj.core.api.Assertions.assertThat(retention.purgeExpired(UUID.randomUUID(), expiry)).isFalse();
+    }
+
+    private org.springframework.test.web.servlet.request.MockHttpServletRequestBuilder deleteRequest(UUID id, long version) {
+        return org.springframework.test.web.servlet.request.MockMvcRequestBuilders.delete("/api/v1/decisions/{id}", id)
+                .param("expectedVersion", Long.toString(version));
+    }
+
+    private long dependentRows(String table, UUID decisionId) {
+        var condition = table.startsWith("memory_insight") ? "decision_id = ? or source_decision_id = ?" : "decision_id = ?";
+        var args = table.startsWith("memory_insight") ? new Object[]{decisionId, decisionId} : new Object[]{decisionId};
+        return jdbc.queryForObject("select count(*) from " + table + " where " + condition, Long.class, args);
+    }
+
+    private long preferenceRows(UUID sourceDecisionId) {
+        return jdbc.queryForObject("select count(*) from preference_memories where source_decision_id = ?", Long.class, sourceDecisionId);
+    }
+
+    /** 결정 하나의 모든 종속 table에 행을 만들고 Resolution id를 돌려준다. */
+    private UUID seedAggregate(AppUserPrincipal owner, UUID id) {
         var option = UUID.randomUUID();
+        var criterion = UUID.randomUUID();
+        var constraint = UUID.randomUUID();
         var outcome = UUID.randomUUID();
+        var resolution = UUID.randomUUID();
         jdbc.update("insert into decision_options(id, decision_id, name) values (?, ?, '후보')", option, id);
+        jdbc.update("insert into criteria(id, decision_id, name, kind, direction, weight, active) values (?, ?, '가격', 'RATING_1_TO_5', 'NOT_APPLICABLE', 1, true)", criterion, id);
+        jdbc.update("insert into option_values(id, decision_id, option_id, criterion_id, rating, certainty) values (?, ?, ?, ?, 3, 'CONFIRMED')", UUID.randomUUID(), id, option, criterion);
+        jdbc.update("insert into decision_constraints(id, decision_id, name, kind, active) values (?, ?, '필수', 'MANUAL', true)", constraint, id);
+        jdbc.update("insert into constraint_results(id, decision_id, option_id, constraint_id, status) values (?, ?, ?, ?, 'PASS')", UUID.randomUUID(), id, option, constraint);
         jdbc.update("insert into outcome_check_ins(id, decision_id, satisfaction, expectation_status, created_at) values (?, ?, 4, 'MET', now())", outcome, id);
-        jdbc.update("insert into resolutions(id, decision_id, kind, selected_option_id, created_at) values (?, ?, 'CHOSEN', ?, now())", UUID.randomUUID(), id, option);
+        jdbc.update("insert into resolutions(id, decision_id, kind, selected_option_id, created_at) values (?, ?, 'CHOSEN', ?, now())", resolution, id, option);
         jdbc.update("insert into evaluations(id, decision_id, decision_version, input_snapshot, input_hash, algorithm_result, llm_status, created_at) values (?, ?, 0, '{}', 'fixture', '{}', 'PENDING', now())", UUID.randomUUID(), id);
         jdbc.update("insert into structure_runs(id, decision_id, decision_version, input_snapshot, status, created_at) values (?, ?, 0, '{}', 'PENDING', now())", UUID.randomUUID(), id);
         jdbc.update("insert into evidence_imports(id, decision_id, option_id, url, status, created_at, updated_at) values (?, ?, ?, 'https://example.com', 'PENDING', now(), now())", UUID.randomUUID(), id, option);
@@ -292,36 +394,14 @@ class DecisionApiIntegrationTest {
         for (var state : List.of("PROPOSED", "CONFIRMED", "DISMISSED")) {
             jdbc.update("insert into preference_memories(id, owner_user_id, statement, strength, status, confidence, source_decision_id, source_outcome_id, created_at, updated_at) values (?, ?, '기억', 1, ?, 'LOW', ?, ?, now(), now())", UUID.randomUUID(), owner.userId(), state, id, outcome);
         }
-        var catalogBefore = jdbc.queryForObject("select count(*) from catalog_products", Long.class);
-        var delete = org.springframework.test.web.servlet.request.MockMvcRequestBuilders.delete("/api/v1/decisions/{id}", id).param("expectedVersion", "0");
-        mvc.perform(delete.with(csrf())).andExpect(status().isUnauthorized());
-        mvc.perform(org.springframework.test.web.servlet.request.MockMvcRequestBuilders.delete("/api/v1/decisions/{id}", id)
-                .param("expectedVersion", "0").with(signedIn(owner))).andExpect(status().isForbidden());
-        mvc.perform(org.springframework.test.web.servlet.request.MockMvcRequestBuilders.delete("/api/v1/decisions/{id}", id)
-                .param("expectedVersion", "0").with(signedIn(createOtherUser())).with(csrf())).andExpect(status().isNotFound());
-        mvc.perform(org.springframework.test.web.servlet.request.MockMvcRequestBuilders.delete("/api/v1/decisions/{id}", id)
-                .param("expectedVersion", "99").with(signedIn(owner)).with(csrf())).andExpect(status().isConflict());
-        org.assertj.core.api.Assertions.assertThat(jdbc.queryForObject("select count(*) from decisions where id = ?", Long.class, id)).isEqualTo(1);
-        mvc.perform(org.springframework.test.web.servlet.request.MockMvcRequestBuilders.delete("/api/v1/decisions/{id}", id)
-                .param("expectedVersion", "0").with(signedIn(owner)).with(csrf())).andExpect(status().isNoContent());
-        mvc.perform(get("/api/v1/decisions/{id}", id).with(signedIn(owner))).andExpect(status().isNotFound());
-        org.assertj.core.api.Assertions.assertThat(jdbc.queryForObject("select count(*) from preference_memories where owner_user_id = ?", Long.class, owner.userId())).isEqualTo(3);
-        // 만료 전에는 유지하고 기한 경과 후 기존 cascade를 검증한다.
-        retention.purgeExpired(id, java.time.Instant.now());
-        org.assertj.core.api.Assertions.assertThat(jdbc.queryForObject("select count(*) from decisions where id = ?", Long.class, id)).isEqualTo(1);
-        jdbc.update("update decisions set deleted_at = now() - interval '31 days' where id = ?", id);
-        retention.purgeExpired(id, java.time.Instant.now());
-        for (var table : List.of("decision_options", "criteria", "option_values", "decision_constraints", "constraint_results", "resolutions", "outcome_check_ins", "evaluations", "structure_runs", "evidence_imports", "candidate_suggestions", "decision_questions", "product_discoveries", "outcome_reminders")) {
-            org.assertj.core.api.Assertions.assertThat(jdbc.queryForObject("select count(*) from " + table + " where decision_id = ?", Long.class, id)).as(table).isZero();
-        }
-        org.assertj.core.api.Assertions.assertThat(jdbc.queryForObject("select count(*) from preference_memories where owner_user_id = ?", Long.class, owner.userId())).isZero();
-        org.assertj.core.api.Assertions.assertThat(jdbc.queryForObject("select count(*) from catalog_products", Long.class)).isEqualTo(catalogBefore);
-        mvc.perform(get("/api/v1/decisions/{id}", keep).with(signedIn(owner))).andExpect(status().isOk());
-        mvc.perform(get("/api/v1/decisions/{id}", id).with(signedIn(owner))).andExpect(status().isNotFound());
-        mvc.perform(org.springframework.test.web.servlet.request.MockMvcRequestBuilders.delete("/api/v1/decisions/{id}", id)
-                .param("expectedVersion", "0").with(signedIn(owner)).with(csrf())).andExpect(status().isNotFound());
+        return resolution;
     }
 
+    private void seedInsight(UUID current, UUID source, UUID resolution) {
+        var input = UUID.randomUUID();
+        jdbc.update("insert into memory_insight_inputs(id, decision_id, source_decision_id, resolution_id, input_hash, snapshot, created_at) values (?, ?, ?, ?, 'fixture', '{}', now())", input, current, source, resolution);
+        jdbc.update("insert into memory_insights(id, decision_id, source_decision_id, resolution_id, input_hash, result, provider, model, prompt_version, schema_version, input_tokens, output_tokens, latency_ms, created_at, input_id) values (?, ?, ?, ?, 'fixture', '{}', 'fixture', 'fixture', 'fixture', 'fixture', 1, 1, 1, now(), ?)", UUID.randomUUID(), current, source, resolution, input);
+    }
 
     @Test
     void archiveTrashRestoreAndPersonalizationRespectOwnerVersionAndExpiry() throws Exception {
@@ -352,7 +432,13 @@ class DecisionApiIntegrationTest {
         assertPersonalizationCount(owner, 0);
         // 복구는 이전 보관 여부와 개인화 설정을 보존한다.
         mvc.perform(get("/api/v1/decisions/management").param("view", "ARCHIVE").with(signedIn(owner)))
+                .andExpect(jsonPath("$.items.length()").value(1))
+                .andExpect(jsonPath("$.items[0].id").value(id.toString()))
+                .andExpect(jsonPath("$.items[0].archivedAt").isNotEmpty())
+                .andExpect(jsonPath("$.items[0].deletedAt").value(org.hamcrest.Matchers.nullValue()))
                 .andExpect(jsonPath("$.items[0].personalizationEnabled").value(false));
+        mvc.perform(get("/api/v1/decisions/management").param("view", "TRASH").with(signedIn(owner)))
+                .andExpect(jsonPath("$.items.length()").value(0));
         changeRetention(owner, id, 4, "PERSONALIZATION_ON", 200);
         assertPersonalizationCount(owner, 1);
         mvc.perform(org.springframework.test.web.servlet.request.MockMvcRequestBuilders.delete("/api/v1/decisions/" + id)
@@ -383,6 +469,179 @@ class DecisionApiIntegrationTest {
         changeRetention(owner, id, 1, "PERSONALIZATION_ON", 200);
         mvc.perform(get("/api/v1/decisions/{id}", id).with(signedIn(owner)))
                 .andExpect(jsonPath("$.personalizationEnabled").value(true)).andExpect(jsonPath("$.version").value(2));
+    }
+
+    @Test
+    void retentionChangesReturnTheItemAndTrashedDecisionsMustBeRestoredFirst() throws Exception {
+        var owner = createOtherUser();
+        var id = seedDecision(owner, "보관과 복구", "CHOSEN", "EARBUDS");
+        retention(owner, id, 0, "ARCHIVE").andExpect(status().isOk())
+                .andExpect(jsonPath("$.id").value(id.toString())).andExpect(jsonPath("$.version").value(1))
+                .andExpect(jsonPath("$.title").value("보관과 복구")).andExpect(jsonPath("$.status").value("CHOSEN"))
+                .andExpect(jsonPath("$.archivedAt").isNotEmpty())
+                .andExpect(jsonPath("$.deletedAt").value(org.hamcrest.Matchers.nullValue()))
+                .andExpect(jsonPath("$.recoverableUntil").value(org.hamcrest.Matchers.nullValue()))
+                .andExpect(jsonPath("$.recoverable").value(false))
+                .andExpect(jsonPath("$.personalizationEnabled").value(true));
+        retention(owner, id, 1, "UNARCHIVE").andExpect(status().isOk())
+                .andExpect(jsonPath("$.version").value(2)).andExpect(jsonPath("$.archivedAt").value(org.hamcrest.Matchers.nullValue()));
+        management(owner, "ACTIVE", 0).andExpect(jsonPath("$.items[*].id").value(org.hamcrest.Matchers.contains(id.toString())));
+        management(owner, "ARCHIVE", 0).andExpect(jsonPath("$.items.length()").value(0));
+        // 휴지통이 아닌 결정은 복구할 수 없다.
+        retention(owner, id, 2, "RESTORE").andExpect(status().isConflict());
+        mvc.perform(deleteRequest(id, 2).with(signedIn(owner)).with(csrf())).andExpect(status().isNoContent());
+        for (var action : List.of("ARCHIVE", "UNARCHIVE", "PERSONALIZATION_ON", "PERSONALIZATION_OFF")) {
+            retention(owner, id, 3, action).andExpect(status().isNotFound());
+        }
+        var row = jdbc.queryForMap("select version, archived_at, deleted_at, personalization_enabled from decisions where id = ?", id);
+        org.assertj.core.api.Assertions.assertThat(row.get("version")).isEqualTo(3L);
+        org.assertj.core.api.Assertions.assertThat(row.get("archived_at")).isNull();
+        org.assertj.core.api.Assertions.assertThat(row.get("deleted_at")).isNotNull();
+        org.assertj.core.api.Assertions.assertThat(row.get("personalization_enabled")).isEqualTo(true);
+        // 기한 직전에는 복구할 수 있다. 서버 시계(Instant.now) 기준이므로 실행 지연만큼 60초 여유를 둔다.
+        jdbc.update("update decisions set deleted_at = ? where id = ?", java.sql.Timestamp.from(
+                Instant.now().minus(30, java.time.temporal.ChronoUnit.DAYS).plusSeconds(60)), id);
+        retention(owner, id, 3, "RESTORE").andExpect(status().isOk())
+                .andExpect(jsonPath("$.version").value(4))
+                .andExpect(jsonPath("$.deletedAt").value(org.hamcrest.Matchers.nullValue()))
+                .andExpect(jsonPath("$.recoverableUntil").value(org.hamcrest.Matchers.nullValue()))
+                .andExpect(jsonPath("$.recoverable").value(false));
+        mvc.perform(get("/api/v1/decisions/{id}", id).with(signedIn(owner))).andExpect(status().isOk());
+    }
+
+    @Test
+    void abandonedDecisionCanBeArchivedAndKeepsItsStatus() throws Exception {
+        // DEFERRED의 보관 허용 여부와 기존 호환 ARCHIVED 상태 이후의 동작은 아직 결정되지 않아 고정하지 않는다.
+        var owner = createOtherUser();
+        var abandoned = seedDecision(owner, "포기", "ABANDONED", "LAPTOP");
+        retention(owner, abandoned, 0, "ARCHIVE").andExpect(status().isOk()).andExpect(jsonPath("$.status").value("ABANDONED"));
+        org.assertj.core.api.Assertions.assertThat(jdbc.queryForObject("select archived_at is not null from decisions where id = ?", Boolean.class, abandoned)).isTrue();
+    }
+
+    @Test
+    void managementViewsSeparateActiveArchiveAndTrashAndDefaultListsExcludeBoth() throws Exception {
+        var owner = createOtherUser();
+        var active = seedDecision(owner, "진행 중", "DRAFT", "LAPTOP");
+        var archived = seedDecision(owner, "보관", "CHOSEN", "LAPTOP");
+        var archivedThenTrashed = seedDecision(owner, "보관 후 삭제", "CHOSEN", "LAPTOP");
+        var expired = seedDecision(owner, "기한 경과", "DRAFT", "LAPTOP");
+        retention(owner, archived, 0, "ARCHIVE").andExpect(status().isOk());
+        retention(owner, archivedThenTrashed, 0, "ARCHIVE").andExpect(status().isOk());
+        mvc.perform(deleteRequest(archivedThenTrashed, 1).with(signedIn(owner)).with(csrf())).andExpect(status().isNoContent());
+        mvc.perform(deleteRequest(expired, 0).with(signedIn(owner)).with(csrf())).andExpect(status().isNoContent());
+        jdbc.update("update decisions set deleted_at = now() - interval '31 days' where id = ?", expired);
+
+        management(owner, "ACTIVE", 0).andExpect(jsonPath("$.items[*].id").value(org.hamcrest.Matchers.contains(active.toString())))
+                .andExpect(jsonPath("$.page").value(0)).andExpect(jsonPath("$.hasNext").value(false));
+        management(owner, "ARCHIVE", 0).andExpect(jsonPath("$.items[*].id").value(org.hamcrest.Matchers.contains(archived.toString())));
+        var trash = json(management(owner, "TRASH", 0)).path("items");
+        var byId = new java.util.HashMap<String, tools.jackson.databind.JsonNode>();
+        trash.forEach(item -> byId.put(item.path("id").asText(), item));
+        org.assertj.core.api.Assertions.assertThat(byId.keySet()).containsExactlyInAnyOrder(archivedThenTrashed.toString(), expired.toString());
+        var recoverable = byId.get(archivedThenTrashed.toString());
+        org.assertj.core.api.Assertions.assertThat(Instant.parse(recoverable.path("recoverableUntil").asText()))
+                .isEqualTo(Instant.parse(recoverable.path("deletedAt").asText()).plus(30, java.time.temporal.ChronoUnit.DAYS));
+        org.assertj.core.api.Assertions.assertThat(recoverable.path("recoverable").asBoolean()).isTrue();
+        // 삭제 전 보관 여부는 휴지통에서도 유지한다.
+        org.assertj.core.api.Assertions.assertThat(recoverable.path("archivedAt").isNull()).isFalse();
+        org.assertj.core.api.Assertions.assertThat(byId.get(expired.toString()).path("recoverable").asBoolean()).isFalse();
+        var stranger = createOtherUser();
+        for (var view : List.of("ACTIVE", "ARCHIVE", "TRASH")) {
+            management(stranger, view, 0).andExpect(jsonPath("$.items.length()").value(0)).andExpect(jsonPath("$.hasNext").value(false));
+        }
+        // 기본 목록·건수·전체 선택은 보관함과 휴지통을 제외한다.
+        mvc.perform(get("/api/v1/decisions").with(signedIn(owner)))
+                .andExpect(jsonPath("$.totalElements").value(1)).andExpect(jsonPath("$.items[0].id").value(active.toString()));
+        mvc.perform(get("/api/v1/decisions/counts").with(signedIn(owner)))
+                .andExpect(jsonPath("$[?(@.status == 'DRAFT')].count").value(org.hamcrest.Matchers.contains(1)))
+                .andExpect(jsonPath("$[?(@.status == 'CHOSEN')].count").value(org.hamcrest.Matchers.contains(0)));
+        mvc.perform(get("/api/v1/decisions/selection").with(signedIn(owner)))
+                .andExpect(jsonPath("$[*].id").value(org.hamcrest.Matchers.contains(active.toString())));
+    }
+
+    @Test
+    void managementPagesTenItemsByLatestUpdate() throws Exception {
+        var owner = createOtherUser();
+        var ids = new java.util.ArrayList<UUID>();
+        for (int i = 0; i < 11; i++) {
+            var id = seedDecision(owner, "관리 " + i, "DRAFT", "LAPTOP");
+            jdbc.update("update decisions set updated_at = ? where id = ?", java.sql.Timestamp.from(Instant.parse("2026-02-01T00:00:00Z").plusSeconds(i)), id);
+            ids.add(id);
+        }
+        var first = json(management(owner, "ACTIVE", 0).andExpect(jsonPath("$.items.length()").value(10))
+                .andExpect(jsonPath("$.hasNext").value(true)).andExpect(jsonPath("$.page").value(0))).path("items");
+        org.assertj.core.api.Assertions.assertThat(first.get(0).path("id").asText()).isEqualTo(ids.get(10).toString());
+        org.assertj.core.api.Assertions.assertThat(first.get(9).path("id").asText()).isEqualTo(ids.get(1).toString());
+        management(owner, "ACTIVE", 1).andExpect(jsonPath("$.items[*].id").value(org.hamcrest.Matchers.contains(ids.getFirst().toString())))
+                .andExpect(jsonPath("$.hasNext").value(false)).andExpect(jsonPath("$.page").value(1));
+    }
+
+    @Test
+    void managementAndRetentionRequestsAreValidated() throws Exception {
+        var owner = createOtherUser();
+        var id = seedDecision(owner, "검증", "CHOSEN", "LAPTOP");
+        mvc.perform(get("/api/v1/decisions/management").with(signedIn(owner))).andExpect(status().isBadRequest());
+        mvc.perform(get("/api/v1/decisions/management").param("view", "DELETED").with(signedIn(owner))).andExpect(status().isBadRequest());
+        for (var page : List.of("-1", "1000001", "x")) {
+            mvc.perform(get("/api/v1/decisions/management").param("view", "ACTIVE").param("page", page).with(signedIn(owner)))
+                    .andExpect(status().isBadRequest());
+        }
+        mvc.perform(get("/api/v1/decisions/management").param("view", "ACTIVE").param("page", "1000000").with(signedIn(owner)))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.items.length()").value(0));
+        mvc.perform(get("/api/v1/decisions/management").param("view", "ACTIVE")).andExpect(status().isUnauthorized());
+        var endpoint = "/api/v1/decisions/" + id + "/retention";
+        for (var body : List.of("{\"expectedVersion\":0}", "{\"expectedVersion\":-1,\"action\":\"ARCHIVE\"}",
+                "{\"expectedVersion\":0,\"action\":\"DELETE\"}")) {
+            mvc.perform(org.springframework.test.web.servlet.request.MockMvcRequestBuilders.patch(endpoint).with(signedIn(owner)).with(csrf())
+                    .contentType(MediaType.APPLICATION_JSON).content(body)).andExpect(status().isBadRequest());
+        }
+        var valid = "{\"expectedVersion\":0,\"action\":\"ARCHIVE\"}";
+        mvc.perform(org.springframework.test.web.servlet.request.MockMvcRequestBuilders.patch(endpoint).with(signedIn(owner))
+                .contentType(MediaType.APPLICATION_JSON).content(valid)).andExpect(status().isForbidden());
+        mvc.perform(org.springframework.test.web.servlet.request.MockMvcRequestBuilders.patch(endpoint).with(csrf())
+                .contentType(MediaType.APPLICATION_JSON).content(valid)).andExpect(status().isUnauthorized());
+        org.assertj.core.api.Assertions.assertThat(jdbc.queryForObject("select version from decisions where id = ?", Long.class, id)).isZero();
+    }
+
+    @Test
+    void revisionStartLeavesRemindersAndArchiveUntouchedWhenRejectedAndUnarchivesWhenAccepted() throws Exception {
+        var owner = createOtherUser();
+        var created = guided(owner, "EARBUDS", "보관 후 재검토");
+        var id = UUID.fromString(created.path("id").asText());
+        resolve(owner, id, "CHOSEN", created.path("options").get(0).path("id").asText());
+        var reminder = reminderRepository.saveAndFlush(new com.decisionassistant.notification.OutcomeReminder(id,
+                Instant.now().plusSeconds(3600), com.decisionassistant.notification.OutcomeReminder.Channel.EMAIL, Instant.now()));
+        retention(owner, id, read(owner, id).path("version").asLong(), "ARCHIVE").andExpect(status().isOk());
+        var version = read(owner, id).path("version").asLong();
+        mvc.perform(post("/api/v1/decisions/{id}/revisions", id).with(signedIn(owner)).with(csrf()).contentType(MediaType.APPLICATION_JSON)
+                .content("{\"mode\":\"RECONSIDERATION\",\"expectedVersion\":%d,\"notPurchased\":false}".formatted(version)))
+                .andExpect(status().isConflict());
+        org.assertj.core.api.Assertions.assertThat(reminderRepository.findById(reminder.id()).orElseThrow().status())
+                .isEqualTo(com.decisionassistant.notification.OutcomeReminder.Status.PENDING);
+        org.assertj.core.api.Assertions.assertThat(jdbc.queryForObject("select archived_at is not null from decisions where id = ?", Boolean.class, id)).isTrue();
+        mvc.perform(post("/api/v1/decisions/{id}/revisions", id).with(signedIn(owner)).with(csrf()).contentType(MediaType.APPLICATION_JSON)
+                .content("{\"mode\":\"RECONSIDERATION\",\"expectedVersion\":%d,\"notPurchased\":true}".formatted(version)))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.status").value("DRAFT"))
+                .andExpect(jsonPath("$.editMode").value("RECONSIDERATION"));
+        org.assertj.core.api.Assertions.assertThat(reminderRepository.findById(reminder.id()).orElseThrow().status())
+                .isEqualTo(com.decisionassistant.notification.OutcomeReminder.Status.SKIPPED);
+        org.assertj.core.api.Assertions.assertThat(jdbc.queryForObject("select archived_at is null from decisions where id = ?", Boolean.class, id)).isTrue();
+        management(owner, "ACTIVE", 0).andExpect(jsonPath("$.items[*].id").value(org.hamcrest.Matchers.contains(id.toString())));
+    }
+
+    private org.springframework.test.web.servlet.ResultActions retention(AppUserPrincipal owner, UUID id, long version, String action) throws Exception {
+        return mvc.perform(org.springframework.test.web.servlet.request.MockMvcRequestBuilders.patch("/api/v1/decisions/{id}/retention", id)
+                .with(signedIn(owner)).with(csrf()).contentType(MediaType.APPLICATION_JSON)
+                .content("{\"expectedVersion\":" + version + ",\"action\":\"" + action + "\"}"));
+    }
+
+    private org.springframework.test.web.servlet.ResultActions management(AppUserPrincipal owner, String view, int page) throws Exception {
+        return mvc.perform(get("/api/v1/decisions/management").param("view", view).param("page", Integer.toString(page))
+                .with(signedIn(owner))).andExpect(status().isOk());
+    }
+
+    private tools.jackson.databind.JsonNode json(org.springframework.test.web.servlet.ResultActions result) throws Exception {
+        return mapper.readTree(result.andReturn().getResponse().getContentAsString());
     }
 
     private void assertPersonalizationCount(AppUserPrincipal owner, int expected) {
@@ -621,11 +880,19 @@ class DecisionApiIntegrationTest {
                 .andExpect(status().isOk()).andExpect(jsonPath("$.comparison.options[0].checks[0].status").value("MEETS"))
                 .andExpect(jsonPath("$.comparison.options[0].checks[1].status").value("UNKNOWN"))
                 .andReturn().getResponse().getContentAsString());
+        // 직접 확인도 최신 version에서만 기록한다.
+        mvc.perform(put("/api/v1/decisions/{id}/comparison/confirmation", id).with(signedIn()).with(csrf())
+                .contentType(MediaType.APPLICATION_JSON).content("""
+                {"expectedVersion":%s,"optionId":"%s","feature":"iOS","supported":true}
+                """.formatted(changed.path("version"), optionId)))
+                .andExpect(status().isConflict());
         mvc.perform(post("/api/v1/decisions/{id}/resolutions", id).with(signedIn()).with(csrf())
                 .contentType(MediaType.APPLICATION_JSON).content("""
                 {"kind":"DEFERRED","rationale":"iOS 확인 대기","expectedVersion":%s}
                 """.formatted(confirmed.path("version"))))
-                .andExpect(status().isCreated()).andExpect(jsonPath("$.comparisonSnapshot.comparison.options[0].checks[1].status").value("UNKNOWN"));
+                .andExpect(status().isCreated()).andExpect(jsonPath("$.comparisonSnapshot.comparison.options[0].checks[1].status").value("UNKNOWN"))
+                .andExpect(jsonPath("$.comparisonSnapshot.schemaVersion").value("comparison-v2"))
+                .andExpect(jsonPath("$.comparisonSnapshot.capturedAt").isNotEmpty());
         startRevision(id, "RECONSIDERATION", readDecision(id).path("version").asLong());
         var reopened = mapper.readTree(mvc.perform(get("/api/v1/decisions/{id}", id).with(signedIn()))
                 .andExpect(status().isOk()).andExpect(jsonPath("$.comparison.confirmations[0].note").value("설명서에서 직접 확인"))
@@ -683,18 +950,25 @@ class DecisionApiIntegrationTest {
                 .andExpect(status().isOk()).andExpect(jsonPath("$.status").value("CHOSEN"))
                 .andExpect(jsonPath("$.title").value(created.path("title").asText()));
         var next = revisionFixture(); var nextId = next.path("id").asText();
+        // 공유 사용자의 다른 기록과 섞이지 않도록 이 결정의 항목을 id로 찾는다.
         mvc.perform(get("/api/v1/decisions/{id}/memories", nextId).with(signedIn()))
-                .andExpect(status().isOk()).andExpect(jsonPath("$[0].reasonIds[0]").value("budget"));
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$[?(@.decisionId == '%s')].reasonIds".formatted(id)).value(org.hamcrest.Matchers.contains(List.of("budget", "features"))))
+                .andExpect(jsonPath("$[?(@.decisionId == '%s')].primaryReasonId".formatted(id)).value(org.hamcrest.Matchers.contains("budget")));
         mvc.perform(get("/api/v1/decisions/{id}/memories", nextId).with(signedIn(createOtherUser())))
                 .andExpect(status().isNotFound());
         jdbc.update("update decisions set personalization_enabled = false where id = ?", UUID.fromString(id));
         var excluded = mvc.perform(get("/api/v1/decisions/{id}/memories", nextId).with(signedIn()))
                 .andExpect(status().isOk()).andReturn().getResponse().getContentAsString();
-        org.assertj.core.api.Assertions.assertThat(excluded).doesNotContain(id);
+        org.assertj.core.api.Assertions.assertThat(mapper.readTree(excluded).findValuesAsString("decisionId")).doesNotContain(id);
         jdbc.update("update decisions set personalization_enabled = true, deleted_at = now() where id = ?", UUID.fromString(id));
         var deleted = mvc.perform(get("/api/v1/decisions/{id}/memories", nextId).with(signedIn()))
                 .andExpect(status().isOk()).andReturn().getResponse().getContentAsString();
-        org.assertj.core.api.Assertions.assertThat(deleted).doesNotContain(id);
+        org.assertj.core.api.Assertions.assertThat(mapper.readTree(deleted).findValuesAsString("decisionId")).doesNotContain(id);
+        jdbc.update("update decisions set deleted_at = null where id = ?", UUID.fromString(id));
+        // 제외 조건을 되돌리면 다시 포함된다(위 제외 단언이 다른 이유로 통과하지 않았음을 확인).
+        org.assertj.core.api.Assertions.assertThat(mapper.readTree(mvc.perform(get("/api/v1/decisions/{id}/memories", nextId).with(signedIn()))
+                .andReturn().getResponse().getContentAsString()).findValuesAsString("decisionId")).contains(id);
         jdbc.update("update decisions set deleted_at = null where id = ?", UUID.fromString(id));
         var beforePurchase = readDecision(id);
         mvc.perform(put("/api/v1/decisions/{id}/purchase", id).with(signedIn()).with(csrf())
@@ -764,66 +1038,10 @@ class DecisionApiIntegrationTest {
 
     @Test
     void savesCompleteDraftAndCreatesReproducibleAlgorithmEvaluation() throws Exception {
-        var created = mapper.readTree(mvc.perform(post("/api/v1/decisions").with(signedIn()).with(csrf())
-                        .contentType(MediaType.APPLICATION_JSON)
-                        .content("""
-                                {"title":"개발용 노트북", "templateKey":"LAPTOP"}
-                                """))
-                .andExpect(status().isCreated())
-                .andReturn().getResponse().getContentAsString());
-        var decisionId = created.get("id").asText();
-
         var firstOptionId = UUID.randomUUID().toString();
         var secondOptionId = UUID.randomUUID().toString();
-        var options = mapper.createArrayNode();
-        options.add(option(firstOptionId, "Option A"));
-        options.add(option(secondOptionId, "Option B"));
-
-        var criteria = (tools.jackson.databind.node.ArrayNode) created.get("criteria");
-        for (var criterion : criteria) {
-            if ("NUMERIC_UTILITY".equals(criterion.get("kind").asText())) {
-                var node = (tools.jackson.databind.node.ObjectNode) criterion;
-                if ("LOWER_BETTER".equals(criterion.get("direction").asText())) {
-                    node.put("worstAnchor", 100).put("bestAnchor", 0);
-                } else {
-                    node.put("worstAnchor", 0).put("bestAnchor", 100);
-                }
-            }
-        }
-        var values = mapper.createArrayNode();
-        for (var optionId : new String[]{firstOptionId, secondOptionId}) {
-            for (var criterion : criteria) {
-                var value = mapper.createObjectNode()
-                        .put("optionId", optionId)
-                        .put("criterionId", criterion.get("id").asText())
-                        .put("certainty", optionId.equals(firstOptionId) ? "CONFIRMED" : "ESTIMATED");
-                if ("NUMERIC_UTILITY".equals(criterion.get("kind").asText())) {
-                    value.put("numericValue", optionId.equals(firstOptionId) ? 60 : 80);
-                } else {
-                    value.put("rating", optionId.equals(firstOptionId) ? 3 : 5);
-                }
-                values.add(value);
-            }
-        }
-        var constraints = (tools.jackson.databind.node.ArrayNode) created.get("constraints");
-        constraints.forEach(node -> ((tools.jackson.databind.node.ObjectNode) node).put("active", false));
-
-        var draft = mapper.createObjectNode()
-                .put("expectedVersion", 0)
-                .put("title", "개발용 노트북");
-        draft.set("context", created.get("context"));
-        draft.set("options", options);
-        draft.set("criteria", criteria);
-        draft.set("values", values);
-        draft.set("constraints", constraints);
-        draft.set("constraintResults", mapper.createArrayNode());
-
-        var updated = mapper.readTree(mvc.perform(put("/api/v1/decisions/{id}/draft", decisionId).with(signedIn()).with(csrf())
-                        .contentType(MediaType.APPLICATION_JSON)
-                        .content(mapper.writeValueAsString(draft)))
-                .andExpect(status().isOk())
-                .andExpect(jsonPath("$.version").value(1))
-                .andReturn().getResponse().getContentAsString());
+        var updated = laptopReadyForEvaluation(TEST_USER, firstOptionId, secondOptionId);
+        var decisionId = updated.get("id").asText();
 
         var evaluation = mapper.readTree(mvc.perform(post("/api/v1/decisions/{id}/evaluations", decisionId)
                         .with(signedIn()).with(csrf())
@@ -992,6 +1210,22 @@ class DecisionApiIntegrationTest {
                                 {"satisfaction":3,"expectationStatus":"MET"}
                                 """))
                 .andExpect(status().isNotFound());
+        // 완료 이후 경로도 다른 사용자에게는 존재 여부를 드러내지 않는다.
+        var resolution = resolve(TEST_USER, decisionId, "ABANDONED", null).path("id").asText();
+        var version = readDecision(decisionId).path("version").asLong();
+        for (var request : List.of(
+                put("/api/v1/decisions/{id}/purchase", decisionId).content("{\"expectedVersion\":%d,\"resolutionId\":\"%s\",\"status\":\"PLANNED\"}".formatted(version, resolution)),
+                post("/api/v1/decisions/{id}/revisions", decisionId).content("{\"mode\":\"RECONSIDERATION\",\"expectedVersion\":%d,\"notPurchased\":true}".formatted(version)),
+                post("/api/v1/decisions/{id}/revisions/cancel", decisionId).content("{\"expectedVersion\":%d}".formatted(version)),
+                org.springframework.test.web.servlet.request.MockMvcRequestBuilders.patch("/api/v1/decisions/{id}/values/{value}/verification", decisionId, UUID.randomUUID()).content("{\"rating\":3}"),
+                org.springframework.test.web.servlet.request.MockMvcRequestBuilders.patch("/api/v1/decisions/{id}/retention", decisionId).content("{\"expectedVersion\":%d,\"action\":\"ARCHIVE\"}".formatted(version)))) {
+            mvc.perform(request.with(signedIn(other)).with(csrf()).contentType(MediaType.APPLICATION_JSON)).andExpect(status().isNotFound());
+        }
+        mvc.perform(get("/api/v1/decisions/{id}/memories", decisionId).with(signedIn(other))).andExpect(status().isNotFound());
+        var after = readDecision(decisionId);
+        org.assertj.core.api.Assertions.assertThat(after.path("version").asLong()).isEqualTo(version);
+        org.assertj.core.api.Assertions.assertThat(after.path("status").asText()).isEqualTo("ABANDONED");
+        org.assertj.core.api.Assertions.assertThat(jdbc.queryForObject("select archived_at is null from decisions where id = ?", Boolean.class, UUID.fromString(decisionId))).isTrue();
     }
 
     @Test
@@ -1032,6 +1266,419 @@ class DecisionApiIntegrationTest {
         org.assertj.core.api.Assertions.assertThat(titles).containsExactly(
                 "가 내가 정한 이어폰", "나 새 노트북", "하 출퇴근용 무선 이어폰", "하 출퇴근용 무선 이어폰", "하 출퇴근용 무선 이어폰",
                 "하 출퇴근용 무선 이어폰", "하 출퇴근용 무선 이어폰");
+    }
+
+    @Test
+    void draftUpdateRejectsStaleCompletedAndInconsistentInputWithoutPartialWrites() throws Exception {
+        var owner = createOtherUser();
+        var created = createTitled(owner, "초안 검증", "LAPTOP");
+        var id = created.path("id").asText();
+        var base = draftOf(created);
+        base.withArray("options").add(option(UUID.randomUUID().toString(), "기존 후보"));
+        saveDraft(owner, id, base).andExpect(status().isOk()).andExpect(jsonPath("$.version").value(1));
+        var saved = read(owner, id);
+
+        var stale = draftOf(saved).put("expectedVersion", 0).put("title", "늦게 도착한 제목");
+        saveDraft(owner, id, stale).andExpect(status().isConflict());
+        // 다른 자기 결정의 Option을 참조한 값은 같은 요청의 제목·후보 변경과 함께 거절된다.
+        var other = createTitled(owner, "다른 결정", "LAPTOP");
+        var otherDraft = draftOf(other);
+        var foreignOption = UUID.randomUUID().toString();
+        otherDraft.withArray("options").add(option(foreignOption, "다른 결정의 후보"));
+        saveDraft(owner, other.path("id").asText(), otherDraft).andExpect(status().isOk());
+        var broken = draftOf(saved).put("title", "반영되면 안 되는 제목");
+        broken.withArray("options").add(option(UUID.randomUUID().toString(), "반영되면 안 되는 후보"));
+        broken.withArray("values").add(mapper.createObjectNode().put("optionId", foreignOption)
+                .put("criterionId", saved.path("criteria").get(5).path("id").asText()).put("rating", 3).put("certainty", "CONFIRMED"));
+        saveDraft(owner, id, broken).andExpect(status().isUnprocessableEntity())
+                .andExpect(jsonPath("$.violations").value(org.hamcrest.Matchers.contains("OptionValue가 현재 Option/Criterion을 참조해야 합니다.")));
+        var unchanged = read(owner, id);
+        org.assertj.core.api.Assertions.assertThat(unchanged.path("title").asText()).isEqualTo("초안 검증");
+        org.assertj.core.api.Assertions.assertThat(unchanged.path("version").asLong()).isEqualTo(1);
+        org.assertj.core.api.Assertions.assertThat(unchanged.path("options")).isEqualTo(saved.path("options"));
+        org.assertj.core.api.Assertions.assertThat(jdbc.queryForObject("select count(*) from decision_options where decision_id = ?", Long.class, UUID.fromString(id))).isEqualTo(1);
+
+        resolve(owner, id, "ABANDONED", null);
+        var completed = read(owner, id);
+        saveDraft(owner, id, draftOf(completed).put("title", "완료 후 직접 수정")).andExpect(status().isConflict());
+        org.assertj.core.api.Assertions.assertThat(read(owner, id).path("title").asText()).isEqualTo("초안 검증");
+    }
+
+    @Test
+    void replacingAValueOfTheSameOptionAndCriterionWithANewIdKeepsOneValue() throws Exception {
+        var owner = createOtherUser();
+        var created = createTitled(owner, "값 교체", "LAPTOP");
+        var id = created.path("id").asText();
+        var draft = draftOf(created);
+        var optionId = UUID.randomUUID().toString();
+        var criterionId = created.path("criteria").get(5).path("id").asText();
+        draft.withArray("options").add(option(optionId, "후보"));
+        draft.withArray("values").add(mapper.createObjectNode().put("optionId", optionId).put("criterionId", criterionId)
+                .put("rating", 2).put("certainty", "ESTIMATED"));
+        var manual = java.util.stream.StreamSupport.stream(created.path("constraints").spliterator(), false)
+                .filter(c -> c.path("kind").asText().equals("MANUAL")).findFirst().orElseThrow().path("id").asText();
+        draft.withArray("constraintResults").add(mapper.createObjectNode().put("optionId", optionId).put("constraintId", manual).put("status", "FAIL"));
+        var saved = json(saveDraft(owner, id, draft).andExpect(status().isOk()));
+        // 클라이언트가 값을 지웠다가 같은 조합으로 다시 만든 경우: 이전 id는 빠지고 id 없는 새 값이 온다.
+        var replaced = draftOf(saved);
+        var value = (tools.jackson.databind.node.ObjectNode) replaced.withArray("values").get(0);
+        value.remove("id");
+        value.put("rating", 5);
+        var result = (tools.jackson.databind.node.ObjectNode) replaced.withArray("constraintResults").get(0);
+        result.remove("id");
+        result.put("status", "PASS");
+        var after = json(saveDraft(owner, id, replaced).andExpect(status().isOk())
+                .andExpect(jsonPath("$.values.length()").value(1)).andExpect(jsonPath("$.values[0].rating").value(5))
+                .andExpect(jsonPath("$.constraintResults.length()").value(1)).andExpect(jsonPath("$.constraintResults[0].status").value("PASS")));
+        org.assertj.core.api.Assertions.assertThat(after.path("values").get(0).path("id")).isNotEqualTo(saved.path("values").get(0).path("id"));
+        org.assertj.core.api.Assertions.assertThat(after.path("version").asLong()).isEqualTo(saved.path("version").asLong() + 1);
+        org.assertj.core.api.Assertions.assertThat(jdbc.queryForObject("select count(*) from option_values where decision_id = ?", Long.class, UUID.fromString(id))).isEqualTo(1);
+    }
+
+    @Test
+    void chosenResolutionMustSelectAnOptionOfTheSameDecision() throws Exception {
+        var owner = createOtherUser();
+        var target = guided(owner, "EARBUDS", "완료 검증");
+        var other = guided(owner, "EARBUDS", "다른 결정");
+        var id = UUID.fromString(target.path("id").asText());
+        var body = mapper.createObjectNode().put("kind", "CHOSEN").put("expectedVersion", target.path("version").asLong())
+                .put("selectedOptionId", other.path("options").get(0).path("id").asText());
+        mvc.perform(post("/api/v1/decisions/{id}/resolutions", id).with(signedIn(owner)).with(csrf())
+                        .contentType(MediaType.APPLICATION_JSON).content(mapper.writeValueAsString(body)))
+                .andExpect(status().isUnprocessableEntity())
+                .andExpect(jsonPath("$.violations[0]").value("CHOSEN resolution에는 Decision의 selectedOptionId가 필요합니다."));
+        mvc.perform(post("/api/v1/decisions/{id}/resolutions", id).with(signedIn(owner)).with(csrf())
+                        .contentType(MediaType.APPLICATION_JSON).content(mapper.writeValueAsString(body.put("expectedVersion", 7))))
+                .andExpect(status().isConflict());
+        org.assertj.core.api.Assertions.assertThat(jdbc.queryForObject("select count(*) from resolutions where decision_id = ?", Long.class, id)).isZero();
+        org.assertj.core.api.Assertions.assertThat(read(owner, id).path("status").asText()).isEqualTo("DRAFT");
+    }
+
+    @Test
+    void valueVerificationConfirmsOrDisputesOnlyTheOwnersEditableValues() throws Exception {
+        var owner = createOtherUser();
+        var created = createTitled(owner, "값 확인", "LAPTOP");
+        var id = created.path("id").asText();
+        var draft = draftOf(created);
+        var optionId = UUID.randomUUID().toString();
+        draft.withArray("options").add(option(optionId, "수집 후보"));
+        draft.withArray("values").add(mapper.createObjectNode().put("optionId", optionId)
+                .put("criterionId", created.path("criteria").get(5).path("id").asText()).put("rating", 2).put("certainty", "ESTIMATED")
+                .put("origin", "WEB_EXTRACTED").put("verificationStatus", "UNREVIEWED"));
+        var valueId = json(saveDraft(owner, id, draft).andExpect(status().isOk())
+                .andExpect(jsonPath("$.values[0].origin").value("WEB_EXTRACTED"))).path("values").get(0).path("id").asText();
+        verifyValue(createOtherUser(), id, valueId, "{\"rating\":4}").andExpect(status().isNotFound());
+        verifyValue(owner, id, UUID.randomUUID().toString(), "{\"rating\":4}").andExpect(status().isNotFound());
+        verifyValue(owner, id, valueId, "{\"rating\":6}").andExpect(status().isBadRequest());
+        org.assertj.core.api.Assertions.assertThat(jdbc.queryForObject("select verification_status from option_values where id = ?", String.class, UUID.fromString(valueId))).isEqualTo("UNREVIEWED");
+        verifyValue(owner, id, valueId, "{\"rating\":4}").andExpect(status().isOk())
+                .andExpect(jsonPath("$.values[0].rating").value(4)).andExpect(jsonPath("$.values[0].certainty").value("CONFIRMED"))
+                .andExpect(jsonPath("$.values[0].origin").value("WEB_EXTRACTED"))
+                .andExpect(jsonPath("$.values[0].verificationStatus").value("CONFIRMED"));
+        verifyValue(owner, id, valueId, "{\"disputed\":true}").andExpect(status().isOk())
+                .andExpect(jsonPath("$.values[0].rating").value(4)).andExpect(jsonPath("$.values[0].verificationStatus").value("DISPUTED"));
+        org.assertj.core.api.Assertions.assertThat(jdbc.queryForObject("select verification_status from option_values where id = ?", String.class, UUID.fromString(valueId))).isEqualTo("DISPUTED");
+        resolve(owner, id, "ABANDONED", null);
+        verifyValue(owner, id, valueId, "{\"rating\":5}").andExpect(status().isConflict());
+        org.assertj.core.api.Assertions.assertThat(jdbc.queryForObject("select rating from option_values where id = ?", Integer.class, UUID.fromString(valueId))).isEqualTo(4);
+    }
+
+    @Test
+    void comparisonSettingsApplyOnlyToEarbudsDecisions() throws Exception {
+        var owner = createOtherUser();
+        var laptop = createTitled(owner, "노트북", "LAPTOP");
+        mvc.perform(put("/api/v1/decisions/{id}/comparison", laptop.path("id").asText()).with(signedIn(owner)).with(csrf())
+                        .contentType(MediaType.APPLICATION_JSON).content("""
+                        {"expectedVersion":0,"settings":{"ancRequired":false,"focus":"가격","deferredOptionIds":[]}}
+                        """))
+                .andExpect(status().isUnprocessableEntity());
+        org.assertj.core.api.Assertions.assertThat(read(owner, laptop.path("id").asText()).path("version").asLong()).isZero();
+    }
+
+    @Test
+    void memoriesListOnlyTheOwnersRecentValidRecordsOfTheSameCategory() throws Exception {
+        var owner = createOtherUser();
+        var past = new java.util.ArrayList<UUID>();
+        var resolutions = new java.util.ArrayList<String>();
+        for (int i = 0; i < 4; i++) {
+            var created = guided(owner, "EARBUDS", "과거 이어폰 " + i);
+            var id = UUID.fromString(created.path("id").asText());
+            jdbc.update("update decisions set context_notes = '개인 메모 " + i + "' where id = ?", id);
+            var resolution = i % 2 == 0 ? resolve(owner, id, "CHOSEN", created.path("options").get(1).path("id").asText())
+                    : resolve(owner, id, "ABANDONED", null);
+            jdbc.update("update resolutions set created_at = ? where id = ?",
+                    java.sql.Timestamp.from(Instant.parse("2026-03-01T00:00:00Z").plus(i, java.time.temporal.ChronoUnit.DAYS)),
+                    UUID.fromString(resolution.path("id").asText()));
+            past.add(id); resolutions.add(resolution.path("id").asText());
+        }
+        // 다른 제품군과 다른 소유자의 기록은 참고 대상이 아니다.
+        var laptop = guided(owner, "LAPTOP", "노트북 기록");
+        resolve(owner, laptop.path("id").asText(), "ABANDONED", null);
+        var stranger = createOtherUser();
+        var foreign = guided(stranger, "EARBUDS", "다른 사람 기록");
+        resolve(stranger, foreign.path("id").asText(), "ABANDONED", null);
+        // 원본 제목을 나중에 바꿔도 당시 고정본의 제목을 쓴다.
+        jdbc.update("update decisions set title = '나중에 바뀐 제목' where id = ?", past.get(2));
+        for (int i = 0; i < 3; i++) {
+            mvc.perform(post("/api/v1/decisions/{id}/outcome-check-ins", past.get(2)).with(signedIn(owner)).with(csrf())
+                    .contentType(MediaType.APPLICATION_JSON).content("{\"satisfaction\":%d,\"expectationStatus\":\"MET\"}".formatted(i + 2)))
+                    .andExpect(status().isCreated());
+        }
+        var current = guided(owner, "EARBUDS", "새 이어폰").path("id").asText();
+
+        var memories = json(mvc.perform(get("/api/v1/decisions/{id}/memories", current).with(signedIn(owner))).andExpect(status().isOk()));
+        org.assertj.core.api.Assertions.assertThat(memories).hasSize(3);
+        org.assertj.core.api.Assertions.assertThat(topLevel(memories, "resolutionId"))
+                .containsExactly(resolutions.get(3), resolutions.get(2), resolutions.get(1));
+        var chosen = memories.get(1);
+        org.assertj.core.api.Assertions.assertThat(chosen.path("decisionId").asText()).isEqualTo(past.get(2).toString());
+        org.assertj.core.api.Assertions.assertThat(chosen.path("title").asText()).isEqualTo("과거 이어폰 2");
+        org.assertj.core.api.Assertions.assertThat(chosen.path("kind").asText()).isEqualTo("CHOSEN");
+        org.assertj.core.api.Assertions.assertThat(chosen.path("selectedName").asText()).isEqualTo("Beta");
+        org.assertj.core.api.Assertions.assertThat(chosen.path("decidedAt").asText()).isEqualTo("2026-03-03T00:00:00Z");
+        org.assertj.core.api.Assertions.assertThat(chosen.path("outcomes")).hasSize(2);
+        org.assertj.core.api.Assertions.assertThat(chosen.path("outcomes").get(0).path("satisfaction").asInt()).isEqualTo(4);
+        org.assertj.core.api.Assertions.assertThat(memories.get(0).path("selectedName").isNull()).isTrue();
+        // 당시 Context의 메모는 응답(그리고 AI 해석 입력)에 넣지 않는다.
+        memories.forEach(memory -> {
+            org.assertj.core.api.Assertions.assertThat(memory.path("context").path("notes").isNull()).isTrue();
+            org.assertj.core.api.Assertions.assertThat(memory.path("context").path("currency").asText()).isEqualTo("KRW");
+        });
+        org.assertj.core.api.Assertions.assertThat(memories.toString()).doesNotContain("개인 메모");
+
+        // 보관은 제외 사유가 아니다. 활용 해제와 휴지통은 제외한다.
+        retention(owner, past.get(3), read(owner, past.get(3)).path("version").asLong(), "ARCHIVE").andExpect(status().isOk());
+        retention(owner, past.get(2), read(owner, past.get(2)).path("version").asLong(), "PERSONALIZATION_OFF").andExpect(status().isOk());
+        mvc.perform(deleteRequest(past.get(1), read(owner, past.get(1)).path("version").asLong()).with(signedIn(owner)).with(csrf()))
+                .andExpect(status().isNoContent());
+        memories = json(mvc.perform(get("/api/v1/decisions/{id}/memories", current).with(signedIn(owner))).andExpect(status().isOk()));
+        org.assertj.core.api.Assertions.assertThat(topLevel(memories, "resolutionId")).containsExactly(resolutions.get(3), resolutions.getFirst());
+
+        mvc.perform(get("/api/v1/decisions/{id}/memories", current).with(signedIn(stranger))).andExpect(status().isNotFound());
+        mvc.perform(deleteRequest(UUID.fromString(current), read(owner, current).path("version").asLong()).with(signedIn(owner)).with(csrf()))
+                .andExpect(status().isNoContent());
+        mvc.perform(get("/api/v1/decisions/{id}/memories", current).with(signedIn(owner))).andExpect(status().isNotFound());
+    }
+
+    @Test
+    void memoriesExcludeARecordUnderCorrectionAndItsSupersededResolution() throws Exception {
+        var owner = createOtherUser();
+        var created = guided(owner, "EARBUDS", "정정할 기록");
+        var source = created.path("id").asText();
+        var first = resolve(owner, source, "CHOSEN", created.path("options").get(0).path("id").asText()).path("id").asText();
+        var current = guided(owner, "EARBUDS", "현재 결정").path("id").asText();
+        var url = "/api/v1/decisions/" + current + "/memories";
+
+        startRevision(owner, source, "RECONSIDERATION");
+        mvc.perform(get(url).with(signedIn(owner))).andExpect(jsonPath("$[*].resolutionId").value(org.hamcrest.Matchers.contains(first)));
+        mvc.perform(post("/api/v1/decisions/{id}/revisions/cancel", source).with(signedIn(owner)).with(csrf()).contentType(MediaType.APPLICATION_JSON)
+                .content("{\"expectedVersion\":" + read(owner, source).path("version") + "}")).andExpect(status().isOk());
+        startRevision(owner, source, "CORRECTION");
+        mvc.perform(get(url).with(signedIn(owner))).andExpect(status().isOk()).andExpect(jsonPath("$.length()").value(0));
+        var corrected = resolve(owner, source, "ABANDONED", null).path("id").asText();
+        mvc.perform(get(url).with(signedIn(owner))).andExpect(jsonPath("$[*].resolutionId").value(org.hamcrest.Matchers.contains(corrected)));
+    }
+
+    private tools.jackson.databind.JsonNode laptopReadyForEvaluation(AppUserPrincipal owner, String firstOptionId, String secondOptionId) throws Exception {
+        var created = createTitled(owner, "개발용 노트북", "LAPTOP");
+        var options = mapper.createArrayNode();
+        options.add(option(firstOptionId, "Option A"));
+        options.add(option(secondOptionId, "Option B"));
+        var criteria = (tools.jackson.databind.node.ArrayNode) created.get("criteria");
+        for (var criterion : criteria) {
+            if ("NUMERIC_UTILITY".equals(criterion.get("kind").asText())) {
+                var node = (tools.jackson.databind.node.ObjectNode) criterion;
+                if ("LOWER_BETTER".equals(criterion.get("direction").asText())) {
+                    node.put("worstAnchor", 100).put("bestAnchor", 0);
+                } else {
+                    node.put("worstAnchor", 0).put("bestAnchor", 100);
+                }
+            }
+        }
+        var values = mapper.createArrayNode();
+        for (var optionId : new String[]{firstOptionId, secondOptionId}) {
+            for (var criterion : criteria) {
+                var value = mapper.createObjectNode()
+                        .put("optionId", optionId)
+                        .put("criterionId", criterion.get("id").asText())
+                        .put("certainty", optionId.equals(firstOptionId) ? "CONFIRMED" : "ESTIMATED");
+                if ("NUMERIC_UTILITY".equals(criterion.get("kind").asText())) {
+                    value.put("numericValue", optionId.equals(firstOptionId) ? 60 : 80);
+                } else {
+                    value.put("rating", optionId.equals(firstOptionId) ? 3 : 5);
+                }
+                values.add(value);
+            }
+        }
+        var constraints = (tools.jackson.databind.node.ArrayNode) created.get("constraints");
+        constraints.forEach(node -> ((tools.jackson.databind.node.ObjectNode) node).put("active", false));
+        var draft = mapper.createObjectNode().put("expectedVersion", 0).put("title", "개발용 노트북");
+        draft.set("context", created.get("context"));
+        draft.set("options", options);
+        draft.set("criteria", criteria);
+        draft.set("values", values);
+        draft.set("constraints", constraints);
+        draft.set("constraintResults", mapper.createArrayNode());
+        return json(saveDraft(owner, created.path("id").asText(), draft).andExpect(status().isOk()).andExpect(jsonPath("$.version").value(1)));
+    }
+
+    private org.springframework.test.web.servlet.ResultActions evaluate(AppUserPrincipal owner, String id, String body) throws Exception {
+        return mvc.perform(post("/api/v1/decisions/{id}/evaluations", id).with(signedIn(owner)).with(csrf())
+                .contentType(MediaType.APPLICATION_JSON).content(body));
+    }
+
+    private long evaluationRows(String decisionId) {
+        return jdbc.queryForObject("select count(*) from evaluations where decision_id = ?", Long.class, UUID.fromString(decisionId));
+    }
+
+    @Test
+    void evaluationRequiresLatestCompleteDraftAndExplicitConsent() throws Exception {
+        var owner = createOtherUser();
+        var ready = laptopReadyForEvaluation(owner, UUID.randomUUID().toString(), UUID.randomUUID().toString());
+        var id = ready.path("id").asText();
+        evaluate(owner, id, "{\"expectedVersion\":0,\"includeLlm\":false,\"aiConsent\":false}").andExpect(status().isConflict());
+        evaluate(owner, id, "{\"expectedVersion\":1,\"includeLlm\":true,\"aiConsent\":false}").andExpect(status().isBadRequest());
+        org.assertj.core.api.Assertions.assertThat(evaluationRows(id)).isZero();
+        // 한 후보의 활성 기준 값이 빠지면 평가를 만들지 않는다.
+        var missing = draftOf(ready);
+        var values = (tools.jackson.databind.node.ArrayNode) missing.get("values");
+        var removedCriterion = values.get(values.size() - 1).path("criterionId").asText();
+        values.remove(values.size() - 1);
+        saveDraft(owner, id, missing).andExpect(status().isOk());
+        var criterionName = java.util.stream.StreamSupport.stream(ready.path("criteria").spliterator(), false)
+                .filter(c -> c.path("id").asText().equals(removedCriterion)).findFirst().orElseThrow().path("name").asText();
+        evaluate(owner, id, "{\"expectedVersion\":2,\"includeLlm\":false,\"aiConsent\":false}")
+                .andExpect(status().isUnprocessableEntity())
+                .andExpect(jsonPath("$.violations").value(org.hamcrest.Matchers.hasItem("Option 'Option B'의 Criterion '%s' 값이 필요합니다.".formatted(criterionName))));
+        org.assertj.core.api.Assertions.assertThat(evaluationRows(id)).isZero();
+    }
+
+    @Test
+    void activeMaximumBudgetPassesAtTheThresholdAndBlocksWhenUnknown() throws Exception {
+        var owner = createOtherUser();
+        var first = UUID.randomUUID().toString();
+        var second = UUID.randomUUID().toString();
+        var ready = laptopReadyForEvaluation(owner, first, second);
+        var id = ready.path("id").asText();
+        var withBudget = draftOf(ready);
+        for (var constraint : withBudget.withArray("constraints")) {
+            if ("최대 예산".equals(constraint.path("name").asText())) ((tools.jackson.databind.node.ObjectNode) constraint).put("active", true).put("threshold", 60);
+        }
+        // Option A 가격 60 = threshold(통과), Option B 가격 80(초과). B의 점수가 더 높아도 추천에서 제외한다.
+        saveDraft(owner, id, withBudget).andExpect(status().isOk());
+        var body = "{\"expectedVersion\":2,\"includeLlm\":false,\"aiConsent\":false}";
+        var firstRun = json(evaluate(owner, id, body).andExpect(status().isCreated())
+                .andExpect(jsonPath("$.algorithmResult.recommendedOptionId").value(first))
+                .andExpect(jsonPath("$.algorithmResult.options[0].feasible").value(true))
+                .andExpect(jsonPath("$.algorithmResult.options[0].failedConstraints.length()").value(0))
+                .andExpect(jsonPath("$.algorithmResult.options[1].feasible").value(false))
+                .andExpect(jsonPath("$.algorithmResult.options[1].failedConstraints").value(org.hamcrest.Matchers.contains("최대 예산"))));
+        // 같은 draft를 다시 평가하면 같은 입력 hash와 결과로 새 평가를 만든다.
+        var secondRun = json(evaluate(owner, id, body).andExpect(status().isCreated()));
+        org.assertj.core.api.Assertions.assertThat(secondRun.path("id").asText()).isNotEqualTo(firstRun.path("id").asText());
+        org.assertj.core.api.Assertions.assertThat(secondRun.path("inputHash").asText()).isEqualTo(firstRun.path("inputHash").asText());
+        org.assertj.core.api.Assertions.assertThat(secondRun.path("algorithmResult")).isEqualTo(firstRun.path("algorithmResult"));
+        // 활성 numeric constraint의 값이 없으면 UNKNOWN이므로 평가를 막는다.
+        var unknown = draftOf(read(owner, id));
+        var priceId = java.util.stream.StreamSupport.stream(ready.path("criteria").spliterator(), false)
+                .filter(c -> c.path("name").asText().equals("가격")).findFirst().orElseThrow().path("id").asText();
+        for (var value : unknown.withArray("values")) {
+            if (value.path("optionId").asText().equals(second) && value.path("criterionId").asText().equals(priceId)) {
+                ((tools.jackson.databind.node.ObjectNode) value).putNull("numericValue");
+            }
+        }
+        saveDraft(owner, id, unknown).andExpect(status().isOk());
+        evaluate(owner, id, "{\"expectedVersion\":3,\"includeLlm\":false,\"aiConsent\":false}")
+                .andExpect(status().isUnprocessableEntity())
+                .andExpect(jsonPath("$.violations").value(org.hamcrest.Matchers.hasItem("Option 'Option B'의 Constraint '최대 예산' 상태를 확인해야 합니다.")));
+        org.assertj.core.api.Assertions.assertThat(evaluationRows(id)).isEqualTo(2);
+    }
+
+    @Test
+    void storedEvaluationIsImmutableAndScopedToItsDecision() throws Exception {
+        var owner = createOtherUser();
+        var ready = laptopReadyForEvaluation(owner, UUID.randomUUID().toString(), UUID.randomUUID().toString());
+        var id = ready.path("id").asText();
+        var created = json(evaluate(owner, id, "{\"expectedVersion\":1,\"includeLlm\":false,\"aiConsent\":false}").andExpect(status().isCreated()));
+        var evaluationId = created.path("id").asText();
+        var changed = draftOf(ready);
+        for (var value : changed.withArray("values")) {
+            if (value.has("rating") && !value.path("rating").isNull()) ((tools.jackson.databind.node.ObjectNode) value).put("rating", 1);
+        }
+        saveDraft(owner, id, changed).andExpect(status().isOk()).andExpect(jsonPath("$.version").value(2));
+        var stored = json(mvc.perform(get("/api/v1/decisions/{id}/evaluations/{evaluation}", id, evaluationId).with(signedIn(owner)))
+                .andExpect(status().isOk()));
+        org.assertj.core.api.Assertions.assertThat(stored.path("decisionVersion").asLong()).isEqualTo(1);
+        org.assertj.core.api.Assertions.assertThat(stored.path("inputHash")).isEqualTo(created.path("inputHash"));
+        org.assertj.core.api.Assertions.assertThat(stored.path("algorithmResult")).isEqualTo(created.path("algorithmResult"));
+        // 같은 소유자라도 다른 결정의 경로로는 평가를 조회할 수 없다.
+        var otherDecision = createTitled(owner, "다른 결정", "LAPTOP").path("id").asText();
+        mvc.perform(get("/api/v1/decisions/{id}/evaluations/{evaluation}", otherDecision, evaluationId).with(signedIn(owner)))
+                .andExpect(status().isNotFound());
+        mvc.perform(post("/api/v1/decisions/{id}/evaluations/{evaluation}/llm-retries", id, evaluationId).with(signedIn(owner)).with(csrf())
+                .contentType(MediaType.APPLICATION_JSON).content("{\"aiConsent\":false,\"sensitiveDataAcknowledged\":true}"))
+                .andExpect(status().isBadRequest());
+        // AI가 꺼져 있어도 동의한 LLM 요청은 algorithm 결과를 유지한 채 실패로 기록한다.
+        evaluate(owner, id, "{\"expectedVersion\":2,\"includeLlm\":true,\"aiConsent\":true,\"sensitiveDataAcknowledged\":true}")
+                .andExpect(status().isCreated()).andExpect(jsonPath("$.llmStatus").value("FAILED"))
+                .andExpect(jsonPath("$.llmError").value("AI가 비활성화되어 있습니다."))
+                .andExpect(jsonPath("$.algorithmResult.options.length()").value(2));
+    }
+
+    private List<String> topLevel(tools.jackson.databind.JsonNode array, String field) {
+        return java.util.stream.StreamSupport.stream(array.spliterator(), false).map(item -> item.path(field).asText()).toList();
+    }
+
+    private tools.jackson.databind.JsonNode createTitled(AppUserPrincipal owner, String title, String template) throws Exception {
+        return json(mvc.perform(post("/api/v1/decisions").with(signedIn(owner)).with(csrf()).contentType(MediaType.APPLICATION_JSON)
+                .content(mapper.writeValueAsString(mapper.createObjectNode().put("title", title).put("templateKey", template))))
+                .andExpect(status().isCreated()));
+    }
+
+    /** 후보 Alpha·Beta를 가진 직접 추가 결정을 만든다. */
+    private tools.jackson.databind.JsonNode guided(AppUserPrincipal owner, String template, String intent) throws Exception {
+        return json(mvc.perform(post("/api/v1/decisions").with(signedIn(owner)).with(csrf()).contentType(MediaType.APPLICATION_JSON)
+                .content("""
+                {"intentText":"%s", "templateKey":"%s", "webConsent":false,
+                 "selectedSources":[{"url":"https://example.com/alpha", "name":"Alpha"},
+                                    {"url":"https://example.com/beta", "name":"Beta"}]}
+                """.formatted(intent, template))).andExpect(status().isCreated()));
+    }
+
+    private tools.jackson.databind.JsonNode read(AppUserPrincipal owner, Object id) throws Exception {
+        return json(mvc.perform(get("/api/v1/decisions/{id}", id).with(signedIn(owner))).andExpect(status().isOk()));
+    }
+
+    private tools.jackson.databind.JsonNode resolve(AppUserPrincipal owner, Object id, String kind, String option) throws Exception {
+        var body = mapper.createObjectNode().put("kind", kind).put("rationale", "기록 " + kind)
+                .put("expectedVersion", read(owner, id).path("version").asLong());
+        if (option != null) body.put("selectedOptionId", option);
+        return json(mvc.perform(post("/api/v1/decisions/{id}/resolutions", id).with(signedIn(owner)).with(csrf())
+                .contentType(MediaType.APPLICATION_JSON).content(mapper.writeValueAsString(body))).andExpect(status().isCreated()));
+    }
+
+    private void startRevision(AppUserPrincipal owner, String id, String mode) throws Exception {
+        mvc.perform(post("/api/v1/decisions/{id}/revisions", id).with(signedIn(owner)).with(csrf()).contentType(MediaType.APPLICATION_JSON)
+                .content("{\"mode\":\"%s\",\"expectedVersion\":%d,\"notPurchased\":true}".formatted(mode, read(owner, id).path("version").asLong())))
+                .andExpect(status().isOk());
+    }
+
+    /** 응답의 편집 가능한 필드와 version으로 PUT /draft 본문을 만든다. */
+    private tools.jackson.databind.node.ObjectNode draftOf(tools.jackson.databind.JsonNode decision) {
+        var draft = mapper.createObjectNode();
+        for (var field : List.of("title", "context", "options", "criteria", "values", "constraints", "constraintResults"))
+            draft.set(field, decision.path(field).deepCopy());
+        return draft.put("expectedVersion", decision.path("version").asLong());
+    }
+
+    private org.springframework.test.web.servlet.ResultActions saveDraft(AppUserPrincipal owner, String id, tools.jackson.databind.JsonNode draft) throws Exception {
+        return mvc.perform(put("/api/v1/decisions/{id}/draft", id).with(signedIn(owner)).with(csrf())
+                .contentType(MediaType.APPLICATION_JSON).content(mapper.writeValueAsString(draft)));
+    }
+
+    private org.springframework.test.web.servlet.ResultActions verifyValue(AppUserPrincipal owner, String id, String valueId, String body) throws Exception {
+        return mvc.perform(org.springframework.test.web.servlet.request.MockMvcRequestBuilders.patch("/api/v1/decisions/{id}/values/{value}/verification", id, valueId)
+                .with(signedIn(owner)).with(csrf()).contentType(MediaType.APPLICATION_JSON).content(body));
     }
 
     private tools.jackson.databind.JsonNode createDirect(AppUserPrincipal owner, String title) throws Exception {

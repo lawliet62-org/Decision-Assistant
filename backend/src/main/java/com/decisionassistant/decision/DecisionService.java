@@ -623,7 +623,8 @@ public class DecisionService {
     private void syncValues(Decision decision, List<OptionValueData> inputs) {
         var ids = normalizedIds(inputs, OptionValueData::id);
         var existing = decision.mutableValues().stream().collect(Collectors.toMap(OptionValue::id, Function.identity()));
-        decision.mutableValues().removeIf(item -> !ids.contains(item.id()));
+        // 같은 조합을 새 id로 다시 저장하면 flush의 insert가 delete보다 먼저 실행돼 unique 제약에 걸린다. 삭제를 먼저 반영한다.
+        if (decision.mutableValues().removeIf(item -> !ids.contains(item.id()))) decisions.flush();
         inputs.forEach(input -> {
             var id = input.id() == null ? UUID.randomUUID() : input.id();
             var item = existing.get(id);
@@ -645,7 +646,8 @@ public class DecisionService {
         var ids = normalizedIds(inputs, ConstraintResultData::id);
         var existing = decision.mutableConstraintResults().stream()
                 .collect(Collectors.toMap(ConstraintResult::id, Function.identity()));
-        decision.mutableConstraintResults().removeIf(item -> !ids.contains(item.id()));
+        // syncValues와 같은 이유로 삭제를 먼저 반영한다.
+        if (decision.mutableConstraintResults().removeIf(item -> !ids.contains(item.id()))) decisions.flush();
         inputs.forEach(input -> {
             var id = input.id() == null ? UUID.randomUUID() : input.id();
             var item = existing.get(id);
