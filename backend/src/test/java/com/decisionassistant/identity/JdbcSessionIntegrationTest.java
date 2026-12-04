@@ -147,9 +147,15 @@ class JdbcSessionIntegrationTest {
         assertThat(user.getEmail()).isEqualTo(ALLOWED_EMAIL);
         assertThat(user.getIdToken().getTokenValue()).isNotBlank();
 
+        var userId = jdbc.queryForObject(
+                "select id from app_users where email_normalized = ?", java.util.UUID.class, ALLOWED_EMAIL);
+        assertThat(jdbc.queryForObject("select user_id from external_identities where issuer = ? and subject = ?",
+                java.util.UUID.class, ISSUER, SUBJECT)).as("provision은 (issuer, subject)를 내부 사용자에 연결한다").isEqualTo(userId);
+
         var me = get("/api/v1/me", loggedIn);
         assertThat(me.statusCode()).isEqualTo(200);
-        assertThat(me.body()).contains(ALLOWED_EMAIL);
+        assertThat(me.body()).contains(ALLOWED_EMAIL).contains(userId.toString())
+                .doesNotContain(SUBJECT).doesNotContain(ISSUER).doesNotContain("fixture-access-token");
         var csrf = cookiePair(setCookie(me, CSRF_COOKIE));
         var csrfValue = csrf.substring(csrf.indexOf('=') + 1);
 
@@ -172,6 +178,9 @@ class JdbcSessionIntegrationTest {
         var callback = get(callbackPath(authorization), session);
         assertThat(callback.statusCode()).isEqualTo(302);
         assertThat(location(callback)).isEqualTo(APP_URL + "/login?error=access_denied");
+
+        assertThat(jdbc.queryForObject("select count(*) from app_users where email_normalized = ?", Long.class,
+                "blocked@example.test")).as("allowlist 밖 사용자는 생성하지 않는다").isZero();
 
         var attributes = storedAttributes(sessionId(session));
         assertThat(attributes).containsOnlyKeys(LoginRetryReauthentication.SESSION_ATTRIBUTE, WebAttributes.AUTHENTICATION_EXCEPTION);

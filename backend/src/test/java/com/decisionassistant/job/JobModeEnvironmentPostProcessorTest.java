@@ -1,6 +1,11 @@
 package com.decisionassistant.job;
 
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
+import org.springframework.boot.EnvironmentPostProcessor;
+import org.springframework.boot.context.config.ConfigDataEnvironmentPostProcessor;
+import org.springframework.core.io.support.SpringFactoriesLoader;
 import org.springframework.mock.env.MockEnvironment;
 
 import static org.assertj.core.api.Assertions.assertThat;
@@ -45,6 +50,34 @@ class JobModeEnvironmentPostProcessorTest {
                 .withProperty("spring.autoconfigure.exclude", "com.example.Other");
         processor.postProcessEnvironment(env, null);
         assertThat(env.getProperty("spring.autoconfigure.exclude")).isEqualTo("com.example.Other," + OAUTH2_CLIENT);
+    }
+
+    @Test void blankExistingExclusionIsReplacedRatherThanPrefixedWithAComma() {
+        var env = new MockEnvironment().withProperty(JobMode.PROPERTY, JobMode.PURGE_EXPIRED_DECISIONS)
+                .withProperty("spring.autoconfigure.exclude", "  ");
+        processor.postProcessEnvironment(env, null);
+        assertThat(env.getProperty("spring.autoconfigure.exclude")).isEqualTo(OAUTH2_CLIENT);
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"PURGE-EXPIRED-DECISIONS", "Refresh-Catalog", " purge-expired-decisions", "refresh-catalog ",
+            "purge_expired_decisions", "purge-expired-decisions,refresh-catalog"})
+    void onlyExactSupportedNamesStartAJob(String job) {
+        var env = new MockEnvironment().withProperty(JobMode.PROPERTY, job);
+        assertThat(JobMode.active(env)).isTrue();
+        assertThatThrownBy(() -> processor.postProcessEnvironment(env, null))
+                .isInstanceOf(IllegalStateException.class)
+                .hasMessageContaining("Supported jobs: purge-expired-decisions, refresh-catalog");
+        assertThat(env.getPropertySources().contains(JobModeEnvironmentPostProcessor.SOURCE)).isFalse();
+    }
+
+    @Test void runsAfterConfigDataSoYamlAndEnvironmentSwitchesAreVisible() {
+        assertThat(processor.getOrder()).isGreaterThan(ConfigDataEnvironmentPostProcessor.ORDER);
+    }
+
+    @Test void isRegisteredAsAnEnvironmentPostProcessor() {
+        assertThat(SpringFactoriesLoader.loadFactoryNames(EnvironmentPostProcessor.class, getClass().getClassLoader()))
+                .contains(JobModeEnvironmentPostProcessor.class.getName());
     }
 
     @Test void unknownJobNameFailsWithSupportedNames() {
