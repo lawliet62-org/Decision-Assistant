@@ -108,3 +108,17 @@ export function discoveryEmptyText(reason: string): string {
 export function discoveryStageText(stage?: string | null): string {
   return discoveryStages[stage ?? ""] ?? "제품 정보를 찾고 있습니다…";
 }
+
+const templateLabels = { LAPTOP: "노트북", PHONE: "휴대폰", TABLET: "태블릿", MONITOR: "모니터", EARBUDS: "무선 이어폰", CUSTOM: "직접 비교" };
+const statusLabels = { DRAFT: "비교 중", DEFERRED: "결정 완료 · 보류", CHOSEN: "결정 완료 · 후보 선택", ABANDONED: "결정 완료 · 구매하지 않음", ARCHIVED: "보관됨" };
+
+/** 머리글의 제품군·상태 문구. 값이 없으면 직접 비교·비교 중으로 표시한다. */
+export function decisionHeading(templateKey?: DecisionResponse["templateKey"], status?: DecisionResponse["status"]): string {
+  return `${templateLabels[templateKey ?? "CUSTOM"]} · ${statusLabels[status ?? "DRAFT"]}`;
+}
+
+/** 머리글 배지. 검증 준비(VERIFIED_READY)일 때만 검증 준비됨이고, 그 밖과 guidance 없는 결정은 잠정 비교다. */
+export function readinessBadge(guidance: Pick<Guidance, "readiness"> | null | undefined): { verified: boolean; label: string } {
+  const verified = guidance?.readiness === "VERIFIED_READY";
+  return { verified, label: verified ? "검증 준비됨" : "잠정 비교" };
+}

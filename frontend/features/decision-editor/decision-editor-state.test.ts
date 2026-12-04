@@ -1,7 +1,7 @@
 import { describe, test } from "node:test";
 import assert from "node:assert/strict";
 import {
-  appendNote, criterionSummary, discoveryEmptyText, discoveryStageText, evaluationRequest, formatDraftValue, initialStage, isCompletedStatus,
+  appendNote, criterionSummary, decisionHeading, readinessBadge, discoveryEmptyText, discoveryStageText, evaluationRequest, formatDraftValue, initialStage, isCompletedStatus,
   isEvaluateDisabled, isLlmAvailable, isPending, optionalNumber, upsertCellValue, upsertConstraintResult, weightChoices, type DraftValue,
 } from "./decision-editor-state.ts";
 
@@ -208,4 +208,35 @@ describe("추천 진행·빈 결과 안내", () => {
     assert.equal(discoveryStageText("PERSISTENCE"), "추천 결과를 저장하고 있습니다…");
     for (const stage of [null, undefined, "", "UNKNOWN_STAGE"]) assert.equal(discoveryStageText(stage), "제품 정보를 찾고 있습니다…");
   });
+});
+
+describe("머리글 상태 문구와 배지", () => {
+  for (const [status, label] of [
+    ["DRAFT", "비교 중"], ["CHOSEN", "결정 완료 · 후보 선택"], ["DEFERRED", "결정 완료 · 보류"],
+    ["ABANDONED", "결정 완료 · 구매하지 않음"], ["ARCHIVED", "보관됨"],
+  ] as const) {
+    test(`${status} 상태는 '${label}'로 표시한다`, () => {
+      assert.equal(decisionHeading("EARBUDS", status), `무선 이어폰 · ${label}`);
+    });
+  }
+
+  test("제품군별 이름을 쓰고, 제품군·상태가 없으면 직접 비교·비교 중으로 표시한다", () => {
+    assert.equal(decisionHeading("LAPTOP", "DRAFT"), "노트북 · 비교 중");
+    assert.equal(decisionHeading("PHONE", "DRAFT"), "휴대폰 · 비교 중");
+    assert.equal(decisionHeading("TABLET", "DRAFT"), "태블릿 · 비교 중");
+    assert.equal(decisionHeading("MONITOR", "DRAFT"), "모니터 · 비교 중");
+    assert.equal(decisionHeading("CUSTOM", "CHOSEN"), "직접 비교 · 결정 완료 · 후보 선택");
+    assert.equal(decisionHeading(undefined, undefined), "직접 비교 · 비교 중");
+    assert.equal(decisionHeading(null, null), "직접 비교 · 비교 중");
+  });
+
+  test("검증 준비(VERIFIED_READY)일 때만 '검증 준비됨' 배지다", () => {
+    assert.deepEqual(readinessBadge({ readiness: "VERIFIED_READY" }), { verified: true, label: "검증 준비됨" });
+  });
+
+  for (const guidance of [{ readiness: "PROVISIONAL" as const }, { readiness: null }, {}, null, undefined]) {
+    test(`readiness ${JSON.stringify(guidance)}는 '잠정 비교' 배지다`, () => {
+      assert.deepEqual(readinessBadge(guidance), { verified: false, label: "잠정 비교" });
+    });
+  }
 });

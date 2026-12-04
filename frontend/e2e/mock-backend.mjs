@@ -93,6 +93,11 @@ let listFixture;
 const retentionItem = d => ({ ...d, personalizationEnabled: d.personalizationEnabled ?? true, recoverable: !!d.deletedAt,
   recoverableUntil: d.deletedAt ? new Date(Date.parse(d.deletedAt) + 30 * 86400000).toISOString() : null });
 let discoveryHistoryCandidates = [];
+// 성향 기억(PreferenceService)과 계정의 회고 이메일 설정(ReminderService). spec은 /__test/preferences로 초기 상태를 넣는다.
+// 정렬용 updatedAt은 PreferenceResponse에 없으므로 응답 정규화(conform)가 제거한다.
+let preferences = [];
+let emailEnabled = false;
+const sortedPreferences = () => [...preferences].sort((a, b) => b.updatedAt.localeCompare(a.updatedAt));
 let pendingCandidates;
 const option = (source) => ({ id: randomUUID(), name: source.name || "후보 · example.com", sourceUrl: source.url });
 function create(body) {
@@ -172,6 +177,9 @@ const server = http.createServer(async (request, response) => {
   if (operation && !["GET", "HEAD"].includes(request.method) && csrfCookie !== undefined && request.headers["x-xsrf-token"] !== decodeURIComponent(csrfCookie)) {
     return send(403, { detail: "CSRF token이 없거나 일치하지 않습니다." });
   }
+  // 실제 API(SecurityConfiguration)는 /api의 모든 비로그인 요청에 401을 보낸다. 비로그인 상태는 브라우저 컨텍스트에 넣은
+  // test 전용 cookie로만 재현해 다른 spec의 기본 로그인 상태에 영향을 주지 않는다.
+  if (url.pathname.startsWith("/api/") && /(?:^|;\s*)mock-auth=anonymous(?:;|$)/.test(request.headers.cookie ?? "")) return send(401, {});
   let body = {};
   if (request.method !== "GET") { let raw = ""; for await (const chunk of request) raw += chunk; body = raw ? JSON.parse(raw) : {}; }
   const requestSchema = jsonSchema(operation?.requestBody?.content);
@@ -214,6 +222,32 @@ const server = http.createServer(async (request, response) => {
     if (!current) return send(404, { detail: "Not found" });
     Object.assign(current, body);
     return write(200, current);
+  }
+  if (request.method === "POST" && url.pathname === "/__test/preferences") {
+    let tick = 0;
+    preferences = (body.items ?? []).map(item => ({ templateKey: "EARBUDS", strength: 2, status: "PROPOSED", confidence: "LOW", sourceDecisionId: null, ...item,
+      updatedAt: new Date(Date.UTC(2026, 0, 1, 0, 0, tick++)).toISOString() }));
+    emailEnabled = Boolean(body.emailEnabled);
+    return send(200, { ok: true });
+  }
+  if (url.pathname === "/api/v1/preferences" && request.method === "GET") return send(200, sortedPreferences());
+  const preferenceMatch = /^\/api\/v1\/preferences\/([^/]+)$/.exec(url.pathname);
+  if (preferenceMatch) {
+    const item = preferences.find(candidate => candidate.id === preferenceMatch[1]);
+    if (!item) return send(404, { detail: "성향 기억을 찾을 수 없습니다." });
+    if (request.method === "DELETE") { preferences = preferences.filter(candidate => candidate !== item); return send(204); }
+    // 실제 API처럼 action은 대소문자를 구분하지 않고, EDIT는 statement·strength가 필요하며 CONFIRMED가 된다. 그 밖은 422다.
+    const action = String(body.action).toUpperCase();
+    if (action === "EDIT" && (!body.statement?.trim() || body.strength == null)) return send(422, { detail: "Decision is not ready", violations: ["EDIT에는 statement와 strength가 필요합니다."] });
+    if (!["CONFIRM", "DISMISS", "EDIT"].includes(action)) return send(422, { detail: "Decision is not ready", violations: ["action은 CONFIRM, DISMISS 또는 EDIT여야 합니다."] });
+    if (action === "EDIT") Object.assign(item, { statement: body.statement.trim(), strength: body.strength });
+    item.status = action === "DISMISS" ? "DISMISSED" : "CONFIRMED";
+    item.updatedAt = new Date(Math.max(Date.now(), ...preferences.map(candidate => Date.parse(candidate.updatedAt) + 1))).toISOString();
+    return send(200, item);
+  }
+  if (url.pathname === "/api/v1/notification-preferences") {
+    if (request.method === "PATCH") emailEnabled = Boolean(body.emailEnabled);
+    return send(200, { emailEnabled });
   }
   if (request.method === "GET" && url.pathname === "/api/v1/decisions/counts") {
     const rows = (listFixture ?? (current ? [current] : [])).filter(d => !d.deletedAt && !d.archivedAt);
@@ -273,8 +307,6 @@ const server = http.createServer(async (request, response) => {
     listRow.version++;
     return send(204);
   }
-  // 비로그인 상태는 브라우저 컨텍스트에 넣은 test 전용 cookie로만 재현한다. 다른 spec의 기본 로그인 상태에 영향을 주지 않는다.
-  if (request.url === "/api/v1/me" && /(?:^|;\s*)mock-auth=anonymous(?:;|$)/.test(request.headers.cookie ?? "")) return send(401, {});
   if (request.url === "/api/v1/me") return send(200, { id: "aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa", email: "user@example.com" }, { "set-cookie": "XSRF-TOKEN=test-token; Path=/; SameSite=Lax" });
   if (request.url === "/api/v1/intake-templates") return send(200, templates);
   if (request.url === "/api/v1/product-lookups/capabilities") return send(200, {
@@ -422,8 +454,26 @@ const server = http.createServer(async (request, response) => {
     return send(200, current);
   }
   if (request.method === "POST" && request.url.endsWith("/outcome-check-ins")) {
-    const outcome = { id: randomUUID(), ...body, createdAt: body.createdAt ?? new Date().toISOString() };
-    current.outcomes.unshift(outcome); return send(201, outcome);
+    // 실제 API(DecisionService.addOutcome)처럼 완료한 결정의 현재 기록에만 회고를 연결하고, 보낸 version·기록이 다르면 409다.
+    if (body.expectedVersion != null && body.expectedVersion !== current.version) return send(409, { detail: "결정이 변경되었습니다. 최신 기록을 확인하세요." });
+    if (!["CHOSEN", "DEFERRED", "ABANDONED"].includes(current.status)) return send(409, { detail: "회고는 완료된 결정에만 기록할 수 있습니다." });
+    if (body.resolutionId != null && body.resolutionId !== current.currentResolutionId) return send(409, { detail: "회고 대상 결정이 변경되었습니다. 최신 기록을 확인하세요." });
+    const outcome = { id: randomUUID(), ...body, resolutionId: current.currentResolutionId, createdAt: body.createdAt ?? new Date().toISOString() };
+    current.outcomes.unshift(outcome);
+    // 가장 이른 진행 중 알림(PENDING·SENT)을 회고 완료로 바꾼다.
+    const active = (current.guidance?.reminders ?? []).filter(item => ["PENDING", "SENT"].includes(item.status));
+    const firstDue = active.map(item => item.dueAt).sort()[0];
+    active.filter(item => item.dueAt === firstDue).forEach(item => { item.status = "COMPLETED"; });
+    return send(201, outcome);
+  }
+  const reminderMatch = new RegExp(`^/api/v1/decisions/${decisionId}/reminders/([^/]+)$`).exec(url.pathname);
+  if (request.method === "PATCH" && reminderMatch) {
+    // 실제 API(ReminderService.updateReminder): 결정의 알림이 아니면 404, SKIP은 SKIPPED. RESCHEDULE은 화면이 쓰지 않아 mock이 지원하지 않는다.
+    const reminder = current.guidance?.reminders?.find(item => item.id === reminderMatch[1]);
+    if (!reminder) return send(404, { detail: "Reminder를 찾을 수 없습니다." });
+    if (String(body.action).toUpperCase() !== "SKIP") return send(400, { detail: "Unsupported in mock" });
+    reminder.status = "SKIPPED";
+    return send(204);
   }
   return send(404, { detail: "Not found" });
 });

@@ -17,7 +17,7 @@ import Link from "next/link";
 
 import { ProductPicker, type SelectedSource } from "@/features/product-lookup/product-picker";
 import { KOREA_TIME_ZONE, koreaDate } from "@/shared/format/korea-time";
-import { appendNote, criterionSummary, discoveryEmptyText, discoveryStageText, evaluationRequest, formatDraftValue, initialStage, isCompletedStatus, isEvaluateDisabled, isLlmAvailable, isPending, optionalNumber, upsertCellValue, upsertConstraintResult, weightChoices } from "./decision-editor-state";
+import { appendNote, criterionSummary, decisionHeading, readinessBadge, discoveryEmptyText, discoveryStageText, evaluationRequest, formatDraftValue, initialStage, isCompletedStatus, isEvaluateDisabled, isLlmAvailable, isPending, optionalNumber, upsertCellValue, upsertConstraintResult, weightChoices } from "./decision-editor-state";
 
 type DraftValue = NonNullable<UpdateDraftRequest["values"]>[number];
 
@@ -69,6 +69,7 @@ export function DecisionEditor({ initialDecision }: { initialDecision: DecisionR
   const pending = isPending(decision);
   const editable = decision.status === "DRAFT";
   const llmAvailable = isLlmAvailable(capabilities, guidance);
+  const badge = readinessBadge(guidance);
 
   useEffect(() => { api.GET("/api/v1/ai/capabilities").then(({ data }) => setCapabilities(data)).catch(() => {}); }, []);
   useEffect(() => {
@@ -234,7 +235,7 @@ export function DecisionEditor({ initialDecision }: { initialDecision: DecisionR
   }
 
   return <fieldset disabled={busy} className="mt-6 min-w-0 space-y-6">
-    <header className="flex flex-wrap items-end justify-between gap-4"><div><p className="text-sm font-medium text-emerald-700">{templateLabels[decision.templateKey ?? "CUSTOM"]} · {statusLabels[decision.status ?? "DRAFT"]}</p><h1 className="mt-1 text-3xl font-semibold tracking-tight">{decision.title}</h1></div><span className={`rounded-full px-3 py-1 text-xs font-semibold ${guidance?.readiness === "VERIFIED_READY" ? "bg-emerald-100 text-emerald-800" : "bg-amber-100 text-amber-800"}`}>{guidance?.readiness === "VERIFIED_READY" ? "검증 준비됨" : "잠정 비교"}</span></header>
+    <header className="flex flex-wrap items-end justify-between gap-4"><div><p className="text-sm font-medium text-emerald-700">{decisionHeading(decision.templateKey, decision.status)}</p><h1 className="mt-1 text-3xl font-semibold tracking-tight">{decision.title}</h1></div><span className={`rounded-full px-3 py-1 text-xs font-semibold ${badge.verified ? "bg-emerald-100 text-emerald-800" : "bg-amber-100 text-amber-800"}`}>{badge.label}</span></header>
     {(message || error) && <div className={`rounded-xl p-4 text-sm ${error ? "bg-red-50 text-red-800" : "bg-emerald-50 text-emerald-800"}`}>{error ?? message}</div>}
     {completed && <Section title="결정을 완료했습니다" description="필수 절차는 여기서 끝납니다. 구매 기록과 회고는 원할 때 남길 수 있습니다.">
 <Link href="/" className={`inline-flex ${primarySmall}`}>내 결정으로 돌아가기</Link>
@@ -345,6 +346,4 @@ function displayValue(value: DraftValue | undefined, unit?: string | null) { ret
 const inputClass = "min-w-0 flex-1 rounded-xl border border-zinc-300 bg-white px-3 py-2 outline-none focus:border-emerald-500";
 const secondaryButton = "rounded-full border border-zinc-300 bg-white px-4 py-2 text-sm font-medium text-zinc-800 hover:border-zinc-500 disabled:opacity-40";
 const primarySmall = "rounded-full bg-zinc-950 px-4 py-2 text-sm font-semibold text-white hover:bg-zinc-800 disabled:opacity-40";
-const templateLabels = { LAPTOP: "노트북", PHONE: "휴대폰", TABLET: "태블릿", MONITOR: "모니터", EARBUDS: "무선 이어폰", CUSTOM: "직접 비교" };
-const statusLabels = { DRAFT: "비교 중", DEFERRED: "결정 완료 · 보류", CHOSEN: "결정 완료 · 후보 선택", ABANDONED: "결정 완료 · 구매하지 않음", ARCHIVED: "보관됨" };
 const evidenceLabels: Record<string, string> = { PENDING: "수집 대기", RUNNING: "수집 중", SUCCEEDED: "수집 완료", FAILED: "수집 실패" };
