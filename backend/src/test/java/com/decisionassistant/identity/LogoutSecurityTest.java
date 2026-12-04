@@ -3,6 +3,8 @@ package com.decisionassistant.identity;
 import jakarta.servlet.http.Cookie;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
@@ -157,6 +159,18 @@ class LogoutSecurityTest {
         mvc.perform(get("/api/openapi").secure(true).session(session)).andExpect(status().isForbidden());
         mvc.perform(get("/swagger-ui/index.html").secure(true).session(session)).andExpect(status().isForbidden());
         mvc.perform(get("/api/openapi").secure(true)).andExpect(status().isUnauthorized());
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"/api/openapi.yaml", "/api/openapi/public", "/api/openapi.yaml/public", "/api/openapi/swagger-config", "/api/openapi/"})
+    void openApiDocumentVariantsAreDeniedEvenToAuthenticatedUsers(String path) throws Exception {
+        mvc.perform(get(path).secure(true).session(authenticatedSession())).andExpect(status().isForbidden());
+        mvc.perform(get(path).secure(true)).andExpect(status().isUnauthorized());
+    }
+
+    @Test
+    void openApiDenialDoesNotCoverTheVersionedApi() throws Exception {
+        mvc.perform(get("/api/v1/me").secure(true).session(authenticatedSession())).andExpect(status().isOk());
     }
 
     @Test

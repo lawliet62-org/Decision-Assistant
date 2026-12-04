@@ -53,7 +53,8 @@ public class SecurityConfiguration {
                 .authorizeHttpRequests(authorize -> authorize
                         .requestMatchers("/actuator/health", "/actuator/info", "/oauth2/**", "/login/**", "/error")
                         .permitAll()
-                        .requestMatchers("/api/openapi", "/swagger-ui/**").denyAll()
+                        // springdoc은 설정한 경로 외에 .yaml, /{group}, .yaml/{group}도 함께 제공한다.
+                        .requestMatchers("/api/openapi*/**", "/swagger-ui/**").denyAll()
                         .anyRequest().authenticated())
                 .oauth2Login(oauth -> oauth
                         .authorizationEndpoint(endpoint -> endpoint
