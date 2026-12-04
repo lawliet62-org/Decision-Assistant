@@ -24,6 +24,7 @@
 - [GitHub 출처 점검 실패 분리](../evaluations/source-check-2026-11-14/README.md): 로컬 성공과 클라우드 접근의 구분, 제목 변경을 제한적으로 처리한 사례
 - [Claude Code에서 지침 파일이 로드되지 않는 경우](claude-code-instruction-loading.md): 루트 `CLAUDE.md`와 하위 폴더 `AGENTS.md`의 로드 조건, `/context` 확인
 - [cloud 세션이 push한 branch의 PR을 승인할 수 없는 경우](cloud-session-last-push-approval.md): PR 작성자와 push 주체의 구분, `require_last_push_approval`, activity API로 push 주체 확인, 빈 commit이 통하지 않은 사례(추정 원인)와 넘겨받기 절차
+- [cloud 세션에서 전체 검증을 실행하려 할 때 막히는 지점](cloud-session-validation-environment.md): Docker daemon 미실행, Maven Central 429와 재시도 후 `--offline`, 미리 설치된 Chromium revision 불일치와 추적하지 않는 Playwright 설정, cloud e2e 통과와 CI의 구분
 - [Windows 임시 worktree에서 로컬 명령이 실패하는 경우](windows-worktree-permissions.md): Codex CLI의 Hook 점유, 실행기 오류 740, Git 소유권, 실제 파일 접근 실패의 구분
 - [Turbopack build가 CSS 처리용 Node 자식 프로세스에 연결하지 못하는 경우](turbopack-postcss-pool-child.md): `PATH`의 Node로 실행되는 PostCSS 자식과 loopback TCP 연결, exit code 0의 해석(추정), 미해결 상태
 
