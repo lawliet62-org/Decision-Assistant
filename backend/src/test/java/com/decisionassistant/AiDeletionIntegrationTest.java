@@ -157,6 +157,21 @@ class AiDeletionIntegrationTest {
         }
     }
 
+    @org.junit.jupiter.api.Test
+    void trashedDecisionCannotStartStructureRunOrReachTheProvider() throws Exception {
+        var endpoint = "/api/v1/decisions/" + decisionId;
+        mvc.perform(delete(endpoint).param("expectedVersion", "0").with(owner).with(csrf()))
+                .andExpect(status().isNoContent());
+
+        // 휴지통 상태 Decision은 소유자에게도 존재하지 않는 것으로 처리하고 실행 기록을 만들지 않는다.
+        mvc.perform(post(endpoint + "/structure-proposals").with(owner).with(csrf()).contentType("application/json")
+                        .content("{\"expectedVersion\":1,\"aiConsent\":true,\"sensitiveDataAcknowledged\":true}"))
+                .andExpect(status().isNotFound());
+        assertThat(jdbc.queryForObject("select count(*) from structure_runs where decision_id = ?", Integer.class, decisionId))
+                .isZero();
+        org.mockito.Mockito.verifyNoInteractions(structurer);
+    }
+
     private void awaitProvider(CountDownLatch entered, CountDownLatch release, boolean providerFails) throws InterruptedException {
         entered.countDown();
         if (!release.await(8, TimeUnit.SECONDS)) throw new AssertionError("삭제 완료를 기다리지 못했습니다.");
