@@ -81,3 +81,61 @@ test("branch 이름은 type/short-kebab 규칙과 점검 접두사를 따른다"
   assert.match(branchName(new Date(), 1), /^[a-z]+\/[a-z0-9-]+$/);
   assert.throws(() => branchName(new Date(), Number.NaN));
 });
+
+test("수정 허용 경로 판정은 접두사 우회와 비정규 경로를 거절한다", () => {
+  assert.ok(isEditable("docs/troubleshooting/catalog-x.md"));
+  assert.ok(isEditable("docs/evaluations/a/b/c.md"));
+  for (const path of ["docs/evaluationsX/a.md", "docs/evaluations", "docs/evaluations/./a.md", "docs/evaluations//a.md", "docs/evaluations/a/..",
+    "docs/troubleshooting/CLAUDE.md", "backend/src/main/resources/catalog/earbuds.json/", "./docs/catalog-operations.md", null, undefined, 1]) {
+    assert.equal(isEditable(path), false, String(path));
+  }
+});
+
+test("patch 검사는 해석할 수 없는 머리글과 copy·mode 변경도 거절한다", () => {
+  const spaced = "diff --git a/docs/evaluations/a b.md b/docs/evaluations/a b.md\n";
+  assert.ok(inspectPatch(spaced).problems.includes("해석할 수 없는 diff 머리글"));
+  const quoted = 'diff --git "a/docs/evaluations/\\355\\225\\234.md" "b/docs/evaluations/\\355\\225\\234.md"\n';
+  assert.ok(inspectPatch(quoted).problems.includes("해석할 수 없는 diff 머리글"));
+  const copy = `diff --git a/docs/evaluations/a.md b/docs/evaluations/b.md
+similarity index 100%
+copy from docs/evaluations/a.md
+copy to .github/workflows/ci.yml
+`;
+  assert.ok(inspectPatch(copy).problems.includes("허용되지 않는 경로: .github/workflows/ci.yml"));
+  const chmod = "diff --git a/docs/evaluations/a.md b/docs/evaluations/a.md\nold mode 100644\nnew mode 100755\n";
+  assert.deepEqual(inspectPatch(chmod).problems, ["허용되지 않는 파일 mode: new mode 100755"]);
+  const binary = "diff --git a/docs/evaluations/x.png b/docs/evaluations/x.png\nBinary files a/docs/evaluations/x.png and b/docs/evaluations/x.png differ\n";
+  assert.ok(inspectPatch(binary).problems.includes("binary 변경은 허용하지 않습니다"));
+  const crlf = patchFor("docs/catalog-operations.md").replace(/\n/g, "\r\n");
+  assert.deepEqual(inspectPatch(crlf), { paths: ["docs/catalog-operations.md"], problems: [] });
+  const two = patchFor("docs/evaluations/b.md") + patchFor("docs/evaluations/a.md");
+  assert.deepEqual(inspectPatch(two).paths, ["docs/evaluations/a.md", "docs/evaluations/b.md"]);
+  assert.deepEqual(inspectPatch("").problems, ["변경된 파일이 없습니다"]);
+  const limit = patchFor("docs/evaluations/a.md");
+  assert.deepEqual(inspectPatch(limit + "x".repeat(512 * 1024 - Buffer.byteLength(limit))).problems, [], "정확히 512 KiB는 허용한다");
+  assert.ok(inspectPatch(limit + "x".repeat(512 * 1024 - Buffer.byteLength(limit) + 1)).problems.includes("patch가 너무 큽니다"));
+});
+
+test("PR 결과 검사는 공백 제목·긴 본문·문자열 아닌 본문을 거절한다", () => {
+  const ok = { changed: true, title: "ops: 점검", body: "https://x.example", summary: "" };
+  assert.deepEqual(inspectResult(ok), []);
+  assert.deepEqual(inspectResult({ ...ok, title: "   " }), ["PR 제목 형식 오류"]);
+  assert.deepEqual(inspectResult({ ...ok, title: "a\rb" }), ["PR 제목 형식 오류"]);
+  assert.deepEqual(inspectResult({ ...ok, title: "x".repeat(100) }), []);
+  assert.deepEqual(inspectResult({ ...ok, body: `https://x ${"y".repeat(20000)}` }), ["PR 본문 형식 오류"]);
+  assert.deepEqual(inspectResult({ ...ok, body: "http://plain.example" }), ["PR 본문에 출처 URL이 없습니다"]);
+  assert.deepEqual(inspectResult({ ...ok, body: 1 }), ["PR 본문 형식 오류"]);
+  assert.deepEqual(inspectResult("x"), ["Claude 결과가 없습니다"]);
+  assert.match(prBody({ body: "  본문  \n" }, "u"), /^본문\n\n---\n/);
+});
+
+test("branch 번호는 1 이상의 정수만, 허용 host는 소문자로 정렬·중복 제거한다", () => {
+  for (const runNumber of [0, -1, 1.5, "3"]) assert.throws(() => branchName(new Date("2026-12-08T00:00:00Z"), runNumber), /run number/, String(runNumber));
+  assert.equal(branchName(new Date("2026-12-31T23:59:59Z"), 12), "ops/catalog-review-2026-12-31-12", "UTC 날짜를 쓴다");
+  assert.deepEqual(allowedHosts([
+    { id: "a", purchaseUrl: "https://Shop.Example/p", facts: [{ evidence: { sourceUrl: "https://spec.example/a" } }, { evidence: {} }] },
+    { id: "b", purchaseUrl: "https://shop.example/q" },
+  ]), ["shop.example", "spec.example"]);
+  assert.throws(() => allowedHosts([{ id: "x", purchaseUrl: "not a url" }]));
+  assert.throws(() => allowedHosts([{ id: "x", facts: [{ evidence: { sourceUrl: "ftp://files.example/a" } }] }]), /https가 아닌 등록 출처: x/);
+});

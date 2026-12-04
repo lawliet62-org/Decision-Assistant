@@ -61,3 +61,31 @@ test("동일한 epoch 초와 ISO 시각은 허용하고 잘못된 시각은 확�
     assert.equal(factReviewsFor({ ...report, checkedAt: invalid }, row), null);
   }
 });
+
+test("기본 local 프로필·기본 DB 주소·대소문자 무관 활성화 값은 허용한다", () => {
+  const enabled = { DECISION_ASSISTANT_CATALOG_SPEC_REFRESH_ENABLED: "TRUE" };
+  assert.equal(shouldStartSonyFacts(["bootRun"], enabled), true, "SPRING_PROFILES_ACTIVE가 없으면 local로 본다");
+  for (const change of [{ SPRING_PROFILES_ACTIVE: " local " }, { DB_USERNAME: "decision_assistant" }, { DECISION_ASSISTANT_CATALOG_ENABLED: "true" },
+    { DB_URL: "jdbc:postgresql://127.0.0.1:5432/decision_assistant" }, { DB_URL: "jdbc:postgresql://localhost:5432/decision_assistant" }])
+    assert.equal(shouldStartSonyFacts(["clean", "bootRun"], { ...enabled, ...change }), true, JSON.stringify(change));
+  for (const change of [{ DECISION_ASSISTANT_CATALOG_ENABLED: "FALSE" }, { DECISION_ASSISTANT_CATALOG_SPEC_REFRESH_ENABLED: "yes" },
+    { SPRING_PROFILES_ACTIVE: "" }, { DB_URL: "jdbc:postgresql://localhost:5433/decision_assistant" },
+    { DB_URL: "jdbc:postgresql://localhost:5432/decision_assistant?ssl=true" }])
+    assert.equal(shouldStartSonyFacts(["bootRun"], { ...enabled, ...change }), false, JSON.stringify(change));
+});
+
+test("확인 사실은 정확히 두 개이고 등록 사양과 이름이 하나씩 맞아야 한다", () => {
+  const report = { checkedAt: "2026-11-13T12:00:00Z", facts: [{ name: "ANC 지원" }, { name: "호환성" }] };
+  const row = () => ({ facts: report.facts.map(f => ({ evidence: { name: f.name, fetchedAt: "2026-11-01T00:00:00Z" } })), fact_reviews: {} });
+  assert.equal(factReviewsFor({ ...report, facts: [report.facts[0]] }, row()), null);
+  assert.equal(factReviewsFor({ ...report, facts: [...report.facts, { name: "색상" }] }, row()), null);
+  assert.equal(factReviewsFor({ ...report, facts: undefined }, row()), null);
+  const missing = row();
+  missing.facts.pop();
+  assert.equal(factReviewsFor(report, missing), null, "등록 사양에 없는 이름");
+  const duplicate = row();
+  duplicate.facts.push(structuredClone(duplicate.facts[0]));
+  assert.equal(factReviewsFor(report, duplicate), null, "같은 이름의 등록 사양이 둘이면 어느 근거인지 알 수 없다");
+  assert.deepEqual(factReviewsFor({ ...report, checkedAt: "2026-11-01T00:00:00Z" }, row()),
+    { "ANC 지원": "2026-11-01T00:00:00Z", "호환성": "2026-11-01T00:00:00Z" }, "원래 근거와 같은 시각은 허용한다");
+});
