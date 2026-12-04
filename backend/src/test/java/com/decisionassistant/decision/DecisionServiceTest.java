@@ -29,8 +29,16 @@ import com.decisionassistant.decision.DecisionTypes.TemplateKey;
 import com.decisionassistant.decision.DecisionTypes.ValueCertainty;
 import com.decisionassistant.decision.DecisionTypes.ValueOrigin;
 import com.decisionassistant.decision.DecisionTypes.VerificationStatus;
+import com.decisionassistant.decision.DecisionDtos.AddSourceRequest;
+import com.decisionassistant.decision.DecisionDtos.AnswerQuestionRequest;
+import com.decisionassistant.decision.DecisionDtos.CreateDecisionRequest;
+import com.decisionassistant.decision.DecisionDtos.UpdateSuggestionRequest;
+import com.decisionassistant.decision.DecisionTypes.ProcessingStatus;
 import com.decisionassistant.evaluation.ReadinessAnalyzer;
+import com.decisionassistant.guidance.CandidateSuggestion;
 import com.decisionassistant.guidance.CandidateSuggestionRepository;
+import com.decisionassistant.guidance.DecisionQuestion;
+import com.decisionassistant.guidance.EvidenceImport;
 import com.decisionassistant.guidance.DecisionQuestionRepository;
 import com.decisionassistant.guidance.DiscoveryService;
 import com.decisionassistant.guidance.EvidenceImportRepository;
@@ -87,15 +95,22 @@ class DecisionServiceTest {
     private final CandidateSuggestionRepository candidates = mock(CandidateSuggestionRepository.class);
     private final PreferenceMemoryRepository preferences = mock(PreferenceMemoryRepository.class);
     private final OutcomeReminderRepository reminders = mock(OutcomeReminderRepository.class);
+    private final EvidenceImportRepository evidenceImports = mock(EvidenceImportRepository.class);
+    private final DecisionQuestionRepository questions = mock(DecisionQuestionRepository.class);
     private DecisionService service;
     private Decision decision;
 
+    /** web 수집 설정만 다른 service. 나머지 협력 객체는 같은 mock을 공유한다. */
+    private DecisionService service(WebProperties web) {
+        return new DecisionService(decisions, resolutions, outcomes, new DecisionTemplateFactory(), currentUser,
+                evidenceImports, questions, candidates, preferences, reminders,
+                new PublicUrlPolicy(), new ReadinessAnalyzer(), web,
+                mock(AiDataPolicy.class), mock(DiscoveryService.class), mock(ProductDiscoveryRepository.class));
+    }
+
     @BeforeEach
     void setUp() {
-        service = new DecisionService(decisions, resolutions, outcomes, mock(DecisionTemplateFactory.class), currentUser,
-                mock(EvidenceImportRepository.class), mock(DecisionQuestionRepository.class), candidates, preferences, reminders,
-                mock(PublicUrlPolicy.class), mock(ReadinessAnalyzer.class), new WebProperties(false, null, null, null),
-                mock(AiDataPolicy.class), mock(DiscoveryService.class), mock(ProductDiscoveryRepository.class));
+        service = service(new WebProperties(false, null, null, null));
         when(currentUser.current()).thenReturn(new CurrentUser(OWNER, "owner@example.com", "Owner"));
         decision = new Decision(OWNER, "노트북 비교", TemplateKey.LAPTOP, "laptop-v1", T0);
         when(decisions.findByIdAndOwnerUserId(decision.id(), OWNER)).thenReturn(Optional.of(decision));
@@ -530,6 +545,245 @@ class DecisionServiceTest {
                     .isInstanceOf(ConflictException.class);
             assertThat(value.verificationStatus()).isEqualTo(VerificationStatus.UNREVIEWED);
             assertThat(value.rating()).isEqualTo(2);
+        }
+    }
+
+    @Nested
+    class AnswerQuestion {
+        private DecisionQuestion question(String targetKey) {
+            var question = new DecisionQuestion(decision.id(), DecisionQuestion.Kind.TEXT, targetKey, "질문", "영향", List.of(), 1, T0);
+            when(questions.findByIdAndDecisionId(question.id(), decision.id())).thenReturn(Optional.of(question));
+            return question;
+        }
+
+        @ParameterizedTest
+        @CsvSource(delimiter = '|', value = {"1,500,000|1500000", "' 2,000 '|2000", "1500000|1500000"})
+        void budgetAnswerAcceptsThousandsSeparators(String answer, String expected) {
+            var question = question("context.budget");
+            var response = service.answerQuestion(decision.id(), question.id(), new AnswerQuestionRequest(answer));
+            assertThat(response.context().budget()).isEqualByComparingTo(expected);
+            assertThat(question.status()).isEqualTo(DecisionQuestion.Status.ANSWERED);
+            assertThat(question.answer()).isEqualTo("\"" + answer.trim() + "\"");
+        }
+
+        @ParameterizedTest
+        @ValueSource(strings = {"백만원", "1.5만"})
+        void nonNumericBudgetIsRejectedAndTheQuestionStaysOpen(String answer) {
+            var question = question("context.budget");
+            assertThatThrownBy(() -> service.answerQuestion(decision.id(), question.id(), new AnswerQuestionRequest(answer)))
+                    .isInstanceOfSatisfying(InvalidDecisionException.class, error -> assertThat(error.violations())
+                            .containsExactly("예산은 숫자로 입력하세요."));
+            assertThat(question.status()).isEqualTo(DecisionQuestion.Status.OPEN);
+            assertThat(question.answer()).isNull();
+            assertThat(decision.context().budget()).isNull();
+            verify(decisions, never()).flush();
+        }
+
+        @Test
+        void priorityAnswerRaisesOnlyTheNamedCriterionToThree() {
+            var price = decision.addCriterion(null, "가격", CriterionKind.RATING_1_TO_5, PreferenceDirection.NOT_APPLICABLE,
+                    BigDecimal.ONE, null, null, null, true);
+            var battery = decision.addCriterion(null, "배터리", CriterionKind.RATING_1_TO_5, PreferenceDirection.NOT_APPLICABLE,
+                    BigDecimal.ONE, null, null, null, true);
+            service.answerQuestion(decision.id(), question("priority").id(), new AnswerQuestionRequest(" 배터리 "));
+            assertThat(battery.weight()).isEqualByComparingTo("3");
+            assertThat(price.weight()).isEqualByComparingTo("1");
+            // 선택지에 없는 이름은 어떤 기준의 weight도 바꾸지 않는다.
+            battery.update(battery.name(), battery.kind(), battery.direction(), BigDecimal.ONE, null, null, null, true);
+            service.answerQuestion(decision.id(), question("priority").id(), new AnswerQuestionRequest("디자인"));
+            assertThat(List.of(price.weight(), battery.weight())).allSatisfy(weight -> assertThat(weight).isEqualByComparingTo("1"));
+        }
+
+        @Test
+        void avoidAnswersAreAppendedToNotesWithoutTouchingOtherContext() {
+            decision.updateDraft(decision.title(), new DecisionContext("출퇴근", BigDecimal.valueOf(100), "KRW", null), T0);
+            service.answerQuestion(decision.id(), question("context.avoid").id(), new AnswerQuestionRequest(" 소음 "));
+            assertThat(decision.context().notes()).isEqualTo("소음");
+            var response = service.answerQuestion(decision.id(), question("context.avoid").id(), new AnswerQuestionRequest("무게"));
+            assertThat(response.context().notes()).isEqualTo("소음\n무게");
+            assertThat(response.context().intendedUse()).isEqualTo("출퇴근");
+            assertThat(response.context().budget()).isEqualByComparingTo("100");
+            assertThat(response.context().currency()).isEqualTo("KRW");
+        }
+
+        @Test
+        void freeTextAnswersAreStoredAsJsonStrings() {
+            var avoid = question("context.avoid");
+            service.answerQuestion(decision.id(), avoid.id(), new AnswerQuestionRequest(" 큰 \"소음\" "));
+            assertThat(avoid.answer()).isEqualTo("\"큰 \\\"소음\\\"\"");
+            var priority = question("priority");
+            service.answerQuestion(decision.id(), priority.id(), new AnswerQuestionRequest("가격"));
+            assertThat(priority.answer()).isEqualTo("\"가격\"");
+        }
+
+        @Test
+        void unknownQuestionIsNotFoundAndCompletedDecisionIsLocked() {
+            assertThatThrownBy(() -> service.answerQuestion(decision.id(), UUID.randomUUID(), new AnswerQuestionRequest("무게")))
+                    .isInstanceOf(NotFoundException.class);
+            var question = question("context.avoid");
+            complete(DecisionStatus.ABANDONED);
+            assertThatThrownBy(() -> service.answerQuestion(decision.id(), question.id(), new AnswerQuestionRequest("무게")))
+                    .isInstanceOf(ConflictException.class);
+            assertThat(question.status()).isEqualTo(DecisionQuestion.Status.OPEN);
+            assertThat(decision.context().notes()).isNull();
+        }
+    }
+
+    @Nested
+    class AddSource {
+        @Test
+        void fullDecisionRejectsANewUrlButReturnsAnAlreadyAddedUrlUnchanged() {
+            for (int i = 1; i <= 5; i++) decision.addOption(null, "후보 " + i, null, "https://example.com/" + i, null);
+            var same = service.addSource(decision.id(), new AddSourceRequest("https://example.com/3", "다른 이름"));
+            assertThat(same.options()).extracting(OptionData::name).containsExactly("후보 1", "후보 2", "후보 3", "후보 4", "후보 5");
+            assertThat(decision.updatedAt()).isEqualTo(T0);
+            assertThatThrownBy(() -> service.addSource(decision.id(), new AddSourceRequest("https://example.com/6", null)))
+                    .isInstanceOfSatisfying(InvalidDecisionException.class, error -> assertThat(error.violations())
+                            .containsExactly("후보는 최대 5개까지 추가할 수 있습니다."));
+            assertThat(decision.options()).hasSize(5);
+            verify(decisions, never()).flush();
+        }
+
+        @ParameterizedTest
+        @CsvSource(nullValues = "NULL", delimiter = '|', value = {
+                "https://www.example.org/p|NULL|후보 · example.org",
+                "https://shop.example.com/p|'   '|후보 · shop.example.com",
+                "https://example.com/p|'  Buds Pro  '|Buds Pro"})
+        void optionNameIsTheTrimmedNameOrTheHostWithoutWww(String url, String name, String expected) {
+            var response = service.addSource(decision.id(), new AddSourceRequest(url, name));
+            assertThat(response.options()).singleElement().satisfies(option -> {
+                assertThat(option.name()).isEqualTo(expected);
+                assertThat(option.sourceUrl()).isEqualTo(url);
+            });
+        }
+
+        @Test
+        void completedDecisionIsLocked() {
+            complete(DecisionStatus.CHOSEN);
+            assertThatThrownBy(() -> service.addSource(decision.id(), new AddSourceRequest("https://example.com/a", null)))
+                    .isInstanceOf(ConflictException.class);
+            assertThat(decision.options()).isEmpty();
+        }
+    }
+
+    @Nested
+    class UpdateSuggestion {
+        private CandidateSuggestion suggestion(String name, String url, boolean discovered) {
+            var suggestion = new CandidateSuggestion(decision.id(), name, url, "이유", "fixture", T0);
+            if (discovered) suggestion.discovered(List.of());
+            when(candidates.findByIdAndDecisionId(suggestion.id(), decision.id())).thenReturn(Optional.of(suggestion));
+            return suggestion;
+        }
+
+        private DecisionDtos.DecisionResponse act(DecisionService target, CandidateSuggestion suggestion, String action) {
+            return target.updateSuggestion(decision.id(), suggestion.id(), new UpdateSuggestionRequest(action));
+        }
+
+        @Test
+        void acceptingADuplicateLinksTheExistingOptionInsteadOfAddingOne() {
+            var alpha = decision.addOption(null, "Alpha", null, "https://example.com/alpha", null);
+            // 추천 후보는 이름(대소문자 무시)으로, 직접 제안 후보는 URL로 같은 후보를 찾는다.
+            var discovered = suggestion("alpha", "https://example.net/other", true);
+            var direct = suggestion("전혀 다른 이름", "https://example.com/alpha", false);
+            act(service, discovered, "ACCEPT");
+            var response = act(service, direct, "ACCEPT");
+            assertThat(response.options()).extracting(OptionData::id).containsExactly(alpha.id());
+            assertThat(List.of(discovered, direct)).allSatisfy(item -> {
+                assertThat(item.status()).isEqualTo(CandidateSuggestion.Status.ACCEPTED);
+                assertThat(item.optionId()).isEqualTo(alpha.id());
+            });
+        }
+
+        @Test
+        void fullDecisionRejectsANewSuggestionAndKeepsItProposed() {
+            for (int i = 1; i <= 5; i++) option("후보 " + i);
+            var suggestion = suggestion("Zeta", "https://example.com/zeta", false);
+            assertThatThrownBy(() -> act(service, suggestion, "ACCEPT"))
+                    .isInstanceOfSatisfying(InvalidDecisionException.class, error -> assertThat(error.violations())
+                            .containsExactly("Option은 최대 5개까지 추가할 수 있습니다."));
+            assertThat(suggestion.status()).isEqualTo(CandidateSuggestion.Status.PROPOSED);
+            assertThat(suggestion.optionId()).isNull();
+            assertThat(decision.options()).hasSize(5);
+        }
+
+        @Test
+        void dismissIsCaseInsensitiveAndUnknownActionKeepsTheSuggestionProposed() {
+            var unknown = suggestion("Gamma", "https://example.com/gamma", false);
+            assertThatThrownBy(() -> act(service, unknown, "MAYBE"))
+                    .isInstanceOfSatisfying(InvalidDecisionException.class, error -> assertThat(error.violations())
+                            .containsExactly("action은 ACCEPT 또는 DISMISS여야 합니다."));
+            assertThat(unknown.status()).isEqualTo(CandidateSuggestion.Status.PROPOSED);
+            act(service, unknown, "dismiss");
+            assertThat(unknown.status()).isEqualTo(CandidateSuggestion.Status.DISMISSED);
+            assertThat(decision.options()).isEmpty();
+        }
+
+        @Test
+        void alreadyHandledSuggestionIsNotChangedAgain() {
+            var dismissed = suggestion("Delta", "https://example.com/delta", false);
+            dismissed.dismiss();
+            act(service, dismissed, "ACCEPT");
+            assertThat(dismissed.status()).isEqualTo(CandidateSuggestion.Status.DISMISSED);
+            assertThat(decision.options()).isEmpty();
+            var accepted = suggestion("Eta", "https://example.com/eta", false);
+            var optionId = UUID.randomUUID();
+            accepted.accept(optionId);
+            act(service, accepted, "DISMISS");
+            assertThat(accepted.status()).isEqualTo(CandidateSuggestion.Status.ACCEPTED);
+            assertThat(accepted.optionId()).isEqualTo(optionId);
+        }
+
+        @Test
+        void completedDecisionIsLocked() {
+            var suggestion = suggestion("Gamma", "https://example.com/gamma", false);
+            complete(DecisionStatus.DEFERRED);
+            assertThatThrownBy(() -> act(service, suggestion, "ACCEPT")).isInstanceOf(ConflictException.class);
+            assertThat(suggestion.status()).isEqualTo(CandidateSuggestion.Status.PROPOSED);
+        }
+
+        @ParameterizedTest(name = "discovered={0}, webConsent={1}, webEnabled={2} -> queued={3}")
+        @CsvSource({"false, true, true, true", "true, true, true, false", "false, false, true, false", "false, true, false, false"})
+        void onlyADirectSuggestionWithCollectionConsentAndEnabledWebQueuesEvidence(
+                boolean discovered, boolean webConsent, boolean webEnabled, boolean queued) {
+            var target = service(new WebProperties(webEnabled, null, "fixture", null));
+            decision.startGuidedIntake("출퇴근 노트북", false, webConsent, "guided-v1", T0);
+            decision.processingStatus(ProcessingStatus.NEEDS_INPUT, T0);
+            var suggestion = suggestion("Gamma", "https://example.com/gamma", discovered);
+            var response = act(target, suggestion, "ACCEPT");
+            var option = decision.options().getFirst();
+            assertThat(response.options()).hasSize(1);
+            if (queued) {
+                var captor = ArgumentCaptor.forClass(EvidenceImport.class);
+                verify(evidenceImports).save(captor.capture());
+                assertThat(captor.getValue().decisionId()).isEqualTo(decision.id());
+                assertThat(captor.getValue().optionId()).isEqualTo(option.id());
+                assertThat(captor.getValue().url()).isEqualTo("https://example.com/gamma");
+                assertThat(decision.processingStatus()).isEqualTo(ProcessingStatus.IMPORTING);
+            } else {
+                verify(evidenceImports, never()).save(any());
+                assertThat(decision.processingStatus()).isEqualTo(ProcessingStatus.NEEDS_INPUT);
+            }
+        }
+    }
+
+    @Nested
+    class ConfirmedPreferences {
+        private PreferenceMemory confirmed(String criterion, int strength) {
+            var memory = new PreferenceMemory(OWNER, TemplateKey.EARBUDS, criterion, "기억", strength, null, null, T0);
+            memory.confirm(T0);
+            return memory;
+        }
+
+        @Test
+        void strengthOfAMatchingCriterionIsClampedBetweenOneAndThree() {
+            when(preferences.findByOwnerUserIdAndStatusAndTemplateKey(OWNER, PreferenceMemory.Status.CONFIRMED, TemplateKey.EARBUDS))
+                    .thenReturn(List.of(confirmed("음질", 5), confirmed("착용감", 0), confirmed("배터리 적합도", 2), confirmed("없는 기준", 3)));
+            var response = service.create(new CreateDecisionRequest(null, TemplateKey.EARBUDS, "출퇴근 이어폰",
+                    List.of("https://example.com/a"), false, false, null, null, null));
+            assertThat(response.criteria()).extracting(CriterionData::name, criterion -> criterion.weight().intValueExact())
+                    .containsExactly(org.assertj.core.groups.Tuple.tuple("가격", 1), org.assertj.core.groups.Tuple.tuple("음질", 3),
+                            org.assertj.core.groups.Tuple.tuple("착용감", 1), org.assertj.core.groups.Tuple.tuple("노이즈 캔슬링", 1),
+                            org.assertj.core.groups.Tuple.tuple("배터리 적합도", 2));
         }
     }
 

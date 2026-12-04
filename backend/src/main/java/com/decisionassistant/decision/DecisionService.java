@@ -30,6 +30,7 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import tools.jackson.databind.json.JsonMapper;
 
 import java.time.Clock;
 import java.time.Instant;
@@ -51,6 +52,7 @@ import static com.decisionassistant.decision.DecisionDtos.*;
 public class DecisionService {
 
     private static final Logger log = LoggerFactory.getLogger(DecisionService.class);
+    private static final JsonMapper JSON = JsonMapper.builder().build();
 
     private final DecisionRepository decisions;
     private final ResolutionRepository resolutions;
@@ -302,7 +304,8 @@ public class DecisionService {
             decision.updateDraft(decision.title(), new DecisionContext(context.intendedUse(), context.budget(),
                     context.currency(), notes), Instant.now(clock));
         }
-        question.answer(answer, Instant.now(clock));
+        // answer_json은 jsonb이므로 자유 입력 답변을 JSON 문자열로 저장한다.
+        question.answer(JSON.writeValueAsString(answer), Instant.now(clock));
         decision.updateDraft(decision.title(), decision.context(), Instant.now(clock));
         log.info("product_event=decision_question_answered decision_id={} question_id={} target={}",
                 decision.id(), question.id(), question.targetKey());
