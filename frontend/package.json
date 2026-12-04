@@ -9,6 +9,7 @@
     "lint": "eslint",
     "typecheck": "next typegen && tsc --noEmit",
     "api:generate": "openapi-typescript ../docs/api/openapi.json -o shared/api/schema.d.ts",
+    "test:unit": "node --test \"features/**/*.test.ts\" \"shared/**/*.test.ts\"",
     "test:e2e": "playwright test"
   },
   "dependencies": {

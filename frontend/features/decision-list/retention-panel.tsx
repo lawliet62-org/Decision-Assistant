@@ -4,11 +4,11 @@ import { useEffect, useState } from "react";
 import Link from "next/link";
 import { api } from "@/shared/api/client";
 import type { components } from "@/shared/api/schema";
+import { retentionTime } from "./list-format";
 
 type Item = components["schemas"]["RetentionItem"];
 type Action = NonNullable<components["schemas"]["RetentionChange"]["action"]>;
 const button = "rounded-lg border border-zinc-300 px-3 py-2 text-sm disabled:opacity-40";
-const format = (value: string) => new Date(value).toLocaleString("ko-KR", { timeZone: "Asia/Seoul" }) + " (KST)";
 
 export function RecoveryNotice() {
   const [restoredTo, setRestoredTo] = useState<string | null>();
@@ -18,7 +18,7 @@ export function RecoveryNotice() {
       .then(({ data }) => { if (!controller.signal.aborted) setRestoredTo(data?.restoredTo); }).catch(() => {});
     return () => controller.abort();
   }, []);
-  return restoredTo ? <p role="status" className="rounded-xl border border-amber-300 bg-amber-50 p-4">장애 복구로 서비스 데이터가 {format(restoredTo)} 기준으로 복원되었습니다. 이 시각 이후 생성·수정·삭제한 기록이 반영되지 않았을 수 있습니다.</p> : null;
+  return restoredTo ? <p role="status" className="rounded-xl border border-amber-300 bg-amber-50 p-4">장애 복구로 서비스 데이터가 {retentionTime(restoredTo)} 기준으로 복원되었습니다. 이 시각 이후 생성·수정·삭제한 기록이 반영되지 않았을 수 있습니다.</p> : null;
 }
 
 export function ArchiveButton({ id, version, onChanged }: { id: string; version: number; onChanged: () => void }) {
@@ -78,7 +78,7 @@ export function RetentionPanel({ refresh, onChanged }: { refresh: number; onChan
       <ul className="divide-y">{data?.items?.map(item => <li key={item.id} className="space-y-2 py-3">
         {view === "TRASH" ? <p>{item.title}</p> : <Link className="font-medium" href={`/decisions/${item.id}`}>{item.title}</Link>}
         {view === "TRASH" ? <>
-          <p className="text-sm">복구 기한: {item.recoverableUntil ? format(item.recoverableUntil) : "확인 필요"}</p>
+          <p className="text-sm">복구 기한: {item.recoverableUntil ? retentionTime(item.recoverableUntil) : "확인 필요"}</p>
           <button className={button} disabled={busy || !item.recoverable} onClick={() => change(item, "RESTORE")}>복구하기</button>
         </> : <div className="flex flex-wrap gap-2">
           <button className={button} disabled={busy} onClick={() => change(item, item.personalizationEnabled ? "PERSONALIZATION_OFF" : "PERSONALIZATION_ON")}>{item.personalizationEnabled ? "개인화 활용 끄기" : "개인화 활용 켜기"}</button>

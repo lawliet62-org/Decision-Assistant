@@ -20,6 +20,7 @@ const commands = [
   [gradle, ["-p", "backend", "test"]],
   [npm, ["--prefix", "frontend", "run", "lint"]],
   [npm, ["--prefix", "frontend", "run", "typecheck"]],
+  [npm, ["--prefix", "frontend", "run", "test:unit"]],
 ];
 
 if (mode === "full") {

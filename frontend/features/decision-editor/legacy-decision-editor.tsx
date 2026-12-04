@@ -3,6 +3,7 @@
 import { useEffect, useState } from "react";
 import { useFieldArray, useForm, useWatch } from "react-hook-form";
 import { api } from "@/shared/api/client";
+import { problemMessage } from "@/shared/api/problem";
 import type { AiCapabilitiesResponse, DecisionResponse, EvaluationResponse, StructureRunResponse, UpdateDraftRequest } from "@/shared/api/types";
 import { EvaluationResultView } from "@/features/evaluation-result/evaluation-result";
 import { DecisionEditor } from "./decision-editor";
@@ -10,7 +11,6 @@ import { ReasonPicker, PastDecisions } from "./decision-reasons";
 import { ResolutionSnapshots } from "./comparison-workspace";
 import { koreaDate } from "@/shared/format/korea-time";
 
-type Problem = { detail?: string; violations?: string[] };
 
 export function LegacyDecisionEditor({ initialDecision }: { initialDecision: DecisionResponse }) {
   const [decision, setDecision] = useState(initialDecision);
@@ -367,7 +367,3 @@ function emptyConstraintResult(optionId: string, constraintId: string) {
   return { id: crypto.randomUUID(), optionId, constraintId, status: "UNKNOWN" as const, note: "" };
 }
 
-function problemMessage(error: unknown): string {
-  const problem = error as Problem | undefined;
-  return problem?.violations?.join(" · ") ?? problem?.detail ?? "요청을 처리하지 못했습니다.";
-}

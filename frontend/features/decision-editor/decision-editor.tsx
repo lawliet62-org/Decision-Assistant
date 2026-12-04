@@ -4,6 +4,7 @@ import { ReasonPicker, PastDecisions } from "./decision-reasons";
 
 import { useEffect, useRef, useState } from "react";
 import { api } from "@/shared/api/client";
+import { problemMessage } from "@/shared/api/problem";
 import type { AiCapabilitiesResponse, DecisionResponse, EvaluationResponse, UpdateDraftRequest } from "@/shared/api/types";
 import { EvaluationResultView } from "@/features/evaluation-result/evaluation-result";
 
@@ -16,19 +17,9 @@ import Link from "next/link";
 
 import { ProductPicker, type SelectedSource } from "@/features/product-lookup/product-picker";
 import { KOREA_TIME_ZONE, koreaDate } from "@/shared/format/korea-time";
+import { appendNote, criterionSummary, discoveryEmptyText, discoveryStageText, evaluationRequest, formatDraftValue, initialStage, isCompletedStatus, isEvaluateDisabled, isLlmAvailable, isPending, optionalNumber, upsertCellValue, upsertConstraintResult, weightChoices } from "./decision-editor-state";
 
-type Problem = { detail?: string; violations?: string[] };
 type DraftValue = NonNullable<UpdateDraftRequest["values"]>[number];
-const discoveryEmptyReasons: Record<string, string> = {
-  NO_OFFICIAL_RESULTS: "이번 검색에서 공식 판매처의 제품 페이지를 찾지 못했습니다. 조건을 바꾸거나 제품을 직접 추가할 수 있습니다.",
-  CATALOG_EMPTY: "등록된 제품을 준비 중입니다. 잠시 후 다시 확인하세요.",
-  NO_VERIFIED_OFFERS: "찾은 공식 판매처 페이지에서 제품과 비교 가능한 가격을 확인하지 못했습니다. 제품을 직접 추가할 수 있습니다.",
-  NO_NEW_PRODUCTS: "이번 검색에서는 이전 추천을 제외한 새 제품을 찾지 못했습니다. 이전 추천을 비교하거나 제품을 직접 추가할 수 있습니다.",
-};
-const discoveryStages: Record<string, string> = {
-  QUEUED: "추천을 준비하고 있습니다…", CONFIGURATION: "추천 조건을 확인하고 있습니다…", SEARCH: "공식 판매처에서 제품을 찾고 있습니다…",
-  COLLECTION: "제품의 가격과 사양을 가져오고 있습니다…", AI: "수집한 제품 정보를 정리하고 있습니다…", VALIDATION: "조건과 근거를 확인하고 있습니다…", PERSISTENCE: "추천 결과를 저장하고 있습니다…",
-};
 
 export function DecisionEditor({ initialDecision }: { initialDecision: DecisionResponse }) {
   const [decision, setDecision] = useState(initialDecision);
@@ -37,7 +28,7 @@ export function DecisionEditor({ initialDecision }: { initialDecision: DecisionR
   const [optionDraft, setOptionDraft] = useState(initialDecision.options ?? []);
   const [values, setValues] = useState<DraftValue[]>(() => initialDecision.values ?? []);
   const [answers, setAnswers] = useState<Record<string, string>>({});
-  const [stage, setStage] = useState(["CHOSEN", "ABANDONED", "DEFERRED"].includes(initialDecision.status ?? "") ? 2 : 0);
+  const [stage, setStage] = useState(initialStage(initialDecision.status));
   const [busy, setBusy] = useState(false);
   const [dirty, setDirty] = useState(false);
   const dirtyRef = useRef(false);
@@ -73,11 +64,11 @@ export function DecisionEditor({ initialDecision }: { initialDecision: DecisionR
 
   const guidance = decision.guidance;
   const options = optionDraft;
-  const completed = ["CHOSEN", "DEFERRED", "ABANDONED"].includes(decision.status ?? "");
+  const completed = isCompletedStatus(decision.status);
   const criteria = criterionDraft.filter((item) => item.active);
-  const pending = (guidance?.processingStatus === "IMPORTING" || ["PENDING", "RUNNING"].includes(decision.discovery?.status ?? "")) && (decision.status === "DRAFT");
+  const pending = isPending(decision);
   const editable = decision.status === "DRAFT";
-  const llmAvailable = Boolean(capabilities?.enabled) && (!guidance || guidance.aiConsent);
+  const llmAvailable = isLlmAvailable(capabilities, guidance);
 
   useEffect(() => { api.GET("/api/v1/ai/capabilities").then(({ data }) => setCapabilities(data)).catch(() => {}); }, []);
   useEffect(() => {
@@ -168,16 +159,7 @@ export function DecisionEditor({ initialDecision }: { initialDecision: DecisionR
 
   function setCell(optionId: string, criterionId: string, field: "numericValue" | "rating", raw: string) {
     markDirty();
-    const parsed = raw === "" ? undefined : Number(raw);
-    setValues((current) => {
-      const index = current.findIndex((item) => item.optionId === optionId && item.criterionId === criterionId);
-      const next = [...current];
-      const base: DraftValue = index >= 0 ? next[index] : { id: crypto.randomUUID(), optionId, criterionId, certainty: "CONFIRMED", origin: "USER", verificationStatus: "CONFIRMED" };
-      const updated = { ...base, [field]: parsed, certainty: "CONFIRMED" as const, origin: "USER" as const, verificationStatus: "CONFIRMED" as const };
-      if (field === "numericValue") delete updated.rating; else delete updated.numericValue;
-      if (index >= 0) next[index] = updated; else next.push(updated);
-      return next;
-    });
+    setValues((current) => upsertCellValue(current, optionId, criterionId, field, raw, () => crypto.randomUUID()));
   }
 
   async function saveComparison() {
@@ -203,10 +185,9 @@ export function DecisionEditor({ initialDecision }: { initialDecision: DecisionR
 
   async function evaluate() {
     clearFeedback();
-    const include = includeLlm && llmAvailable;
     const { data, error: apiError } = await api.POST("/api/v1/decisions/{decisionId}/evaluations", {
       params: { path: { decisionId: decision.id! } },
-      body: { expectedVersion: decision.version!, includeLlm: include, aiConsent: include, sensitiveDataAcknowledged: include && acknowledged },
+      body: evaluationRequest(decision.version!, includeLlm, llmAvailable, acknowledged),
     });
     if (apiError || !data) return setError(problemMessage(apiError));
     setEvaluation(data);
@@ -262,7 +243,7 @@ export function DecisionEditor({ initialDecision }: { initialDecision: DecisionR
 </Section>}
 {completed && typeof decision.personalizationEnabled === "boolean" && <PersonalizationSetting enabled={decision.personalizationEnabled} onToggle={enabled => run(() => changePersonalization(enabled))} />}
 {decision.editMode && <button className={secondaryButton} disabled={comparisonDirty} onClick={() => run(cancelRevision, true)}>재검토 취소 · 이전 결론 유지</button>}
-{editable && <PastDecisions hasUnsavedChanges={dirty || comparisonDirty} key={decision.version} id={decision.id!} onApply={note => { markDirty(); setDraftContext({ ...draftContext, notes: [draftContext.notes, note].filter(Boolean).join("\n") }); setMessage("과거 기록을 이번 메모에 추가했습니다. 변경 저장으로 보존하세요."); }} />}
+{editable && <PastDecisions hasUnsavedChanges={dirty || comparisonDirty} key={decision.version} id={decision.id!} onApply={note => { markDirty(); setDraftContext({ ...draftContext, notes: appendNote(draftContext.notes, note) }); setMessage("과거 기록을 이번 메모에 추가했습니다. 변경 저장으로 보존하세요."); }} />}
     {decision.editMode && <p role="status" className="rounded-xl bg-amber-50 p-4">{decision.editMode === "CORRECTION" ? "기록 수정 중 · 변경 내용을 저장한 뒤 후보 선택 또는 구매하지 않음으로 완료하세요. 이전 기록에 기반한 개인화는 잠시 중단됩니다." : "다시 검토 중 · 이전 판단과 회고를 보존하면서 새 결정을 준비합니다."}</p>}
 
     <nav aria-label="비교 단계" className="flex flex-wrap gap-2">{["1. 비교 준비", "2. 비교·평가", "3. 선택 기록", "선택 사항 · 회고"].map((label, index) => <button key={label} disabled={dirty || comparisonDirty || (index === 3 && !completed)} aria-current={stage === index ? "step" : undefined} onClick={() => setStage(index)} className={stage === index ? primarySmall : secondaryButton}>{label}</button>)}</nav>
@@ -271,15 +252,15 @@ export function DecisionEditor({ initialDecision }: { initialDecision: DecisionR
     {editable && <Section title="기본 기록 수정" description="제목, 조건과 후보 이름의 입력 실수를 정정할 수 있습니다.">
       <label className="block text-sm">제목<input className={inputClass + " w-full"} value={draftTitle} onChange={e => { markDirty(); setDraftTitle(e.target.value); }} /></label>
       <label className="block text-sm">사용 목적<input className={inputClass + " w-full"} value={draftContext.intendedUse ?? ""} onChange={e => { markDirty(); setDraftContext({ ...draftContext, intendedUse: e.target.value }); }} /></label>
-      <label className="block text-sm">예산 메모<input type="number" min="0" className={inputClass} value={draftContext.budget ?? ""} onChange={e => { markDirty(); setDraftContext({ ...draftContext, budget: e.target.value === "" ? undefined : Number(e.target.value) }); }} /></label>
+      <label className="block text-sm">예산 메모<input type="number" min="0" className={inputClass} value={draftContext.budget ?? ""} onChange={e => { markDirty(); setDraftContext({ ...draftContext, budget: optionalNumber(e.target.value) }); }} /></label>
       <label className="block text-sm">메모<textarea aria-label="메모" className={inputClass + " w-full"} value={draftContext.notes ?? ""} onChange={e => { markDirty(); setDraftContext({ ...draftContext, notes: e.target.value }); }} /></label>
       {options.map(option => <label key={option.id} className="block text-sm">후보 이름<input className={inputClass + " w-full"} value={option.name ?? ""} onChange={e => { markDirty(); setOptionDraft(options.map(item => item.id === option.id ? { ...item, name: e.target.value } : item)); }} /></label>)}
     </Section>}
     {decision.discovery && <Section title="추천 제품" description="조건에 맞춰 찾은 후보입니다. 주요 정보와 출처를 확인하고 비교할 제품을 선택하세요.">
       <OfficialPolicyNotice version={decision.discovery.policyVersion} placement="result" />
       <p className="text-sm text-zinc-600">{guidance?.intentText}</p>
-      {pending && <p role="status" className="text-sm text-emerald-800">{discoveryStages[decision.discovery.stage ?? ""] ?? "제품 정보를 찾고 있습니다…"}</p>}
-      {decision.discovery.emptyReason && <p role="status" className="text-sm text-zinc-600">{discoveryEmptyReasons[decision.discovery.emptyReason] ?? "이번 검색에서 추천할 제품을 확인하지 못했습니다. 제품을 직접 추가할 수 있습니다."}</p>}
+      {pending && <p role="status" className="text-sm text-emerald-800">{discoveryStageText(decision.discovery.stage)}</p>}
+      {decision.discovery.emptyReason && <p role="status" className="text-sm text-zinc-600">{discoveryEmptyText(decision.discovery.emptyReason)}</p>}
       {(decision.discovery.generation ?? 0) > (decision.discovery.displayedGeneration ?? 0) && <p className="text-sm text-zinc-600">새 추천을 확보할 때까지 이전 추천 목록과 비교 내용을 유지합니다.</p>}
       {decision.discovery.error && <p role="status" className="text-sm text-amber-800">{decision.discovery.error}</p>}
       {editable && ["FAILED", "PARTIAL"].includes(decision.discovery.status ?? "") && <button className={secondaryButton} onClick={() => run(async () => {
@@ -325,19 +306,19 @@ export function DecisionEditor({ initialDecision }: { initialDecision: DecisionR
     {!decision.discovery && editable && (guidance?.candidateSuggestions?.length ?? 0) > 0 && <Section title="놓쳤을 수 있는 대안" description="현재 후보와 다른 선택지를 제안합니다. 승인하기 전에는 비교에 들어가지 않습니다."><div className="grid gap-3">{guidance?.candidateSuggestions?.map((item) => <article key={item.id} className="flex flex-wrap items-center justify-between gap-4 rounded-2xl border border-zinc-200 p-4"><div className="min-w-0"><p className="font-semibold">{item.name}</p><p className="mt-1 text-sm text-zinc-600">{item.reason}</p><a href={item.url ?? undefined} target="_blank" rel="noreferrer" className="mt-1 block truncate text-xs text-emerald-700">{item.url}</a></div><div className="flex gap-2"><button onClick={() => run(() => updateSuggestion(item.id!, "ACCEPT"))} className={primarySmall}>후보에 추가</button><button onClick={() => run(() => updateSuggestion(item.id!, "DISMISS"))} className={secondaryButton}>제외</button></div></article>)}</div></Section>}
 
     <fieldset disabled={!editable || comparisonDirty} className="min-w-0"><details className="rounded-3xl border border-zinc-200 bg-white shadow-sm"><summary className="cursor-pointer p-6 text-xl font-semibold">비교 값 확인과 평가</summary><div className="space-y-6 border-t border-zinc-100 p-6">    <fieldset disabled={!editable || dirty} className="min-w-0">
-    <Section title="후보 비교" description="자동 추출값은 출처와 확인 상태를 함께 표시합니다."><div className="grid gap-4 md:grid-cols-2">{options.map((option) => { const evidence = guidance?.evidence?.find((item) => item.optionId === option.id); return <article key={option.id} className="rounded-2xl border border-zinc-200 p-5"><div className="flex items-start justify-between gap-3"><h3 className="font-semibold text-zinc-950">{option.name}</h3><span className={`text-xs ${evidence?.status === "FAILED" ? "text-red-600" : "text-zinc-500"}`}>{evidence?.status ? evidenceLabels[evidence.status] ?? "확인 중" : "직접 입력"}</span></div>{option.description && <p className="mt-2 text-sm text-zinc-600">{option.description}</p>}<a href={option.sourceUrl ?? undefined} target="_blank" rel="noreferrer" className="mt-3 block truncate text-xs text-emerald-700">{option.sourceUrl}</a>{evidence?.fetchedAt && <p className="mt-1 text-xs text-zinc-400">조회 {new Date(evidence.fetchedAt).toLocaleString("ko-KR", { timeZone: KOREA_TIME_ZONE })}{evidence.stale && <button onClick={() => run(() => retryEvidence(evidence.id!))} className="ml-2 font-semibold text-amber-700 underline">24시간 경과 · 새로고침</button>}</p>}{evidence?.error && <p className="mt-2 text-xs text-red-700">{evidence.error} <button onClick={() => run(() => retryEvidence(evidence.id!))} className="font-semibold underline">다시 시도</button></p>}<ul className="mt-4 space-y-2 text-sm">{criteria.map((criterion) => { const value = values.find((item) => item.optionId === option.id && item.criterionId === criterion.id); return <li key={criterion.id} className="flex items-center justify-between gap-3"><span className="text-zinc-500">{criterion.name}</span><span className="text-right font-medium">{displayValue(value, criterion.unit)}{value?.verificationStatus === "UNREVIEWED" && <button onClick={() => run(() => verifyValue(value.id!))} className="ml-2 text-xs text-emerald-700">확인</button>}</span></li>; })}</ul></article>; })}</div></Section></fieldset><p className="text-sm text-zinc-500">빈칸은 미확인으로 남깁니다. 1~5점 항목은 본인의 만족 예상이며 사양에서 자동 확정하지 않습니다. 점수는 선형 환산과 가중합에 따른 참고값이지 최적 구매의 보장이 아닙니다.</p><div className="overflow-x-auto"><table className="w-full min-w-[700px] text-sm"><thead><tr><th className="p-2 text-left">후보</th>{criteria.map((item) => <th key={item.id} className="p-2 text-left">{item.name}</th>)}</tr></thead><tbody>{options.map((option) => <tr key={option.id} className="border-t border-zinc-100"><th className="p-2 text-left">{option.name}</th>{criteria.map((criterion) => { const value = values.find((item) => item.optionId === option.id && item.criterionId === criterion.id); return <td key={criterion.id} className="p-2">{criterion.kind === "NUMERIC_UTILITY" ? <input aria-label={`${option.name} ${criterion.name}`} type="number" step="any" value={value?.numericValue ?? ""} onChange={(event) => setCell(option.id!, criterion.id!, "numericValue", event.target.value)} className={inputClass} /> : <select aria-label={`${option.name} ${criterion.name}`} value={value?.rating ?? ""} onChange={(event) => setCell(option.id!, criterion.id!, "rating", event.target.value)} className={inputClass}><option value="">미확인</option>{[1,2,3,4,5].map((rating) => <option key={rating}>{rating}</option>)}</select>}</td>; })}</tr>)}</tbody></table></div><div className="flex flex-wrap items-center gap-3"><button onClick={() => run(saveComparison, true)} className={secondaryButton}>검증 입력 저장</button><label className="flex items-center gap-2 text-sm"><input type="checkbox" checked={includeLlm} onChange={(event) => setIncludeLlm(event.target.checked)} disabled={!llmAvailable} /> AI 관점도 별도로 보기</label>{guidance && !guidance.aiConsent && <span className="text-xs text-zinc-500">생성 시 AI 처리에 동의하지 않아 Algorithm만 실행합니다.</span>}<button onClick={() => run(evaluate)} disabled={dirty || (includeLlm && !acknowledged) || (guidance ? guidance.readiness !== "VERIFIED_READY" : false)} className="rounded-full bg-emerald-700 px-5 py-2 text-sm font-semibold text-white disabled:opacity-40">검증된 평가 실행</button></div>
+    <Section title="후보 비교" description="자동 추출값은 출처와 확인 상태를 함께 표시합니다."><div className="grid gap-4 md:grid-cols-2">{options.map((option) => { const evidence = guidance?.evidence?.find((item) => item.optionId === option.id); return <article key={option.id} className="rounded-2xl border border-zinc-200 p-5"><div className="flex items-start justify-between gap-3"><h3 className="font-semibold text-zinc-950">{option.name}</h3><span className={`text-xs ${evidence?.status === "FAILED" ? "text-red-600" : "text-zinc-500"}`}>{evidence?.status ? evidenceLabels[evidence.status] ?? "확인 중" : "직접 입력"}</span></div>{option.description && <p className="mt-2 text-sm text-zinc-600">{option.description}</p>}<a href={option.sourceUrl ?? undefined} target="_blank" rel="noreferrer" className="mt-3 block truncate text-xs text-emerald-700">{option.sourceUrl}</a>{evidence?.fetchedAt && <p className="mt-1 text-xs text-zinc-400">조회 {new Date(evidence.fetchedAt).toLocaleString("ko-KR", { timeZone: KOREA_TIME_ZONE })}{evidence.stale && <button onClick={() => run(() => retryEvidence(evidence.id!))} className="ml-2 font-semibold text-amber-700 underline">24시간 경과 · 새로고침</button>}</p>}{evidence?.error && <p className="mt-2 text-xs text-red-700">{evidence.error} <button onClick={() => run(() => retryEvidence(evidence.id!))} className="font-semibold underline">다시 시도</button></p>}<ul className="mt-4 space-y-2 text-sm">{criteria.map((criterion) => { const value = values.find((item) => item.optionId === option.id && item.criterionId === criterion.id); return <li key={criterion.id} className="flex items-center justify-between gap-3"><span className="text-zinc-500">{criterion.name}</span><span className="text-right font-medium">{displayValue(value, criterion.unit)}{value?.verificationStatus === "UNREVIEWED" && <button onClick={() => run(() => verifyValue(value.id!))} className="ml-2 text-xs text-emerald-700">확인</button>}</span></li>; })}</ul></article>; })}</div></Section></fieldset><p className="text-sm text-zinc-500">빈칸은 미확인으로 남깁니다. 1~5점 항목은 본인의 만족 예상이며 사양에서 자동 확정하지 않습니다. 점수는 선형 환산과 가중합에 따른 참고값이지 최적 구매의 보장이 아닙니다.</p><div className="overflow-x-auto"><table className="w-full min-w-[700px] text-sm"><thead><tr><th className="p-2 text-left">후보</th>{criteria.map((item) => <th key={item.id} className="p-2 text-left">{item.name}</th>)}</tr></thead><tbody>{options.map((option) => <tr key={option.id} className="border-t border-zinc-100"><th className="p-2 text-left">{option.name}</th>{criteria.map((criterion) => { const value = values.find((item) => item.optionId === option.id && item.criterionId === criterion.id); return <td key={criterion.id} className="p-2">{criterion.kind === "NUMERIC_UTILITY" ? <input aria-label={`${option.name} ${criterion.name}`} type="number" step="any" value={value?.numericValue ?? ""} onChange={(event) => setCell(option.id!, criterion.id!, "numericValue", event.target.value)} className={inputClass} /> : <select aria-label={`${option.name} ${criterion.name}`} value={value?.rating ?? ""} onChange={(event) => setCell(option.id!, criterion.id!, "rating", event.target.value)} className={inputClass}><option value="">미확인</option>{[1,2,3,4,5].map((rating) => <option key={rating}>{rating}</option>)}</select>}</td>; })}</tr>)}</tbody></table></div><div className="flex flex-wrap items-center gap-3"><button onClick={() => run(saveComparison, true)} className={secondaryButton}>검증 입력 저장</button><label className="flex items-center gap-2 text-sm"><input type="checkbox" checked={includeLlm} onChange={(event) => setIncludeLlm(event.target.checked)} disabled={!llmAvailable} /> AI 관점도 별도로 보기</label>{guidance && !guidance.aiConsent && <span className="text-xs text-zinc-500">생성 시 AI 처리에 동의하지 않아 Algorithm만 실행합니다.</span>}<button onClick={() => run(evaluate)} disabled={isEvaluateDisabled({ dirty, includeLlm, acknowledged, guidance })} className="rounded-full bg-emerald-700 px-5 py-2 text-sm font-semibold text-white disabled:opacity-40">검증된 평가 실행</button></div>
       {includeLlm && <label className="flex items-start gap-2 text-sm"><input type="checkbox" checked={acknowledged} onChange={(e) => setAcknowledged(e.target.checked)} /><span>현재 저장된 비교 내용을 {capabilities?.provider} ({capabilities?.model})에 보내는 데 동의하며, 개인정보·민감정보가 없음을 확인합니다.</span></label>}
       <details className="space-y-3"><summary className="cursor-pointer text-sm font-medium">점수 기준과 필수 조건</summary>
         <p className="text-sm text-zinc-600">중요도는 기존 선호 점수의 가중치입니다. 수정 후 저장하고 평가를 다시 실행하면 반영됩니다. 위의 사양 조건 판정을 대체하지 않으므로 미달·미확인을 함께 확인하세요.</p>
-        <div className="flex flex-wrap gap-3">{criteria.map(criterion => <label key={criterion.id} className="text-sm">{criterion.name} 중요도<select aria-label={`${criterion.name} 중요도`} className={inputClass} value={criterion.weight} onChange={event => { markDirty(); setCriterionDraft(criterionDraft.map(item => item.id === criterion.id ? { ...item, weight: Number(event.target.value) } : item)); }}>{[...new Set([1, 2, 3, criterion.weight ?? 1])].sort((a,b) => a-b).map(weight => <option key={weight} value={weight}>{weight}</option>)}</select></label>)}</div>
-        <ul className="space-y-1 text-xs text-zinc-500">{criteria.map((criterion) => <li key={criterion.id}>{criterion.name}: 중요도 {criterion.weight}{criterion.kind === "NUMERIC_UTILITY" ? ` · 최선 ${criterion.bestAnchor ?? "미입력"}, 최악 ${criterion.worstAnchor ?? "미입력"} ${criterion.unit ?? ""}` : " · 1~5점"}</li>)}</ul>
+        <div className="flex flex-wrap gap-3">{criteria.map(criterion => <label key={criterion.id} className="text-sm">{criterion.name} 중요도<select aria-label={`${criterion.name} 중요도`} className={inputClass} value={criterion.weight} onChange={event => { markDirty(); setCriterionDraft(criterionDraft.map(item => item.id === criterion.id ? { ...item, weight: Number(event.target.value) } : item)); }}>{weightChoices(criterion.weight).map(weight => <option key={weight} value={weight}>{weight}</option>)}</select></label>)}</div>
+        <ul className="space-y-1 text-xs text-zinc-500">{criteria.map((criterion) => <li key={criterion.id}>{criterionSummary(criterion)}</li>)}</ul>
         <p className="text-xs text-zinc-500">예산 메모와 별개입니다. 자동 제외할 최대 예산은 여기서 켜고 금액을 입력하세요. 호환성은 후보별로 직접 확인합니다.</p>
         {constraints.map((constraint, index) => <div key={constraint.id} className="space-y-2 rounded-xl border p-3">
           <label className="flex items-center gap-2 text-sm"><input type="checkbox" checked={Boolean(constraint.active)} onChange={(e) => { markDirty(); setConstraints(constraints.map((item, i) => i === index ? { ...item, active: e.target.checked } : item)); }} />{constraint.name}</label>
-          {constraint.active && (constraint.kind === "NUMERIC_MAX" || constraint.kind === "NUMERIC_MIN") && <label className="block text-sm">{constraint.kind === "NUMERIC_MAX" ? "상한" : "하한"} ({constraint.unit ?? "수치"})<input aria-label={`${constraint.name} 기준값`} type="number" min="0" value={constraint.threshold ?? ""} onChange={(e) => { markDirty(); setConstraints(constraints.map((item, i) => i === index ? { ...item, threshold: e.target.value === "" ? undefined : Number(e.target.value) } : item)); }} className={inputClass} /></label>}
+          {constraint.active && (constraint.kind === "NUMERIC_MAX" || constraint.kind === "NUMERIC_MIN") && <label className="block text-sm">{constraint.kind === "NUMERIC_MAX" ? "상한" : "하한"} ({constraint.unit ?? "수치"})<input aria-label={`${constraint.name} 기준값`} type="number" min="0" value={constraint.threshold ?? ""} onChange={(e) => { markDirty(); setConstraints(constraints.map((item, i) => i === index ? { ...item, threshold: optionalNumber(e.target.value) } : item)); }} className={inputClass} /></label>}
           {constraint.active && (constraint.kind === "MANUAL" || constraint.kind === "BOOLEAN_REQUIRED") && options.map((option) => <label key={option.id} className="block text-sm">{option.name}<select aria-label={`${option.name} ${constraint.name}`} value={constraintResults.find((item) => item.optionId === option.id && item.constraintId === constraint.id)?.status ?? "UNKNOWN"} onChange={(e) => {
-            markDirty(); const existing = constraintResults.find((item) => item.optionId === option.id && item.constraintId === constraint.id);
-            setConstraintResults([...constraintResults.filter((item) => item !== existing), { id: existing?.id ?? crypto.randomUUID(), optionId: option.id!, constraintId: constraint.id!, status: e.target.value as "PASS" | "FAIL" | "UNKNOWN" }]);
+            markDirty();
+            setConstraintResults(upsertConstraintResult(constraintResults, option.id!, constraint.id!, e.target.value as "PASS" | "FAIL" | "UNKNOWN", () => crypto.randomUUID()));
           }} className={inputClass}><option value="UNKNOWN">미확인</option><option value="PASS">충족</option><option value="FAIL">미충족</option></select></label>)}
         </div>)}
       </details>
@@ -360,8 +341,7 @@ export function DecisionEditor({ initialDecision }: { initialDecision: DecisionR
 }
 
 function Section({ title, description, children }: { title: string; description: string; children: React.ReactNode }) { return <section className="space-y-5 rounded-3xl border border-zinc-200 bg-white p-6 shadow-sm"><div><h2 className="text-xl font-semibold">{title}</h2><p className="mt-1 text-sm text-zinc-500">{description}</p></div>{children}</section>; }
-function displayValue(value: DraftValue | undefined, unit?: string | null) { if (!value || (value.numericValue == null && value.rating == null)) return <span className="text-zinc-400">미확인</span>; return `${value.numericValue ?? `${value.rating}/5`}${value.numericValue != null && unit ? ` ${unit}` : ""}`; }
-function problemMessage(error: unknown): string { const problem = error as Problem | undefined; return problem?.violations?.join(" · ") ?? problem?.detail ?? "요청을 처리하지 못했습니다."; }
+function displayValue(value: DraftValue | undefined, unit?: string | null) { return formatDraftValue(value, unit) ?? <span className="text-zinc-400">미확인</span>; }
 const inputClass = "min-w-0 flex-1 rounded-xl border border-zinc-300 bg-white px-3 py-2 outline-none focus:border-emerald-500";
 const secondaryButton = "rounded-full border border-zinc-300 bg-white px-4 py-2 text-sm font-medium text-zinc-800 hover:border-zinc-500 disabled:opacity-40";
 const primarySmall = "rounded-full bg-zinc-950 px-4 py-2 text-sm font-semibold text-white hover:bg-zinc-800 disabled:opacity-40";
