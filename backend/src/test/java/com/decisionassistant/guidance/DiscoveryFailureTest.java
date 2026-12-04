@@ -33,4 +33,67 @@ class DiscoveryFailureTest {
         assertThat(httpStatus(new IllegalStateException("wrapped", http))).isEqualTo(401);
         assertThat(classify(Stage.COLLECTION, http).message()).doesNotContain("fixture-secret");
     }
+
+    static java.util.stream.Stream<org.junit.jupiter.params.provider.Arguments> classifications() {
+        var timeout = new TimeoutException();
+        var httpTimeout = new java.net.http.HttpTimeoutException("fixture");
+        var jackson = jacksonFailure();
+        var unknownType = org.mockito.Mockito.mock(org.springframework.web.client.UnknownContentTypeException.class);
+        var invalidWeb = new WebEvidenceException(WebEvidenceException.Reason.RESPONSE_INVALID);
+        var rejectedWeb = new WebEvidenceException(WebEvidenceException.Reason.REJECTED);
+        var invalidAndTimeout = new IllegalStateException("wrapped", new HttpMessageConversionException("x", new TimeoutException()));
+        return java.util.stream.Stream.of(
+                org.junit.jupiter.params.provider.Arguments.of(Stage.CONFIGURATION, timeout, Code.CONFIGURATION_UNAVAILABLE),
+                org.junit.jupiter.params.provider.Arguments.of(Stage.CONFIGURATION, new LookupException(429, "SEARCH_MONTHLY_LIMIT", "x"), Code.CONFIGURATION_UNAVAILABLE),
+                org.junit.jupiter.params.provider.Arguments.of(Stage.SEARCH, new IllegalStateException("x", new LookupException(429, "SEARCH_BUSY", "x")), Code.SEARCH_BUSY),
+                org.junit.jupiter.params.provider.Arguments.of(Stage.SEARCH, new LookupException(503, "SEARCH_DISABLED", "x"), Code.SEARCH_FAILED),
+                org.junit.jupiter.params.provider.Arguments.of(Stage.SEARCH, (Throwable) new LookupException(504, "SEARCH_FAILED", "x").initCause(new TimeoutException()), Code.SEARCH_FAILED),
+                org.junit.jupiter.params.provider.Arguments.of(Stage.SEARCH, new ResourceAccessException("x", new SocketTimeoutException()), Code.SEARCH_TIMEOUT),
+                org.junit.jupiter.params.provider.Arguments.of(Stage.SEARCH, new IllegalStateException("timeout"), Code.SEARCH_FAILED),
+                org.junit.jupiter.params.provider.Arguments.of(Stage.COLLECTION, httpTimeout, Code.COLLECTION_TIMEOUT),
+                org.junit.jupiter.params.provider.Arguments.of(Stage.COLLECTION, jackson, Code.COLLECTION_RESPONSE_INVALID),
+                org.junit.jupiter.params.provider.Arguments.of(Stage.COLLECTION, unknownType, Code.COLLECTION_RESPONSE_INVALID),
+                org.junit.jupiter.params.provider.Arguments.of(Stage.COLLECTION, invalidWeb, Code.COLLECTION_RESPONSE_INVALID),
+                org.junit.jupiter.params.provider.Arguments.of(Stage.COLLECTION, rejectedWeb, Code.COLLECTION_FAILED),
+                org.junit.jupiter.params.provider.Arguments.of(Stage.COLLECTION, invalidAndTimeout, Code.COLLECTION_RESPONSE_INVALID),
+                org.junit.jupiter.params.provider.Arguments.of(Stage.AI, invalidAndTimeout, Code.AI_RESPONSE_INVALID),
+                org.junit.jupiter.params.provider.Arguments.of(Stage.AI, httpTimeout, Code.AI_TIMEOUT),
+                org.junit.jupiter.params.provider.Arguments.of(Stage.AI, rejectedWeb, Code.AI_FAILED),
+                org.junit.jupiter.params.provider.Arguments.of(Stage.VALIDATION, invalidAndTimeout, Code.EVIDENCE_INSUFFICIENT),
+                org.junit.jupiter.params.provider.Arguments.of(Stage.PERSISTENCE, timeout, Code.PERSISTENCE_FAILED),
+                org.junit.jupiter.params.provider.Arguments.of(Stage.PERSISTENCE, null, Code.PERSISTENCE_FAILED));
+    }
+
+    @org.junit.jupiter.params.ParameterizedTest @org.junit.jupiter.params.provider.MethodSource("classifications")
+    void eachStageMapsCauseChainToItsOwnUserFacingCode(Stage stage, Throwable error, Code expected) {
+        var failure = classify(stage, error);
+        assertThat(failure.stage()).isEqualTo(stage);
+        assertThat(failure.code()).isEqualTo(expected);
+        assertThat(failure.message()).isEqualTo(expected.message());
+    }
+
+    @Test void userFacingMessagesAreDistinctPerCodeAndNeverEmpty() {
+        var messages = java.util.Arrays.stream(Code.values()).map(Code::message).toList();
+        assertThat(messages).doesNotHaveDuplicates().allSatisfy(message -> assertThat(message).isNotBlank());
+        assertThat(Code.SEARCH_MONTHLY_LIMIT.message()).contains("한도");
+        assertThat(Code.PERSISTENCE_FAILED.message()).contains("저장하지 못했습니다");
+    }
+
+    @Test void diagnosticMetadataIsNullSafeAndStopsOnCyclicCauses() {
+        assertThat(rootCauseType(null)).isEqualTo("none");
+        assertThat(httpStatus(null)).isNull();
+        assertThat(httpStatus(new IllegalStateException("no http"))).isNull();
+        var first = new IllegalStateException("first");
+        var second = new IllegalArgumentException("second", first);
+        first.initCause(second);
+        assertThat(rootCauseType(first)).isEqualTo("IllegalArgumentException");
+        assertThat(classify(Stage.AI, first).code()).isEqualTo(Code.AI_FAILED);
+    }
+
+    private static Throwable jacksonFailure() {
+        try {
+            tools.jackson.databind.json.JsonMapper.builder().build().readTree("{");
+            throw new AssertionError("JSON 오류가 발생해야 합니다.");
+        } catch (tools.jackson.core.JacksonException expected) { return expected; }
+    }
 }
