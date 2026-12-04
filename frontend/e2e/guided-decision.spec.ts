@@ -76,13 +76,30 @@ test("empty results and quota failure leave URL fallback usable without external
   await expect(page.getByRole("heading", { name: "직접 고른 이어폰", exact: true }).last()).toBeVisible();
 });
 
+// BR-DEC-02: 처리 중인 결정은 2.5초마다 다시 읽지만, 저장 전 편집이 있으면 자동 갱신을 멈춰 입력을 덮지 않는다.
+// 실제 대기 대신 page.clock으로 폴링 timer를 실행하고, 폴링 요청의 발생·생략을 직접 확인한다.
+const pollingReads = (page: Page, id: string) => {
+  const reads: string[] = [];
+  page.on("request", r => { if (r.method() === "GET" && new URL(r.url()).pathname === `/api/v1/decisions/${id}`) reads.push(r.url()); });
+  return reads;
+};
+
 test("polling preserves unsaved values and saving conflict does not discard input", async ({ page }) => {
+  await page.clock.install();
   await start(page, "slow 이어폰 비교");
+  const reads = pollingReads(page, page.url().split("/").at(-1)!);
+  // 편집 전에는 폴링이 실제로 동작한다.
+  const polled = page.waitForRequest(r => r.method() === "GET" && /\/api\/v1\/decisions\/[^/]+$/.test(new URL(r.url()).pathname));
+  await page.clock.runFor(2600);
+  await polled;
   await page.getByRole("button", { name: "2. 비교·평가", exact: true }).click();
   await page.getByText("비교 값 확인과 평가", { exact: true }).click();
   const price = page.getByLabel("Buds Pro 가격", { exact: true });
   await price.fill("123456");
-  await page.waitForTimeout(2800);
+  await expect(page.getByText("저장하지 않은 변경이 있습니다. 자동 갱신은 잠시 멈췄습니다.", { exact: false })).toBeVisible();
+  const before = reads.length;
+  await page.clock.runFor(7600);
+  expect(reads.length).toBe(before);
   await expect(price).toHaveValue("123456");
   await page.route("**/api/v1/decisions/*/draft", route => route.fulfill({ status: 409, json: { detail: "최신 내용을 다시 불러오세요." } }));
   await page.getByRole("button", { name: "검증 입력 저장" }).click();
@@ -119,4 +136,29 @@ test("disabled search keeps URL fallback and enforces the five candidate limit",
   await expect(page.getByLabel("제품 페이지 URL")).toBeDisabled();
   await page.getByRole("button", { name: "제거", exact: true }).last().click();
   await expect(page.getByLabel("제품 페이지 URL")).toBeEnabled();
+});
+
+test("비교 조건을 편집하는 동안 폴링이 조건 입력을 덮지 않고, 적용 후 다시 갱신한다", async ({ page, request }) => {
+  await page.clock.install();
+  const decision = await (await request.post("http://127.0.0.1:18080/api/v1/decisions", { data: {
+    title: "조건 비교 브라우저 검증 (가상제품)", intentText: "slow 조건 비교", templateKey: "EARBUDS", webConsent: false,
+    selectedSources: [{ name: "가상 Alpha", url: "https://example.com/alpha" }, { name: "가상 Beta", url: "https://example.com/beta" }],
+  } })).json();
+  await page.goto(`/decisions/${decision.id}`);
+  await page.getByRole("button", { name: "2. 비교·평가", exact: true }).click();
+  const reads = pollingReads(page, decision.id);
+  await page.clock.runFor(2600);
+  await expect.poll(() => reads.length).toBeGreaterThan(0);
+  const budget = page.getByLabel("비교 예산 상한", { exact: true });
+  await budget.fill("7");
+  await expect(page.getByText("아래 결과는 아직 저장된 조건 기준입니다.")).toBeVisible();
+  const before = reads.length;
+  await page.clock.runFor(7600);
+  expect(reads.length).toBe(before);
+  await expect(budget).toHaveValue("7");
+  await page.getByRole("button", { name: "조건 적용", exact: true }).click();
+  await expect(page.getByText("저장 조건:", { exact: false })).toContainText("70,000원 이하");
+  await page.clock.runFor(2600);
+  await expect.poll(() => reads.length).toBeGreaterThan(before);
+  await expect(budget).toHaveValue("7");
 });

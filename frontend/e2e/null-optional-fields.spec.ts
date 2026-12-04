@@ -1,8 +1,9 @@
 import { expect, test } from "@playwright/test";
 
 // 실제 API는 값이 없는 선택 속성을 생략하지 않고 null로 보낸다. 생성 타입은 undefined만 표현하므로 null 응답으로 화면을 확인한다.
-// 결정 화면의 첫 응답은 server에서 받으므로 page.route로는 바꿀 수 없다. 이 mock의 draft 저장은 본문을 그대로 저장하므로 그 경로로 null을 넣는다.
+// 결정 화면의 첫 응답은 server에서 받으므로 page.route로는 바꿀 수 없다. API로 만들 수 없는 이전 형식 상태는 mock의 test 전용 경로로 넣는다.
 const backend = "http://127.0.0.1:18080/api/v1/decisions";
+const injectState = "http://127.0.0.1:18080/__test/decision-state";
 
 test("목록이 없는 이전 형식의 결정 당시 기록도 화면이 열린다", async ({ request, page }) => {
   const errors: string[] = [];
@@ -16,7 +17,8 @@ test("목록이 없는 이전 형식의 결정 당시 기록도 화면이 열린
   // 이전 형식의 기록에는 options·productFacts key가 없어 API가 null을 보낸다.
   decision.resolutions[0].comparisonSnapshot.options = null;
   decision.resolutions[0].comparisonSnapshot.productFacts = null;
-  expect((await request.put(`${backend}/${created.id}/draft`, { data: { expectedVersion: decision.version, resolutions: decision.resolutions } })).ok()).toBe(true);
+  const injected = await (await request.post(injectState, { data: { resolutions: decision.resolutions } })).json();
+  expect(injected.resolutions[0].comparisonSnapshot).toMatchObject({ options: null, productFacts: null });
 
   await page.goto(`/decisions/${created.id}`);
   await page.getByRole("button", { name: "3. 선택 기록", exact: true }).click();
@@ -33,7 +35,10 @@ test("기준값이 없는 수치 기준은 null 대신 미입력으로 표시한
     selectedSources: [{ name: "가상 Alpha", url: "https://example.com/alpha" }],
   } })).json();
   const criteria = created.criteria.map((criterion: { kind: string }) => criterion.kind === "NUMERIC_UTILITY" ? { ...criterion, bestAnchor: null, worstAnchor: null } : criterion);
-  expect((await request.put(`${backend}/${created.id}/draft`, { data: { expectedVersion: created.version, criteria } })).ok()).toBe(true);
+  const { title, context, options, values, constraints, constraintResults } = created;
+  const saved = await request.put(`${backend}/${created.id}/draft`, { data: { expectedVersion: created.version, title, context, options, criteria, values, constraints, constraintResults } });
+  expect(saved.status()).toBe(200);
+  expect((await saved.json()).criteria.find((criterion: { kind: string }) => criterion.kind === "NUMERIC_UTILITY")).toMatchObject({ bestAnchor: null, worstAnchor: null });
 
   await page.goto(`/decisions/${created.id}`);
   await page.getByRole("button", { name: "2. 비교·평가", exact: true }).click();
