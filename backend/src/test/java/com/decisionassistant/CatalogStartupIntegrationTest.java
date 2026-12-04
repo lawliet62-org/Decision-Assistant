@@ -55,7 +55,20 @@ class CatalogStartupIntegrationTest {
         var expected = java.util.Arrays.stream(entries).filter(CatalogImporter.Entry::active).count();
         assertThat(expected).isPositive();
         assertThat(jdbc.queryForObject("select count(*) from catalog_products where active", Integer.class)).isEqualTo((int) expected);
+        assertThat(jdbc.queryForObject("select count(*) from catalog_observations where outcome <> 'ATTEMPTED'", Integer.class))
+                .as("15초 안에 기동 후 가격 갱신 결과가 기록되어야 한다").isPositive();
         assertThat(jdbc.queryForObject("select count(*) from catalog_observations", Integer.class)).isEqualTo(1);
+        // 기동 등록은 manifest의 revision·활성·브랜드 상태를 그대로 저장한다.
+        for (var entry : entries) {
+            var row = jdbc.queryForMap("select revision, active, brand_name, brand_status, purchase_url, expected_identity from catalog_products where id = ?", entry.id());
+            assertThat(row.get("revision")).as(entry.id()).isEqualTo(entry.revision());
+            assertThat(row.get("active")).as(entry.id()).isEqualTo(entry.active());
+            assertThat(row.get("brand_name")).as(entry.id()).isEqualTo(entry.brandName());
+            assertThat(row.get("brand_status")).as(entry.id()).isEqualTo(entry.brandStatus().name());
+            assertThat(row.get("purchase_url")).as(entry.id()).isEqualTo(entry.purchaseUrl());
+            assertThat(row.get("expected_identity")).as(entry.id()).isEqualTo(entry.expectedIdentity());
+        }
+        assertThat(jdbc.queryForObject("select count(*) from catalog_products", Integer.class)).isEqualTo(entries.length);
         assertThat(jdbc.queryForObject("select calls from catalog_monthly_usage", Integer.class)).isEqualTo(1);
         verify(web, times(1)).scrapeProduct(anyString());
     }

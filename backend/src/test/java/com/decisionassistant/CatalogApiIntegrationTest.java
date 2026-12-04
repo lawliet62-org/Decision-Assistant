@@ -47,6 +47,7 @@ class CatalogApiIntegrationTest {
     @Autowired CatalogRefreshWorker worker;
     @Autowired JdbcTemplate jdbc;
     @Autowired CatalogProperties catalogProperties;
+    @Autowired CatalogImporter importer;
     @Autowired org.springframework.transaction.PlatformTransactionManager transactionManager;
     @MockitoBean QcySpecificationSource specificationSource;
     @MockitoBean AppleSpecificationSource appleSpecificationSource;
@@ -218,7 +219,125 @@ class CatalogApiIntegrationTest {
         var id = create();
         mvc.perform(get("/api/v1/decisions/" + id).with(owner))
                 .andExpect(jsonPath("$.guidance.candidateSuggestions[0].recommendationGroup").value("UNKNOWN"))
+                .andExpect(jsonPath("$.guidance.candidateSuggestions[0].priceStatus").value("EXPIRED"))
                 .andExpect(jsonPath("$.guidance.candidateSuggestions[0].reason").value(org.hamcrest.Matchers.containsString("예산 충족 여부를 판정하지 않았습니다")));
+    }
+    private CatalogProduct catalogItem(int n, int price, String anc, boolean active) {
+        var p = new CatalogProduct("item-" + n); var now = Instant.now(); var url = url(100 + n);
+        p.register(1, "Item " + n, url, "qcy-kr:item " + n, List.of(
+                new CatalogProduct.Fact(new ProductFact("ANC 지원", anc, url, "ANC " + anc, now, "UNREVIEWED"), CatalogProduct.ReviewCycle.HARDWARE),
+                new CatalogProduct.Fact(new ProductFact("호환성", "Android", url, "Android 지원", now, "UNREVIEWED"), CatalogProduct.ReviewCycle.SOFTWARE)),
+                active, "Test", CatalogProduct.BrandStatus.KNOWN);
+        p.observed(new OfficialProduct(p.name(), p.expectedIdentity(), new OfficialOffer(url, "QCY 공식몰", BigDecimal.valueOf(price), "KRW", null, now,
+                "판매가", OfficialStorePolicy.VERSION), "", "판매가 " + price + "원"));
+        return products.saveAndFlush(p);
+    }
+    private List<String> names(String response) {
+        var names = new ArrayList<String>();
+        json.readTree(response).path("guidance").path("candidateSuggestions").forEach(item -> names.add(item.path("name").asText()));
+        return names;
+    }
+    private String refresh(String id) throws Exception {
+        var version = json.readTree(mvc.perform(get("/api/v1/decisions/" + id).with(owner)).andReturn().getResponse().getContentAsString())
+                .path("discovery").path("version").asLong();
+        mvc.perform(post("/api/v1/decisions/" + id + "/discovery/refresh").with(owner).with(csrf())
+                .contentType(MediaType.APPLICATION_JSON).content("{\"expectedVersion\":" + version + "}")).andExpect(status().isOk());
+        return mvc.perform(get("/api/v1/decisions/" + id).with(owner)).andExpect(status().isOk()).andReturn().getResponse().getContentAsString();
+    }
+    @Test void storesAtMostFiveCandidatesPreferringQualifiedProductsAndSkippingInactiveOnes() throws Exception {
+        for (int n = 1; n <= 5; n++) catalogItem(n, 40000 + n, "지원", true);
+        catalogItem(6, 9000, "미지원", true);         // 명확한 미달(BELOW)이지만 가장 저렴하다.
+        catalogItem(7, 10000, "확인 필요", true);     // 근거 부족(UNKNOWN)이지만 저렴하다.
+        catalogItem(8, 60000, "지원", true);          // 예산 초과(BELOW)
+        catalogItem(9, 1000, "지원", false);          // 비활성은 조건을 충족해도 제외한다.
+        var id = create();
+        var response = mvc.perform(get("/api/v1/decisions/" + id).with(owner)).andExpect(status().isOk())
+                .andExpect(jsonPath("$.discovery.status").value("SUCCEEDED"))
+                .andExpect(jsonPath("$.guidance.candidateSuggestions.length()").value(5))
+                .andExpect(jsonPath("$.guidance.candidateSuggestions[*].recommendationGroup").value(org.hamcrest.Matchers.everyItem(org.hamcrest.Matchers.is("RECOMMENDED"))))
+                .andReturn().getResponse().getContentAsString();
+        assertThat(names(response)).containsExactly("Item 1", "Item 2", "Item 3", "Item 4", "Item 5");
+        assertThat(jdbc.queryForObject("select count(*) from candidate_suggestions where decision_id = cast(? as uuid)", Integer.class, id)).isEqualTo(5);
+
+        // 추가 탐색은 이전 후보를 모두 제외하고 남은 활성 제품만 보여 준다.
+        var second = refresh(id);
+        assertThat(names(second)).containsExactlyInAnyOrder("Item 6", "Item 7", "Item 8");
+        assertThat(json.readTree(second).path("discovery").path("displayedGeneration").asInt()).isEqualTo(1);
+        // 남은 제품이 없으면 이전 목록을 유지하고 사유를 구분한다.
+        var third = refresh(id);
+        assertThat(json.readTree(third).path("discovery").path("emptyReason").asText()).isEqualTo("NO_NEW_PRODUCTS");
+        assertThat(json.readTree(third).path("discovery").path("status").asText()).isEqualTo("SUCCEEDED");
+        assertThat(json.readTree(third).path("discovery").path("displayedGeneration").asInt()).isEqualTo(1);
+        assertThat(names(third)).containsExactlyInAnyOrder("Item 6", "Item 7", "Item 8");
+        assertThat(jdbc.queryForObject("select count(*) from candidate_suggestions where decision_id = cast(? as uuid)", Integer.class, id)).isEqualTo(8);
+        assertThat(response + second + third).doesNotContain("Item 9");
+        verifyNoInteractions(search, web, ai);
+    }
+    @Test void emptyCatalogIsReportedSeparatelyFromExhaustedCatalog() throws Exception {
+        catalogItem(1, 20000, "지원", false);
+        var id = create();
+        mvc.perform(get("/api/v1/decisions/" + id).with(owner)).andExpect(status().isOk())
+                .andExpect(jsonPath("$.discovery.status").value("SUCCEEDED"))
+                .andExpect(jsonPath("$.discovery.emptyReason").value("CATALOG_EMPTY"))
+                .andExpect(jsonPath("$.discovery.policyVersion").value("catalog-v1"))
+                .andExpect(jsonPath("$.guidance.candidateSuggestions.length()").value(0));
+        verifyNoInteractions(search, web, ai);
+    }
+    @Test void catalogRequestsRejectAnyExternalTransferConsent() throws Exception {
+        catalogItem(1, 20000, "지원", true);
+        var before = jdbc.queryForObject("select count(*) from decisions", Integer.class);
+        for (var consent : List.of("searchConsent", "collectionConsent", "aiConsent")) {
+            for (var value : List.of("true", "null")) {
+                mvc.perform(post("/api/v1/decisions").with(owner).with(csrf()).contentType(MediaType.APPLICATION_JSON)
+                                .content(BODY.replace("\"" + consent + "\":false", "\"" + consent + "\":" + value)))
+                        .andExpect(status().isBadRequest());
+            }
+        }
+        assertThat(jdbc.queryForObject("select count(*) from decisions", Integer.class)).isEqualTo(before);
+        verifyNoInteractions(search, web, ai);
+    }
+    @Test void verifiedPriceBecomesTheFirstUnreviewedFactAndRejectedPriceIsWithheld() throws Exception {
+        var priced = product(1, Instant.now());
+        var rejected = product(2, Instant.now());
+        rejected.rejected("UNAVAILABLE"); products.saveAndFlush(rejected);
+        var response = json.readTree(mvc.perform(get("/api/v1/decisions/" + create()).with(owner)).andReturn().getResponse().getContentAsString());
+        var candidates = response.path("guidance").path("candidateSuggestions");
+        assertThat(candidates).hasSize(2);
+        var first = candidates.get(0);
+        assertThat(first.path("name").asText()).isEqualTo("Buds 1");
+        assertThat(first.path("priceStatus").asText()).isEqualTo("VERIFIED");
+        var price = first.path("facts").get(0);
+        assertThat(price.path("name").asText()).isEqualTo("가격");
+        assertThat(price.path("value").asText()).isEqualTo("20001 KRW");
+        assertThat(price.path("sourceUrl").asText()).isEqualTo(priced.purchaseUrl());
+        assertThat(price.path("quote").asText()).isEqualTo("판매가 20001원");
+        assertThat(price.path("verificationStatus").asText()).isEqualTo("UNREVIEWED");
+        assertThat(first.path("facts")).hasSize(3);
+        var withheld = candidates.get(1);
+        assertThat(withheld.path("name").asText()).isEqualTo("Buds 2");
+        assertThat(withheld.path("officialOffer").isNull() || withheld.path("officialOffer").isMissingNode()).isTrue();
+        assertThat(withheld.path("priceStatus").asText()).isEqualTo("UNVERIFIED");
+        assertThat(withheld.path("recommendationGroup").asText()).isEqualTo("UNKNOWN");
+        assertThat(withheld.path("facts")).hasSize(2).noneMatch(fact -> fact.path("name").asText().equals("가격"));
+    }
+    @Test void restartingWithTheSameManifestKeepsPricesAndReviews() throws Exception {
+        importer.run(null);
+        var active = products.findByActiveTrueOrderByIdAsc();
+        assertThat(active).isNotEmpty();
+        var p = products.findById("qcy-ht16").orElseThrow();
+        p.observed(new OfficialProduct(p.name(), p.expectedIdentity(), new OfficialOffer(p.purchaseUrl(), "QCY 공식몰", BigDecimal.valueOf(31800),
+                "KRW", null, Instant.now(), "판매가", OfficialStorePolicy.VERSION), "", "판매가 31,800원"));
+        products.saveAndFlush(p);
+        var reviewed = p.facts().getFirst().evidence().fetchedAt().plusSeconds(60);
+        jdbc.update("update catalog_products set fact_reviews = cast(? as jsonb) where id = 'qcy-ht16'",
+                json.writeValueAsString(Map.of(p.facts().getFirst().evidence().name(), reviewed.toString())));
+        // jsonb에서 읽은 사실과 manifest 사실이 동등 비교를 통과해야 재기동이 실패하지 않는다.
+        assertThatCode(() -> importer.run(null)).doesNotThrowAnyException();
+        var reloaded = products.findById("qcy-ht16").orElseThrow();
+        assertThat(reloaded.usableOffer().price()).isEqualByComparingTo("31800");
+        assertThat(reloaded.usableFacts(reviewed.plusSeconds(1)).getFirst().fetchedAt()).isEqualTo(reviewed);
+        assertThat(products.findByActiveTrueOrderByIdAsc()).extracting(CatalogProduct::id).isEqualTo(active.stream().map(CatalogProduct::id).toList());
+        verifyNoInteractions(search, web, ai);
     }
     @Test void storedFactReviewIsLoadedWithoutChangingManifestFacts() throws Exception {
         var p = product(1, Instant.now());
