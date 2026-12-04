@@ -16,6 +16,8 @@ import org.testcontainers.junit.jupiter.Container;
 import org.testcontainers.junit.jupiter.Testcontainers;
 import java.time.Duration;
 import java.time.Instant;
+import java.time.YearMonth;
+import java.time.ZoneOffset;
 import static org.assertj.core.api.Assertions.assertThat;
 import static com.decisionassistant.guidance.DiscoveryContracts.ProductDiscoverer;
 import static org.mockito.Mockito.*;
@@ -64,8 +66,12 @@ class CatalogSchedulingIntegrationTest {
         Thread.sleep(1000); // 여러 scheduler tick에서 재시도가 발생하지 않는지 확인한다.
         assertThat(jdbc.queryForObject("select count(*) from catalog_observations", Integer.class)).isEqualTo(20);
         assertThat(jdbc.queryForObject("select calls from catalog_monthly_usage", Integer.class)).isEqualTo(20);
-        assertThat(jdbc.queryForObject("select count(*) from catalog_products where active and next_attempt_at >= last_attempt_at + interval '48 hours'", Integer.class)).isEqualTo(20);
-        assertThat(jdbc.queryForObject("select count(*) from catalog_spec_attempts where next_attempt_at > now() + interval '6 days'", Integer.class)).isEqualTo(19);
+        assertThat(jdbc.queryForObject("select month from catalog_monthly_usage", String.class))
+                .isIn(YearMonth.now(ZoneOffset.UTC).toString(), YearMonth.now(ZoneOffset.UTC).minusMonths(1).toString());
+        assertThat(jdbc.queryForObject("select count(*) from catalog_observations where completed_at is null", Integer.class)).isZero();
+        assertThat(jdbc.queryForObject("select count(*) from catalog_products where active and next_attempt_at = last_attempt_at + interval '48 hours'", Integer.class)).isEqualTo(20);
+        assertThat(jdbc.queryForObject("select count(*) from catalog_spec_attempts where next_attempt_at > now() + interval '6 days' and next_attempt_at <= now() + interval '7 days'", Integer.class)).isEqualTo(19);
+        assertThat(jdbc.queryForObject("select count(*) from catalog_spec_attempts a join catalog_products p on p.id = a.product_id where not p.active", Integer.class)).isZero();
         verify(web, times(20)).scrapeProduct(anyString());
     }
 }

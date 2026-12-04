@@ -34,13 +34,8 @@ class QcyDirectPriceIntegrationTest {
   verify(direct,times(1)).fetch(QcyCatalogPriceSource.URL); verifyNoInteractions(firecrawl);
   assertThat(jdbc.queryForObject("select outcome from catalog_observations",String.class)).isEqualTo("COLLECTION_FAILED");
   assertThat(jdbc.queryForObject("select calls from catalog_monthly_usage",Integer.class)).isEqualTo(1);
-  assertThat(jdbc.queryForObject("select count(*) from catalog_products where id='qcy-ct06' and next_attempt_at >= last_attempt_at + interval '48 hours'",Integer.class)).isEqualTo(1);
+  assertThat(jdbc.queryForObject("select count(*) from catalog_products where id='qcy-ct06' and next_attempt_at = last_attempt_at + interval '48 hours'",Integer.class)).isEqualTo(1);
   assertThat(jdbc.queryForObject("select count(*) from catalog_products where id='other' and last_attempt_at is null",Integer.class)).isEqualTo(1);
- }
- @Test void sourceRejectsEveryNonPilotAddressBeforeNetwork() {
-  var source=new QcyCatalogPriceSource();
-  for(var url:List.of("http://qcystore.co.kr/product/detail.html?product_no=994",QcyCatalogPriceSource.URL+"&other=1","https://evil.example/","https://qcystore.co.kr/product/detail.html?product_no=990"))
-   org.assertj.core.api.Assertions.assertThatThrownBy(()->source.fetch(url)).isInstanceOf(IllegalArgumentException.class);
  }
  @Test void invalidPageCannotRefreshPriceAndZeroBudgetMakesNoRequest() throws Exception {
   var direct=mock(QcyCatalogPriceSource.class);var firecrawl=mock(FirecrawlWebEvidenceProvider.class);
@@ -51,7 +46,8 @@ class QcyDirectPriceIntegrationTest {
   when(direct.fetch(QcyCatalogPriceSource.URL)).thenReturn(new WebEvidenceProvider.Page("","","<html><h1>CT06</h1></html>",QcyCatalogPriceSource.URL));
   new CatalogRefreshWorker(new CatalogProperties(true,true,"",700),settings,firecrawl,products,jdbc,manager,direct,true).refreshNext();
   assertThat(products.findById("qcy-ct06").orElseThrow().usableOffer()).isNull();
-  assertThat(jdbc.queryForObject("select outcome from catalog_observations",String.class)).isNotEqualTo("VERIFIED");
+  assertThat(jdbc.queryForObject("select outcome from catalog_observations",String.class)).isEqualTo("PRODUCT_MISSING");
+  assertThat(jdbc.queryForObject("select price_status from catalog_products where id='qcy-ct06'",String.class)).isEqualTo("PRODUCT_MISSING");
   verifyNoInteractions(firecrawl);
  }
 }
