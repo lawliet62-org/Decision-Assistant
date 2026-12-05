@@ -45,6 +45,54 @@ class AnkerProductVerifierTest {
                 + "<select product_type='product_option' option_product_no='" + number + "' option_title='" + dimension + "'>" + options + "</select>"
                 + "<div class='productAction'><a><span id='actionBuy'>구매하기</span></a></div></div>";
     }
+    // 2026-12-05 직접 HTTP 관측(상품 45)의 가격 조합만 축약했다. JSON-LD price는 모든 색상에서 화면 할인가와 같고,
+    // 화면 정상가·option_price는 정상가, product_sale_price는 할인가다. 금액은 fixture 값이다.
+    private static String salePricedPage(int type) { return page(type).replace("\"price\":59990", "\"price\":39900"); }
+    private static final String STOCK_OPTION_PRICE = "\\\"option_price\\\":59990";
+    private static String replaceOnce(String text, String target, String replacement) {
+        var index = text.indexOf(target);
+        assertThat(index).isNotNegative();
+        return text.substring(0, index) + replacement + text.substring(index + target.length());
+    }
+    @Test void salePricedJsonLdIsAcceptedForEveryProductWhenOptionPriceIsDisplayedRegular() {
+        var html = salePricedPage(0);
+        assertThat(html).doesNotContain("\"price\":59990").contains(STOCK_OPTION_PRICE);
+        assertThat(AnkerProductVerifier.price(html, NOW)).hasValueSatisfying(p -> assertThat(p).isEqualByComparingTo("39900"));
+        assertThat(AnkerProductVerifier.aeroclipPrice(salePricedPage(1), NOW)).hasValueSatisfying(p -> assertThat(p).isEqualByComparingTo("39900"));
+        assertThat(AnkerProductVerifier.libertyPrice(salePricedPage(2), NOW)).hasValueSatisfying(p -> assertThat(p).isEqualByComparingTo("39900"));
+        assertThat(AnkerProductVerifier.libertyProPrice(salePricedPage(3), NOW)).hasValueSatisfying(p -> assertThat(p).isEqualByComparingTo("39900"));
+    }
+    @Test void saleEqualToRegularAndJsonLdIsAccepted() {
+        var html = page().replace("39,900원", "59,990원").replace("product_sale_price = 39900", "product_sale_price = 59990");
+        assertThat(AnkerProductVerifier.price(html, NOW)).hasValueSatisfying(p -> assertThat(p).isEqualByComparingTo("59990"));
+    }
+    @Test void jsonLdPriceMustMatchDisplayedRegularOrDisplayedSale() {
+        var legacy = page(); var sale = salePricedPage(0);
+        try (var logs = new LogCapture(AnkerProductVerifier.class)) {
+            // JSON-LD가 화면 정상가도 할인가도 아니다.
+            assertThat(AnkerProductVerifier.price(legacy.replace("\"price\":59990", "\"price\":49900"), NOW)).isEmpty();
+            // 색상 일부만 할인가다.
+            assertThat(AnkerProductVerifier.price(replaceOnce(legacy, "\"price\":59990", "\"price\":39900"), NOW)).isEmpty();
+            // 새 구조에서 할인가가 화면 정상가보다 크다.
+            assertThat(AnkerProductVerifier.price(sale.replace("59,990원", "29,990원"), NOW)).isEmpty();
+            // 새 구조에서 script 할인가가 화면 할인가와 다르다.
+            assertThat(AnkerProductVerifier.price(sale.replace("product_sale_price = 39900", "product_sale_price = 34000"), NOW)).isEmpty();
+            // 새 구조에서 priceValidUntil이 없거나 72시간 안에 끝난다(NOW + 72시간 = 2026-11-02 09:00 KST).
+            assertThat(AnkerProductVerifier.price(sale.replace("priceValidUntil", "priceValidFrom"), NOW)).isEmpty();
+            assertThat(AnkerProductVerifier.price(sale.replace("2030-12-31 00:00", "2026-11-02 08:59"), NOW)).isEmpty();
+            // 새 구조에서도 option_price는 화면 정상가 하나로만 대조한다(전부 또는 일부가 할인가면 거절).
+            assertThat(AnkerProductVerifier.price(sale.replace(STOCK_OPTION_PRICE, "\\\"option_price\\\":39900"), NOW)).isEmpty();
+            assertThat(AnkerProductVerifier.price(replaceOnce(sale, STOCK_OPTION_PRICE, "\\\"option_price\\\":39900"), NOW)).isEmpty();
+            // 새 구조에서 할인가 행에 조건 문구가 있다.
+            assertThat(AnkerProductVerifier.price(sale.replace("할인가</th>", "회원 할인가</th>"), NOW)).isEmpty();
+            assertThat(logs.messages()).containsExactly(
+                    "anker_price_check product_no=43 stage=DISPLAYED_REGULAR_PRICE", "anker_price_check product_no=43 stage=OFFER_PRICE_AMBIGUOUS",
+                    "anker_price_check product_no=43 stage=DISPLAYED_SALE_PRICE", "anker_price_check product_no=43 stage=SCRIPT_SALE_PRICE",
+                    "anker_price_check product_no=43 stage=OFFER_URL_OR_VALIDITY_PARSE", "anker_price_check product_no=43 stage=PRICE_VALID_UNTIL",
+                    "anker_price_check product_no=43 stage=STOCK_STATE", "anker_price_check product_no=43 stage=STOCK_STATE",
+                    "anker_price_check product_no=43 stage=SALE_ROW");
+        }
+    }
     @Test void rejectionLogsOnlyFixedProductNumberAndStage() {
         var html = page();
         try (var logs = new LogCapture(AnkerProductVerifier.class)) {
