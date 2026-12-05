@@ -2,7 +2,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
 import { mkdirSync, mkdtempSync, renameSync, rmSync, unlinkSync, writeFileSync } from "node:fs";
-import { devNull, tmpdir } from "node:os";
+import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import {
@@ -13,7 +13,7 @@ const SCRIPT = join(dirname(fileURLToPath(import.meta.url)), "check-migrations.m
 // git hook 안에서 실행되면 GIT_DIR 등이 상속돼 임시 저장소가 아닌 저장소를 가리킬 수 있다. 사용자 전역 설정(hooksPath, gpgsign 등)도 끊는다.
 const gitEnv = () => ({
   ...Object.fromEntries(Object.entries(process.env).filter(([name]) => !name.startsWith("GIT_"))),
-  GIT_CONFIG_NOSYSTEM: "1", GIT_CONFIG_GLOBAL: devNull,
+  GIT_CONFIG_NOSYSTEM: "1", GIT_CONFIG_GLOBAL: "/dev/null",
 });
 function tempRepo(t) {
   const repo = mkdtempSync(join(tmpdir(), "check-migrations-"));

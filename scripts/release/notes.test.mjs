@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { execFileSync, spawnSync } from "node:child_process";
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
-import { devNull, tmpdir } from "node:os";
+import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import test from "node:test";
@@ -15,7 +15,7 @@ const dir = "backend/src/main/resources/db/migration/";
 const files = numbers => numbers.map(n => `${dir}V${n}__step_${n}.sql`);
 // git hook 안에서 실행돼도 임시 저장소를 쓰도록 GIT_* 상속과 사용자 전역 설정을 끊는다.
 const gitEnv = { ...Object.fromEntries(Object.entries(process.env).filter(([name]) => !name.startsWith("GIT_"))),
-  GIT_CONFIG_NOSYSTEM: "1", GIT_CONFIG_GLOBAL: devNull };
+  GIT_CONFIG_NOSYSTEM: "1", GIT_CONFIG_GLOBAL: "/dev/null" };
 const SCRIPT = fileURLToPath(new URL("./notes.mjs", import.meta.url));
 function tempRepo() {
   const repo = mkdtempSync(join(tmpdir(), "release-notes-"));

@@ -1,7 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { existsSync, mkdtempSync, rmSync, mkdirSync, writeFileSync, readFileSync } from "node:fs";
-import { devNull, tmpdir } from "node:os";
+import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { spawn, spawnSync } from "node:child_process";
 import { fileURLToPath } from "node:url";
@@ -124,7 +124,7 @@ const installScript = fileURLToPath(new URL("./install-worktree-guard.mjs", impo
 // git hook 안에서 실행돼도 임시 저장소를 쓰도록 GIT_* 상속과 사용자 전역 설정을 끊는다.
 const isolatedEnv = (home) => ({
   ...Object.fromEntries(Object.entries(process.env).filter(([name]) => !name.startsWith("GIT_"))),
-  GIT_CONFIG_NOSYSTEM: "1", GIT_CONFIG_GLOBAL: devNull, ...(home ? { HOME: home, USERPROFILE: home } : {}),
+  GIT_CONFIG_NOSYSTEM: "1", GIT_CONFIG_GLOBAL: "/dev/null", ...(home ? { HOME: home, USERPROFILE: home } : {}),
 });
 function tempRepo(dir, name = "repo") {
   const repo = join(dir, name);
