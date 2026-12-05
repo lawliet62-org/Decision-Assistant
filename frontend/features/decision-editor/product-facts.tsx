@@ -7,6 +7,7 @@ import type { components } from "@/shared/api/schema";
 import { SourceLink } from "@/features/product-lookup/source-link";
 import { ProductOffer } from "@/features/product-lookup/product-offer";
 import { confirmationTime } from "@/features/product-lookup/confirmation-time";
+import { factKindLabel, factNames, factVerificationLabel, requirementStatusLabel } from "./requirement-label";
 
 type Fact = components["schemas"]["ProductFact"];
 type Check = components["schemas"]["RequirementCheck"];
@@ -14,9 +15,7 @@ type Check = components["schemas"]["RequirementCheck"];
 export function RequirementChecks({ checks, label = "최소 사양 확인", compact = false }: { checks?: Check[] | null; label?: string; compact?: boolean }) {
   if (!checks?.length) return null;
   return <ul aria-label={label} className="space-y-3 text-sm">{checks.map(check => {
-    const confirmed = check.facts?.length && check.facts.every(fact => fact.verificationStatus === "CONFIRMED");
-    const unknown = check.unknownReason === "CONFLICT" ? "근거가 상충함" : check.unknownReason === "AMBIGUOUS" || check.facts?.length ? "표현이 모호함" : "근거 없음";
-    const label = check.status === "BELOW" ? "미달" : check.status === "MEETS" ? confirmed ? "확인한 사양상 충족" : "수집 사양상 충족" : unknown;
+    const label = requirementStatusLabel(check);
     return <li key={check.id} className="rounded-xl bg-zinc-50 p-3">
       <p className="font-medium">{check.label}: {check.requiredValue}</p>
       <p className={check.status === "BELOW" ? "text-red-700" : check.status === "MEETS" ? "text-emerald-800" : "text-amber-800"}>{compact && check.status === "UNKNOWN" ? "미확인 · " : ""}{label}</p>
@@ -27,8 +26,8 @@ export function RequirementChecks({ checks, label = "최소 사양 확인", comp
 
 export function FactValue({ fact, compact = false }: { fact?: Fact; compact?: boolean }) {
   if (!fact) return <span className="text-zinc-400">미확인</span>;
-  return <div className="space-y-1"><span className="font-medium">{fact.value}</span>{(!compact || fact.verificationStatus !== "UNREVIEWED") && <span className="block text-xs text-amber-800">{fact.verificationStatus === "CONFIRMED" ? "확인됨" : fact.verificationStatus === "DISPUTED" ? "이견 있음" : "사용자 확인 전"}</span>}
-    <p className="text-xs text-zinc-500">{fact.name === "가격" ? "가격" : "사양"} 확인 시각: {confirmationTime(fact.fetchedAt) ?? "미확인"}</p>
+  return <div className="space-y-1"><span className="font-medium">{fact.value}</span>{(!compact || fact.verificationStatus !== "UNREVIEWED") && <span className="block text-xs text-amber-800">{factVerificationLabel(fact.verificationStatus)}</span>}
+    <p className="text-xs text-zinc-500">{factKindLabel(fact.name)} 확인 시각: {confirmationTime(fact.fetchedAt) ?? "미확인"}</p>
     {(fact.sourceUrl || fact.quote) && <details className="text-xs text-zinc-500"><summary className="cursor-pointer">출처 보기</summary>{fact.sourceUrl && <SourceLink url={fact.sourceUrl} />}<p className="mt-1">{fact.quote}</p></details>}</div>;
 }
 
@@ -39,7 +38,7 @@ export function ProductFacts({ decision }: { decision: DecisionResponse }) {
   const options = decision.options ?? [];
   const visible = options.filter(option => !hidden.includes(option.id!));
   const template = templates.find(item => item.key === decision.templateKey);
-  const names = template?.facts ?? [...new Set(decision.productFacts?.flatMap(item => item.facts?.map(fact => fact.name!) ?? []) ?? [])];
+  const names = factNames(template?.facts, decision.productFacts);
   const hasRequirements = Object.keys(decision.discovery?.conditions?.minimumRequirements ?? {}).length > 0;
   return <section className="space-y-4 rounded-3xl border border-zinc-200 bg-white p-6 shadow-sm">
     <h2 className="text-xl font-semibold">주요 정보 비교</h2>

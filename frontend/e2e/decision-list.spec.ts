@@ -132,6 +132,8 @@ test("오래된 서버의 선택 거부는 서버 재시작 안내와 함께 선
   await page.route("**/api/v1/decisions/selection?*", route => route.fulfill({ status: 403, body: "" }));
   await draft.getByRole("button", { name: "이 상태 전체 선택" }).click();
   await expect(draft.getByRole("alert")).toContainText("서버를 최신 버전으로 다시 시작");
+  // 그룹에서 누른 선택의 오류는 그 그룹 안에만 표시한다.
+  await expect(page.getByRole("alert").filter({ hasText: "서버를 최신 버전으로 다시 시작" })).toHaveCount(1);
   await expect(draft.getByRole("checkbox", { name: "결정 11 선택" })).toBeChecked();
 });
 
@@ -232,6 +234,9 @@ test("페이지 간 개별 선택과 전체 선택 오류, 이미 삭제된 결�
   await page.route("**/api/v1/decisions/selection?*", route => route.fulfill({ status: 503, json: {} }));
   await page.locator('[aria-label="결정 선택"]').getByRole("button", { name: "선택한 상태 결정 모두 선택" }).click();
   await expect(page.getByRole("alert").filter({ hasText: "결정 목록을 불러오지 못했습니다" })).toBeVisible();
+  // 상단에서 누른 선택의 오류는 상단에만 표시하고 그룹 안에는 표시하지 않는다.
+  await expect(page.getByRole("alert").filter({ hasText: "결정 목록을 불러오지 못했습니다" })).toHaveCount(1);
+  await expect(draft.getByRole("alert")).toHaveCount(0);
   await expect(page.getByText("2개 선택", { exact: false })).toBeVisible();
   await page.route("**/api/v1/decisions/*?expectedVersion=*", route => route.fulfill({ status: 404, json: {} }));
   await page.locator('[aria-label="결정 선택"]').getByRole("button", { name: "선택 삭제" }).click();
@@ -342,4 +347,58 @@ test("모바일에서 가로 넘침 없이 키보드로 그룹과 삭제 확인�
   await draft.getByRole("button", { name: "결정 11 삭제" }).click();
   expect(await page.getByRole("dialog").evaluate(el => el.getBoundingClientRect().width <= window.innerWidth)).toBe(true);
   await page.keyboard.press("Escape");
+  await expect(page.getByRole("dialog")).toHaveCount(0);
+  await expect(draft.getByRole("button", { name: "결정 11 삭제" })).toBeFocused();
+});
+
+// 단일 삭제의 409·404는 mock 상태로 실제 응답을 만든다(api-contract.md: stale version 409, 이미 삭제 404).
+test("단일 삭제는 다른 곳의 변경을 409로 안내하고 이미 삭제된 결정은 성공처럼 닫는다", async ({ page, request }) => {
+  const backend = "http://127.0.0.1:18080/api/v1/decisions";
+  await page.goto("/?open=DRAFT");
+  const draft = page.getByRole("region", { name: "비교 중", exact: true });
+  await expect(draft.getByRole("listitem")).toHaveCount(10);
+  // 화면이 version 0을 가진 뒤 다른 곳에서 결정 11(version 0)을 바꾼다.
+  expect((await request.patch(`${backend}/99999999-9999-9999-9999-000000000010/retention`, { data: { expectedVersion: 0, action: "PERSONALIZATION_OFF" } })).status()).toBe(200);
+  await draft.getByRole("button", { name: "결정 11 삭제" }).click();
+  const conflict = page.waitForResponse(r => r.request().method() === "DELETE");
+  await page.getByRole("dialog").getByRole("button", { name: "휴지통으로 이동" }).click();
+  expect((await conflict).status()).toBe(409);
+  await expect(page.getByRole("dialog").getByRole("alert")).toHaveText("결정이 변경되었습니다. 목록을 새로고침하고 다시 확인하세요.");
+  await page.getByRole("dialog").getByRole("button", { name: "목록 새로고침" }).click();
+  await expect(page.getByRole("dialog")).toHaveCount(0);
+  // 새로고침 뒤에는 바뀐 version(1)으로 삭제할 수 있다.
+  await draft.getByRole("button", { name: "결정 11 삭제" }).click();
+  const deleted = page.waitForResponse(r => r.request().method() === "DELETE");
+  await page.getByRole("dialog").getByRole("button", { name: "휴지통으로 이동" }).click();
+  expect(new URL((await deleted).url()).searchParams.get("expectedVersion")).toBe("1");
+  await expect(page.getByRole("dialog")).toHaveCount(0);
+  await expect(draft.getByRole("link", { name: /결정 11/ })).toHaveCount(0);
+
+  // 다른 곳에서 이미 삭제한 결정을 지우면 404지만 사용자의 목적은 이뤄졌으므로 성공처럼 닫는다.
+  await expect(draft.getByRole("link", { name: /결정 10/ })).toBeVisible();
+  expect((await request.delete(`${backend}/99999999-9999-9999-9999-000000000009?expectedVersion=0`)).status()).toBe(204);
+  await draft.getByRole("button", { name: "결정 10 삭제" }).click();
+  const gone = page.waitForResponse(r => r.request().method() === "DELETE");
+  await page.getByRole("dialog").getByRole("button", { name: "휴지통으로 이동" }).click();
+  expect((await gone).status()).toBe(404);
+  await expect(page.getByRole("dialog")).toHaveCount(0);
+  await expect(page.getByText("휴지통으로 이동했습니다. 30일 동안 복구할 수 있습니다.")).toBeVisible();
+  await expect(draft.getByRole("link", { name: /결정 10/ })).toHaveCount(0);
+  await expect(draft.getByRole("button", { name: "비교 중 9건" })).toBeVisible();
+});
+
+// 잘못된 탐색 URL도 오류 없이 첫 페이지·수정일 최신순으로 연다(파싱 규칙은 decision-list-state.test.ts가 고정한다). 계약 밖 값을 보내면 mock이 400을 돌려 목록이 열리지 않는다.
+test("잘못된 페이지·정렬·상태 URL은 기본값으로 바꿔 계약에 맞는 목록 요청을 보낸다", async ({ page }) => {
+  for (const query of ["page.DRAFT=-1&sort=toString&direction=sideways", "page.DRAFT=abc&sort=&direction=asc", "statuses=DRAFT,BOGUS&page.DRAFT=1.5&sort=__proto__"]) {
+    const listed = page.waitForRequest(r => new URL(r.url()).pathname === "/api/v1/decisions");
+    await page.goto(`/?open=DRAFT&${query}`);
+    const params = new URL((await listed).url()).searchParams;
+    expect(Object.fromEntries(params), query).toEqual({ statuses: "DRAFT", page: "0", size: "10", sort: "UPDATED_AT", direction: "DESC" });
+    const draft = page.getByRole("region", { name: "비교 중", exact: true });
+    await expect(draft.getByText("1 / 2 페이지 · 11건")).toBeVisible();
+    await expect(draft.getByRole("link").first()).toContainText("결정 11");
+    await expect(page.getByLabel("정렬 기준")).toHaveValue("UPDATED_AT");
+    await expect(page.getByLabel("정렬 방향")).toHaveValue("DESC");
+    await expect(page.getByRole("alert").filter({ hasText: "불러오지 못했습니다" })).toHaveCount(0);
+  }
 });

@@ -35,5 +35,33 @@ class SearchQuotaIntegrationTest {
         assertThatThrownBy(() -> new SearchQuota(jdbc, properties).reserveMonth(month)).isInstanceOf(LookupException.class);
         quota.reserveMonth(month.plusMonths(1));
         assertThat(jdbc.queryForObject("SELECT calls FROM search_monthly_usage WHERE month = ?", Integer.class, month)).isEqualTo(5);
+        assertThat(jdbc.queryForObject("SELECT calls FROM search_monthly_usage WHERE month = ?", Integer.class, month.plusMonths(1))).isEqualTo(1);
+    }
+
+    @Test void limitOfOneAllowsExactlyOneCallAndReserveUsesTheCurrentUtcMonth() {
+        var jdbc = new JdbcTemplate(new DriverManagerDataSource(postgres.getJdbcUrl(), postgres.getUsername(), postgres.getPassword()));
+        org.flywaydb.core.Flyway.configure().dataSource(postgres.getJdbcUrl(), postgres.getUsername(), postgres.getPassword()).load().migrate();
+        var quota = new SearchQuota(jdbc, new SearchProperties(true, "test", 1));
+        var month = LocalDate.of(2027, 3, 1);
+        quota.reserveMonth(month);
+        assertThatThrownBy(() -> quota.reserveMonth(month)).isInstanceOfSatisfying(LookupException.class, error -> {
+            assertThat(error.status()).isEqualTo(429);
+            assertThat(error.code()).isEqualTo("SEARCH_MONTHLY_LIMIT");
+        });
+        assertThat(jdbc.queryForObject("SELECT calls FROM search_monthly_usage WHERE month = ?", Integer.class, month)).isEqualTo(1);
+
+        // reserve()는 내부에서 현재 시각을 읽는다. 실행 중 UTC 월이 바뀌어도 판정할 수 있게 전후 월의 합으로 비교한다.
+        var before = LocalDate.now(java.time.ZoneOffset.UTC).withDayOfMonth(1);
+        var unlimited = new SearchQuota(jdbc, new SearchProperties(true, "test", 1000));
+        var pre = calls(jdbc, before);
+        unlimited.reserve();
+        var after = LocalDate.now(java.time.ZoneOffset.UTC).withDayOfMonth(1);
+        var post = calls(jdbc, before) + (after.equals(before) ? 0 : calls(jdbc, after));
+        assertThat(post).isEqualTo(pre + 1);
+    }
+
+    private static int calls(JdbcTemplate jdbc, LocalDate month) {
+        return jdbc.queryForList("SELECT calls FROM search_monthly_usage WHERE month = ?", Integer.class, month).stream()
+                .mapToInt(Integer::intValue).sum();
     }
 }

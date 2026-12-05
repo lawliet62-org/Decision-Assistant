@@ -36,7 +36,10 @@ public class PublicUrlPolicy {
                         || (bytes.length == 16 && (bytes[0] & 0xfe) == 0xfc);
             } catch (java.net.UnknownHostException exception) { return true; }
         }
-        if (host.matches("[0-9.]+") && !host.matches("[0-9]{1,3}(\\.[0-9]{1,3}){3}")) return true;
+        // 마지막 label이 숫자·0x 형식이면 URL parser가 IPv4로 읽는다. 8진수·16진수·축약 표기는 parser마다 주소가 달라 거절한다.
+        var labels = host.split("\\.");
+        if (labels[labels.length - 1].matches("[0-9]+|0x[0-9a-f]*")
+                && !host.matches("(?:(?:0|[1-9][0-9]{0,2})\\.){3}(?:0|[1-9][0-9]{0,2})")) return true;
         if (host.startsWith("0.") || host.startsWith("10.") || host.startsWith("127.")
                 || host.startsWith("169.254.") || host.startsWith("192.168.")) return true;
         if (!host.startsWith("172.")) return false;

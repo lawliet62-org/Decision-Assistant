@@ -79,6 +79,9 @@ final class SonyC710nVerifier {
                 .filter(e -> "https://store.sony.co.kr/order/sheet".equals(e.absUrl("href"))).toList();
         if (buy.size() != 1 || buy.getFirst().hasAttr("disabled") || "true".equals(buy.getFirst().attr("aria-disabled"))
                 || unavailable(buy.getFirst().className() + " " + buy.getFirst().text())) return rejected("PURCHASE_UNAVAILABLE");
+        // 구매 링크만 본다. 닫힌 옵션 목록의 a.opt_list는 정상 상태에서도 숨겨져 있을 수 있다.
+        var hidden = PurchaseControlVisibility.hidden(buy.getFirst(), roots.first());
+        if (hidden.isPresent()) return rejected("PURCHASE_LINK_HIDDEN " + hidden.get().logFields());
         var price = new BigDecimal(raw.replace(",", ""));
         return price.signum() > 0 && price.compareTo(new BigDecimal("100000000")) <= 0
                 ? Optional.of(price) : rejected("PRICE_RANGE");

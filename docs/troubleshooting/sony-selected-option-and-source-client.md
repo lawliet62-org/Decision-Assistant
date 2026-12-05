@@ -8,7 +8,7 @@ WF-C710N 공식 페이지가 열리고 가격이 보여도 실제 Firecrawl work
 
 구매 페이지는 JavaScript로 렌더링되고 색상 선택 후 수량·소계가 나타난다. 최초 rawHtml과 선택 이후 HTML은 다른 상태다. `a.selected_btn`, `a.opt_list`를 클릭한 뒤 `data.actions.scrapes[0].html`을 검증해야 한다. 숨겨진 placeholder를 선택하면 구매 구성이 확인되지 않는다.
 
-선택 후 실패는 단계 코드 PURCHASE_UNAVAILABLE로 좁혔다. 로컬 브라우저의 `/order/sheet`가 Firecrawl에서는 `https://store.sony.co.kr/order/sheet`로 반환됐다. 같은 공식 HTTPS 주소만 정규화한 뒤 실제 worker가 VERIFIED 139,000 KRW를 저장했다. 다른 host·query·HTTP는 거절한다. 이 차이를 모델 성능 문제나 품절로 해석하지 않는다.
+선택 후 실패는 단계 코드 PURCHASE_UNAVAILABLE로 좁혔다. 로컬 브라우저의 `/order/sheet`가 Firecrawl에서는 `https://store.sony.co.kr/order/sheet`로 반환됐다. 같은 공식 HTTPS 주소만 정규화한 뒤 실제 worker가 VERIFIED 139,000 KRW를 저장했다. 다른 host·query·HTTP는 거절한다. 2026-12-04부터 구매 링크나 상위 요소가 `hidden` 속성·inline style로 숨겨져 있으면 `PURCHASE_LINK_HIDDEN`으로 거절한다. 범위와 오탐 확인 절차는 [숨겨진 구매 버튼 거절](catalog-price-rejection-stages.md#숨겨진-구매-버튼-거절2026-12-04)에 있다. 이 차이를 모델 성능 문제나 품절로 해석하지 않는다.
 
 사양은 Java HTTP에서 403, 같은 환경 Node fetch에서 200이었다. Java HTTP/1.1과 User-Agent 변경도 성공하지 않았다. 서버 차단 정책의 상세 원인은 확인하지 못했다. 개발 실행의 Node가 공개 고정 페이지를 읽고 같은 Java 오프라인 검증기가 제목·canonical·모델·인용을 대조한다. Windows JVM stdout은 UTF-8을 명시해야 한국어 JSON 근거가 깨지지 않았다.
 

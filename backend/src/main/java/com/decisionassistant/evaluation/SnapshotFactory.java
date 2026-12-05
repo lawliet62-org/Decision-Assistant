@@ -10,6 +10,7 @@ import org.springframework.stereotype.Component;
 
 import java.math.BigDecimal;
 import java.util.ArrayList;
+import java.util.Collections;
 import java.util.HashMap;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -112,6 +113,7 @@ public class SnapshotFactory {
             Map<String, OptionValue> values,
             Map<String, ConstraintResult> results,
             List<String> violations) {
+        // Map.copyOf는 JVM 실행마다 순회 순서가 달라 같은 입력의 snapshot JSON·inputHash가 바뀐다. Option 순서를 유지한다.
         Map<UUID, DecisionTypes.ConstraintStatus> statuses = new LinkedHashMap<>();
         var numeric = constraint.kind() == NUMERIC_MIN || constraint.kind() == NUMERIC_MAX;
         if (numeric && (constraint.criterionId() == null || constraint.threshold() == null)) {
@@ -140,7 +142,7 @@ public class SnapshotFactory {
             statuses.put(option.id(), status);
         }
         return new DecisionSnapshot.ConstraintSnapshot(
-                constraint.id(), constraint.name(), constraint.kind(), Map.copyOf(statuses));
+                constraint.id(), constraint.name(), constraint.kind(), Collections.unmodifiableMap(statuses));
     }
 
     private String key(UUID left, UUID right) {

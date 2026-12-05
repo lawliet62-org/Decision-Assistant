@@ -3,6 +3,8 @@
 import { useEffect, useRef, useState } from "react";
 import { api } from "@/shared/api/client";
 import type { components } from "@/shared/api/schema";
+import { problemMessage } from "@/shared/api/problem";
+import { parsePublicHttpUrl } from "./public-url";
 
 export type SelectedSource = components["schemas"]["AddSourceRequest"];
 export type LookupCapabilities = components["schemas"]["LookupCapabilities"];
@@ -46,11 +48,9 @@ export function ProductPicker({ selectedUrls, onSelect, disabled = false }: {
   }
 
   function addUrl() {
-    try {
-      const parsed = new URL(url.trim());
-      if (!["https:", "http:"].includes(parsed.protocol) || parsed.username || parsed.password) throw new Error();
-      void choose({ url: parsed.href, name: name.trim() || undefined });
-    } catch { setError("공개 HTTP(S) URL을 입력하세요."); }
+    const href = parsePublicHttpUrl(url);
+    if (!href) { setError("공개 HTTP(S) URL을 입력하세요."); return; }
+    void choose({ url: href, name: name.trim() || undefined });
   }
 
   return <div className="space-y-4">
@@ -80,9 +80,6 @@ export function ProductPicker({ selectedUrls, onSelect, disabled = false }: {
   </div>;
 }
 
-export function problemMessage(error: unknown): string {
-  const problem = error as { detail?: string; violations?: string[] } | undefined;
-  return problem?.violations?.join(" · ") ?? problem?.detail ?? "요청을 처리하지 못했습니다.";
-}
+export { problemMessage } from "@/shared/api/problem";
 const inputClass = "mt-2 block w-full rounded-xl border border-zinc-300 bg-white px-3 py-2";
 const buttonClass = "rounded-full bg-zinc-950 px-4 py-2 text-sm font-semibold text-white disabled:opacity-40";

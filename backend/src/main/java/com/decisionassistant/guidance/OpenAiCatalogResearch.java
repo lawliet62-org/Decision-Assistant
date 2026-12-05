@@ -45,7 +45,7 @@ public final class OpenAiCatalogResearch {
     }
     public Proposal research(Task task) throws Exception {
         if(key==null || key.isBlank() || Set.of("disabled","test").contains(key)) throw new IllegalStateException("RESEARCH_KEY_UNAVAILABLE");
-        var client=HttpClient.newBuilder().connectTimeout(Duration.ofSeconds(5)).followRedirects(HttpClient.Redirect.NEVER).build();
+        var client=HttpClient.newBuilder().version(HttpClient.Version.HTTP_1_1).connectTimeout(Duration.ofSeconds(5)).followRedirects(HttpClient.Redirect.NEVER).build();
         var req=HttpRequest.newBuilder(endpoint).timeout(Duration.ofSeconds(120))
                 .header("Authorization","Bearer "+key).header("Content-Type","application/json")
                 .POST(HttpRequest.BodyPublishers.ofString(JSON.writeValueAsString(request(task)))).build();

@@ -12,7 +12,7 @@ const gradle = isWindows ? "backend\\gradlew.bat" : "./backend/gradlew";
 const npm = isWindows ? "npm.cmd" : "npm";
 
 const commands = [
-  [process.execPath, ["--test", "scripts/backend-env.test.mjs", "scripts/discovery-evaluation/summarize.test.mjs", "scripts/discovery-evaluation/plan.test.mjs", "scripts/catalog/report.test.mjs", "scripts/catalog/check-sources.test.mjs", "scripts/catalog/export-catalog-status.test.mjs", "scripts/catalog/claude-review.test.mjs", "scripts/catalog-claude-review-workflow.test.mjs", "scripts/worktree-guard.test.mjs", "scripts/cleanup-merged-worktrees.test.mjs", "scripts/check-migrations.test.mjs", "scripts/release/notes.test.mjs", "scripts/cloudrun-templates.test.mjs"]],
+  [process.execPath, ["--test", "scripts/backend-env.test.mjs", "scripts/discovery-evaluation/summarize.test.mjs", "scripts/discovery-evaluation/plan.test.mjs", "scripts/discovery-evaluation/run.test.mjs", "scripts/catalog/report.test.mjs", "scripts/catalog/check-sources.test.mjs", "scripts/catalog/export-catalog-status.test.mjs", "scripts/catalog/claude-review.test.mjs", "scripts/catalog-claude-review-workflow.test.mjs", "scripts/worktree-guard.test.mjs", "scripts/cleanup-merged-worktrees.test.mjs", "scripts/check-migrations.test.mjs", "scripts/release/notes.test.mjs", "scripts/cloudrun-templates.test.mjs", "scripts/validate.test.mjs", "scripts/managed-process.test.mjs"]],
   // origin/main 대비 기존 migration 변경을 로컬에서 미리 잡는다. origin/main이 없으면(CI의 shallow checkout 등) 안내 후 통과한다.
   [process.execPath, ["scripts/check-migrations.mjs"]],
   [process.execPath, ["--test", "scripts/catalog/sony-facts.test.mjs"]],
@@ -20,6 +20,7 @@ const commands = [
   [gradle, ["-p", "backend", "test"]],
   [npm, ["--prefix", "frontend", "run", "lint"]],
   [npm, ["--prefix", "frontend", "run", "typecheck"]],
+  [npm, ["--prefix", "frontend", "run", "test:unit"]],
 ];
 
 if (mode === "full") {

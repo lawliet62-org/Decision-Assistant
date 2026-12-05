@@ -71,7 +71,8 @@ class CatalogPolicyTest {
             var marshall = Arrays.stream(entries).filter(e -> e.id().equals("marshall-motif-ii-anc")).findFirst().orElseThrow();
             assertThat(marshall.active()).isTrue();
             assertThat(marshall.revision()).isEqualTo(2);
-            for (var entry : entries) CatalogImporter.validate(entry, Instant.parse("2030-01-01T00:00:00Z"));
+            // 실제 기동과 같은 기준 시각으로 검증해 미래 확인 시각도 거절한다.
+            for (var entry : entries) CatalogImporter.validate(entry, Instant.now());
             var template = new com.decisionassistant.template.IntakeTemplates().required(com.decisionassistant.decision.DecisionTypes.TemplateKey.EARBUDS);
             var bose = Arrays.stream(entries).filter(e -> e.id().equals("bose-qc-earbuds-ice-blue")).findFirst().orElseThrow();
             assertThat(MinimumRequirementMatcher.check(template.minimumRequirements(), Map.of("anc", "required"),
@@ -95,6 +96,20 @@ class CatalogPolicyTest {
             assertThat(entries[2].facts()).extracting(f -> f.evidence().value()).containsExactly("지원", "IPX5");
             assertThat(MinimumRequirementMatcher.check(template.minimumRequirements(), Map.of("anc", "required"),
                     entries[2].facts().stream().map(CatalogProduct.Fact::evidence).toList()).getFirst().status()).isEqualTo(RequirementStatus.MEETS);
+        }
+    }
+    @Test void shippedManifestSatisfiesImporterInvariants() throws Exception {
+        try (var in = getClass().getResourceAsStream("/catalog/earbuds.json")) {
+            var entries = new tools.jackson.databind.ObjectMapper().readValue(in, CatalogImporter.Entry[].class);
+            assertThat(Arrays.stream(entries).map(CatalogImporter.Entry::id)).doesNotHaveDuplicates();
+            assertThat(Arrays.stream(entries).map(CatalogImporter.Entry::purchaseUrl)).doesNotHaveDuplicates();
+            assertThat(Arrays.stream(entries).map(CatalogImporter.Entry::expectedIdentity)).doesNotHaveDuplicates();
+            assertThat(Arrays.stream(entries).filter(CatalogImporter.Entry::active).count()).isLessThanOrEqualTo(30);
+            for (var entry : entries) {
+                // 재확인 시각(factReviews)은 사실 이름을 key로 쓰므로 제품 안에서 이름이 겹치면 재확인할 수 없다.
+                assertThat(entry.facts().stream().map(f -> f.evidence().name())).as(entry.id()).doesNotHaveDuplicates();
+                assertThat(entry.facts()).as(entry.id()).allMatch(f -> !"가격".equals(f.evidence().name()));
+            }
         }
     }
 }
