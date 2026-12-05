@@ -42,6 +42,10 @@
 
 - [질문의 자유 입력 답변이 500으로 실패하는 경우](question-answer-jsonb.md): `jsonb`에 매핑한 `String` 필드와 우연히 유효한 JSON인 테스트 입력, mock backend e2e가 지나지 않는 저장 계층
 
+- [같은 조합의 값을 새 id로 다시 저장하면 500이 나는 경우](flush-order-unique-replacement.md): 지우고 다시 추가하는 동기화의 flush 순서와 unique 제약, mock repository unit test가 드러내지 못하는 DB 제약
+
+- [공개 URL 검증이 IPv4 대체 표기를 공개 host로 통과시킨 경우](public-url-ipv4-alternative-notation.md): 숫자·점 조건이 놓친 16진수·8진수 표기, 마지막 label 기준 판정, 특수 대역·DNS 해석·port·URL 길이는 결정 대기
+
 - [로컬 배포·브라우저 검증의 실패 단계 구분](mvp-local-validation.md): Compose Secret 참조 병합과 fixture 전송 오류 구분
 - [`gcloud run services update`가 존재하는 flag를 "unrecognized arguments"로 거부하는 경우](gcloud-run-container-flag-order.md): `--container` 뒤 flag의 해석 범위, 권한 없이 가능한 인자 해석 확인
 - [휴지통 만료 삭제 job의 첫 task 시도가 기동 중 DB 연결 종료로 실패하는 경우](cloud-run-purge-neon-autosuspend.md): 재시도로 가려진 첫 시도 실패, Neon 5분 유휴 일시중지와 예약 시각의 겹침, `suspend_compute` 시각 대조

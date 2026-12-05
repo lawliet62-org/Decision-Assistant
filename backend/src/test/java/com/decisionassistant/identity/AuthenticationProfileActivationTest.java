@@ -37,7 +37,8 @@ class AuthenticationProfileActivationTest {
 
         assertThat(registered(context, LocalAuthenticationConfiguration.class)).isEqualTo(expectLocal);
         assertThat(registered(context, SecurityConfiguration.class)).isEqualTo(expectOidc);
-        assertThat(expectLocal && expectOidc).as("두 chain이 함께 등록되지 않는다").isFalse();
+        assertThat(registered(context, LocalAuthenticationConfiguration.class)
+                && registered(context, SecurityConfiguration.class)).as("두 chain이 함께 등록되지 않는다").isFalse();
     }
 
     private static boolean registered(GenericApplicationContext context, Class<?> type) {

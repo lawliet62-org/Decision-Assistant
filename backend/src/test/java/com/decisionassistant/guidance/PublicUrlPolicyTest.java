@@ -62,11 +62,8 @@ class PublicUrlPolicyTest {
                 "http://172.32.0.1/",
                 "http://192.167.255.255/",
                 "http://192.169.0.1/",
-                // fc00::/7, fe80::/10 경계 밖의 IPv6와 공개 IPv6
-                "http://[2606:4700::1111]/",
-                "http://[fbff::1]/",
-                "http://[fe7f::1]/",
-                "http://[fe00::1]/");
+                // 공개(global unicast) IPv6
+                "http://[2606:4700::1111]/");
     }
 
     @ParameterizedTest

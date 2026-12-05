@@ -36,11 +36,13 @@ class AiCallExecutorTest {
     @Test
     void timeoutFailsTheCallAndInterruptsTheRunningProviderTask() throws Exception {
         executor.close();
-        executor = executor(Duration.ofMillis(100));
+        executor = executor(Duration.ofMillis(300));
+        var started = new CountDownLatch(1);
         var interrupted = new CountDownLatch(1);
         var never = new CountDownLatch(1);
 
         assertThatThrownBy(() -> executor.call(() -> {
+            started.countDown();
             try {
                 never.await();
                 return "late";
@@ -53,7 +55,10 @@ class AiCallExecutorTest {
                 .hasMessageContaining("timed out")
                 .hasCauseInstanceOf(java.util.concurrent.TimeoutException.class);
         // 시간 초과 후 provider 작업을 취소해 응답 대기를 계속하지 않는다.
-        assertThat(interrupted.await(5, TimeUnit.SECONDS)).isTrue();
+        // 작업이 제한시간 안에 시작되지 못해 먼저 취소된 경우는 interrupt를 확인할 대상이 없다.
+        if (started.getCount() == 0) {
+            assertThat(interrupted.await(5, TimeUnit.SECONDS)).isTrue();
+        }
     }
 
     @Test

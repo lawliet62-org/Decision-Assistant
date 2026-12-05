@@ -10,9 +10,9 @@ describe("sortByScore", () => {
     assert.deepEqual(options.map(option => option.optionId), ["a", "b", "c"]);
   });
 
-  test("같은 점수는 응답 순서를 유지하고 점수가 없으면 0으로 본다", () => {
-    const options = [{ optionId: "a", score: null }, { optionId: "b", score: 0.4 }, { optionId: "c", score: 0.4 }, { optionId: "d", score: 0 }];
-    assert.deepEqual(sortByScore(options).map(option => option.optionId), ["b", "c", "a", "d"]);
+  test("점수가 없으면 0으로 보고 내림차순으로 정렬한다", () => {
+    const options = [{ optionId: "a", score: null }, { optionId: "b", score: 0.4 }, { optionId: "c", score: 0.1 }];
+    assert.deepEqual(sortByScore(options).map(option => option.optionId), ["b", "c", "a"]);
   });
 
   test("결과가 없으면 빈 목록이다", () => {

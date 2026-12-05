@@ -42,7 +42,7 @@ class AiDataPolicyTest {
     void geminiNoticeWarnsAboutProviderTrainingUseAndForbiddenPersonalData() {
         var notice = policy("gemini").dataNotice();
 
-        assertThat(notice).contains("Gemini", "개인 식별", "금융", "건강");
+        assertThat(notice).contains("Gemini", "제품 개선", "개인 식별", "금융", "건강");
     }
 
     @Test

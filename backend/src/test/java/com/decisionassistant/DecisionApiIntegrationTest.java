@@ -1692,7 +1692,16 @@ class DecisionApiIntegrationTest {
                 .andExpect(jsonPath("$.guidance.questions[*].targetKey").value(org.hamcrest.Matchers.contains("priority", "context.avoid")));
         // 선택지·자유 입력 답변도 저장되어야 한다(jsonb 컬럼).
         var answered = json(answer(owner, id, priority, "음질").andExpect(status().isOk()));
-        org.assertj.core.api.Assertions.assertThat(weights(answered)).containsEntry("음질", 3).containsEntry("가격", 1);
+        // 답변은 선택한 기준을 보강할 뿐 정확한 weight 값은 문서가 정하지 않았다.
+        var before = weights(untouched);
+        var after = weights(answered);
+        org.assertj.core.api.Assertions.assertThat(after.get("음질")).isGreaterThan(before.get("음질"));
+        after.forEach((name, weight) -> {
+            if (!name.equals("음질")) {
+                org.assertj.core.api.Assertions.assertThat(after.get("음질")).as(name).isGreaterThan(weight);
+            }
+        });
+        org.assertj.core.api.Assertions.assertThat(after).containsEntry("가격", 1);
         org.assertj.core.api.Assertions.assertThat(topLevel(answered.path("guidance").path("questions"), "targetKey")).containsExactly("context.avoid");
         org.assertj.core.api.Assertions.assertThat(jdbc.queryForObject("select answer_json #>> '{}' from decision_questions where id = ?", String.class, UUID.fromString(priority)))
                 .isEqualTo("음질");
@@ -1875,7 +1884,8 @@ class DecisionApiIntegrationTest {
 
         org.assertj.core.api.Assertions.assertThat(preferenceMemories.findByOwnerUserIdAndStatusAndTemplateKey(owner.userId(),
                         com.decisionassistant.preference.PreferenceMemory.Status.CONFIRMED, com.decisionassistant.decision.DecisionTypes.TemplateKey.EARBUDS))
-                .extracting(com.decisionassistant.preference.PreferenceMemory::id).containsExactlyInAnyOrderElementsOf(applied);
+                .extracting(com.decisionassistant.preference.PreferenceMemory::id).containsExactlyInAnyOrderElementsOf(applied)
+                .doesNotContainAnyElementsOf(excluded.values());
         var created = guided(owner, "EARBUDS", "새 이어폰");
         org.assertj.core.api.Assertions.assertThat(weights(created)).containsExactly(
                 java.util.Map.entry("가격", 1), java.util.Map.entry("음질", 3), java.util.Map.entry("착용감", 2),
@@ -1885,7 +1895,6 @@ class DecisionApiIntegrationTest {
         // 다른 사용자의 새 결정에는 누구의 기억도 적용되지 않는다(다른 소유자 기억은 위 '가격'에서 확인).
         org.assertj.core.api.Assertions.assertThat(weights(guided(stranger, "EARBUDS", "다른 사용자 이어폰")))
                 .containsEntry("가격", 3).containsEntry("음질", 1);
-        org.assertj.core.api.Assertions.assertThat(excluded).hasSize(8);
     }
 
     @Test

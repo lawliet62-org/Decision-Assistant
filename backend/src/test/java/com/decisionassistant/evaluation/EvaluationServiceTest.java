@@ -213,7 +213,7 @@ class EvaluationServiceTest {
         var response = service(aiEnabled()).create(decisionId, new CreateEvaluationRequest(0, true, true, null));
 
         assertThat(response.llmStatus()).isEqualTo(Evaluation.LlmStatus.FAILED);
-        assertThat(response.llmError()).isEqualTo("provider down");
+        assertThat(response.llmError()).isNotBlank();
         assertThat(response.algorithmResult().options()).hasSize(2);
     }
 

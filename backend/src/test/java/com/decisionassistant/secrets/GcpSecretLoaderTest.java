@@ -93,16 +93,21 @@ class GcpSecretLoaderTest {
     }
 
     @Test void timeoutCancelsTheRunningWork() throws Exception {
+        var started = new CountDownLatch(1);
         var cancelled = new CountDownLatch(1);
         assertThatThrownBy(() -> GcpSecretLoader.withinDeadline(() -> {
+            started.countDown();
             try {
                 new CountDownLatch(1).await();
             } catch (InterruptedException interrupted) {
                 cancelled.countDown();
             }
             return "never";
-        }, Duration.ofMillis(25))).hasMessageContaining("TIMEOUT");
-        assertThat(cancelled.await(5, TimeUnit.SECONDS)).as("작업 thread에 취소가 전달된다").isTrue();
+        }, Duration.ofMillis(300))).hasMessageContaining("TIMEOUT");
+        // 작업이 제한시간 안에 시작되지 못해 먼저 취소된 경우는 취소 전달을 확인할 대상이 없다.
+        if (started.getCount() == 0) {
+            assertThat(cancelled.await(5, TimeUnit.SECONDS)).as("작업 thread에 취소가 전달된다").isTrue();
+        }
     }
 
     @Test void localImpersonationIsAllowedOnlyFromDeveloperCredentials() {

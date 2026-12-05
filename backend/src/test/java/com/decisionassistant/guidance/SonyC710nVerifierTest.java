@@ -87,7 +87,7 @@ class SonyC710nVerifierTest {
                 Arguments.of("판매가가 다른 통화", HTML.replace("139,000</strong>원</div>", "139,000</strong>USD</div>"), "SALE_FORMAT_OR_CONDITIONS"),
                 Arguments.of("선택 항목 없음", HTML.replace("class='opt_info'", "class='unselected'"), "SELECTED_CONFIGURATION_MISSING"),
                 Arguments.of("선택 영역 2개", HTML + "<div class='selected_opt'></div>", "SELECTED_CONFIGURATION_MISSING"),
-                Arguments.of("선택 항목 2개", HTML.replace("</div></div>\n", "</div><div class='opt_info'></div></div>\n"), "SELECTED_CONFIGURATION_MISSING"),
+                Arguments.of("선택 항목 2개", HTML.replace("원</p>\n</div></div>", "원</p>\n</div><div class='opt_info'></div></div>"), "SELECTED_CONFIGURATION_MISSING"),
                 Arguments.of("수량 2", HTML.replace("value='1'", "value='2'"), "SELECTED_LABEL_QUANTITY_OR_PRICE"),
                 Arguments.of("선택 색상이 블랙", HTML.replace("class='opt_name'>WF-C710N / 글래스 블루", "class='opt_name'>WF-C710N / 블랙"), "SELECTED_LABEL_QUANTITY_OR_PRICE"),
                 Arguments.of("소계가 다름", HTML.replace("139,000</strong>원</p>", "130,000</strong>원</p>"), "SELECTED_LABEL_QUANTITY_OR_PRICE"),

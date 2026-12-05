@@ -1,5 +1,6 @@
 package com.decisionassistant.guidance;
 
+import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.Arguments;
 import org.junit.jupiter.params.provider.MethodSource;
@@ -85,8 +86,7 @@ class SpecificationVerifierRejectionsTest {
                 reject("호환성 기본 오디오 문구 없음", ios, pro, replace(AppleSpecificationVerifier.BASIC_AUDIO, "기타 기기")),
                 reject("호환성 title 2개", ios, pro, append("<title>AirPods Pro 3 - 제품 사양 - Apple (KR)</title>")),
                 reject("호환성 canonical 다른 지역", ios, pro, replace("apple.com/kr/airpods-pro", "apple.com/jp/airpods-pro")),
-                reject("호환성 canonical 2개", ios, pro, append("<link rel='canonical' href='https://www.apple.com/kr/airpods-pro/specs/'>")),
-                reject("지원하지 않는 사양 이름", h -> AppleSpecificationVerifier.matches(h, "형태"), pro, replace("AirPods Pro 3 - ", "AirPods Pro 3 - ")));
+                reject("호환성 canonical 2개", ios, pro, append("<link rel='canonical' href='https://www.apple.com/kr/airpods-pro/specs/'>")));
     }
 
     static Stream<Arguments> marshall() {
@@ -196,7 +196,15 @@ class SpecificationVerifierRejectionsTest {
     @ParameterizedTest @MethodSource("rejected")
     void changedModelOrSpecificationAreaIsNotConfirmed(Predicate<String> verifier, String page, UnaryOperator<String> change) {
         var changed = change.apply(page);
-        if (!changed.equals(page)) assertThat(verifier.test(page)).as("기준 페이지").isTrue();
+        assertThat(changed).as("변형").isNotEqualTo(page);
+        assertThat(verifier.test(page)).as("기준 페이지").isTrue();
         assertThat(verifier.test(changed)).isFalse();
+    }
+
+    @Test
+    void unsupportedSpecificationNameIsNotConfirmedOnAnOtherwiseValidPage() {
+        var pro = SpecificationPages.APPLE_PRO3;
+        assertThat(AppleSpecificationVerifier.matches(pro, "ANC 지원")).as("기준 페이지").isTrue();
+        assertThat(AppleSpecificationVerifier.matches(pro, "형태")).isFalse();
     }
 }

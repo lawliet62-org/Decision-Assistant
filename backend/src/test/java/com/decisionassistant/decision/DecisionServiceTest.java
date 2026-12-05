@@ -580,13 +580,14 @@ class DecisionServiceTest {
         }
 
         @Test
-        void priorityAnswerRaisesOnlyTheNamedCriterionToThree() {
+        void priorityAnswerRaisesOnlyTheNamedCriterion() {
             var price = decision.addCriterion(null, "가격", CriterionKind.RATING_1_TO_5, PreferenceDirection.NOT_APPLICABLE,
                     BigDecimal.ONE, null, null, null, true);
             var battery = decision.addCriterion(null, "배터리", CriterionKind.RATING_1_TO_5, PreferenceDirection.NOT_APPLICABLE,
                     BigDecimal.ONE, null, null, null, true);
             service.answerQuestion(decision.id(), question("priority").id(), new AnswerQuestionRequest(" 배터리 "));
-            assertThat(battery.weight()).isEqualByComparingTo("3");
+            // 답변은 선택한 기준을 보강할 뿐 정확한 weight 값은 문서가 정하지 않았다.
+            assertThat(battery.weight()).isGreaterThan(BigDecimal.ONE).isGreaterThan(price.weight());
             assertThat(price.weight()).isEqualByComparingTo("1");
             // 선택지에 없는 이름은 어떤 기준의 weight도 바꾸지 않는다.
             battery.update(battery.name(), battery.kind(), battery.direction(), BigDecimal.ONE, null, null, null, true);

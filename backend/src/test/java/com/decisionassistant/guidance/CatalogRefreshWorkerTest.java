@@ -251,7 +251,7 @@ class CatalogRefreshWorkerTest {
     private static WebEvidenceProvider.Page page(String name, int price) {
         var data = "{\"@type\":\"Product\",\"name\":\"" + name + "\",\"sku\":\"" + name + "\",\"url\":\"" + URL
                 + "\",\"offers\":{\"@type\":\"Offer\",\"priceCurrency\":\"KRW\",\"price\":" + price + "}}";
-        var visible = String.format("%,d원", price);
+        var visible = String.format(java.util.Locale.ROOT, "%,d원", price);
         var html = "<script type='application/ld+json'>" + data + "</script><article itemscope itemtype='https://schema.org/Product'>"
                 + "<h1 itemprop='name'>" + name + "</h1><table><tr><th>판매가</th><td>" + visible + "</td></tr></table></article>";
         return new WebEvidenceProvider.Page(name, "판매가 " + visible, html, URL);

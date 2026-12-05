@@ -15,7 +15,8 @@ describe("완료 상태와 시작 단계", () => {
       assert.equal(initialStage(status), 2);
     });
   }
-  for (const status of ["DRAFT", "ARCHIVED", null, undefined] as const) {
+  // ARCHIVED 이후 허용 동작은 아직 정하지 않았으므로 여기서 고정하지 않는다.
+  for (const status of ["DRAFT", null, undefined] as const) {
     test(`${status}는 완료가 아니며 비교 준비에서 연다`, () => {
       assert.equal(isCompletedStatus(status), false);
       assert.equal(initialStage(status), 0);

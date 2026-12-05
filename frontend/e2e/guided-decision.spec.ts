@@ -99,8 +99,9 @@ test("polling preserves unsaved values and saving conflict does not discard inpu
   await expect(page.getByText("저장하지 않은 변경이 있습니다. 자동 갱신은 잠시 멈췄습니다.", { exact: false })).toBeVisible();
   const before = reads.length;
   await page.clock.runFor(7600);
-  expect(reads.length).toBe(before);
+  // 화면을 한 번 왕복해 늦게 도착한 request 이벤트까지 반영한 뒤 건수를 비교한다.
   await expect(price).toHaveValue("123456");
+  expect(reads.length).toBe(before);
   await page.route("**/api/v1/decisions/*/draft", route => route.fulfill({ status: 409, json: { detail: "최신 내용을 다시 불러오세요." } }));
   await page.getByRole("button", { name: "검증 입력 저장" }).click();
   await expect(page.getByText("최신 내용을 다시 불러오세요.", { exact: true })).toBeVisible();
@@ -154,8 +155,9 @@ test("비교 조건을 편집하는 동안 폴링이 조건 입력을 덮지 않
   await expect(page.getByText("아래 결과는 아직 저장된 조건 기준입니다.")).toBeVisible();
   const before = reads.length;
   await page.clock.runFor(7600);
-  expect(reads.length).toBe(before);
+  // 화면을 한 번 왕복해 늦게 도착한 request 이벤트까지 반영한 뒤 건수를 비교한다.
   await expect(budget).toHaveValue("7");
+  expect(reads.length).toBe(before);
   await page.getByRole("button", { name: "조건 적용", exact: true }).click();
   await expect(page.getByText("저장 조건:", { exact: false })).toContainText("70,000원 이하");
   await page.clock.runFor(2600);

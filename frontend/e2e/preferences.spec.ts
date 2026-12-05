@@ -43,7 +43,7 @@ test("상태별로 적용·사용하지 않기 버튼을 나누고 근거와 강
   await seed(request, { items });
   await open(page);
   await expect(page.getByText(emptyText)).toHaveCount(0);
-  // 목록은 최근 변경 순이다(seed는 앞 항목부터 오래된 순).
+  // 화면은 서버 응답 순서를 그대로 보여 준다(mock은 backend와 같은 최근 변경 순이며, seed는 앞 항목부터 오래된 순).
   await expect(page.locator("article")).toHaveCount(3);
   await expect(page.locator("article").first()).toContainText("가벼운 노트북이 잘 맞았습니다.");
 

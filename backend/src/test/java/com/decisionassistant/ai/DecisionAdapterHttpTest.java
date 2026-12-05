@@ -73,13 +73,24 @@ class DecisionAdapterHttpTest {
     }
 
     private OpenAiChatModel model() {
-        return OpenAiChatModel.builder().options(OpenAiChatOptions.builder().apiKey(API_KEY)
-                .baseUrl("http://127.0.0.1:" + server.getAddress().getPort()).model("chat-model").maxRetries(0)
-                .build()).build();
+        return OpenAiChatModel.builder().options(fixtureOptions().maxRetries(0).build()).build();
+    }
+
+    /** SDK 기본 재시도 설정을 그대로 둔 model. adapter가 스스로 재시도를 끄는지 확인할 때 쓴다. */
+    private OpenAiChatModel modelWithDefaultRetries() {
+        return OpenAiChatModel.builder().options(fixtureOptions().build()).build();
+    }
+
+    private OpenAiChatOptions.Builder fixtureOptions() {
+        return OpenAiChatOptions.builder().apiKey(API_KEY)
+                .baseUrl("http://127.0.0.1:" + server.getAddress().getPort()).model("chat-model");
     }
 
     private OpenAiDecisionAdapter openAi() {
-        var model = model();
+        return openAi(model());
+    }
+
+    private OpenAiDecisionAdapter openAi(OpenAiChatModel model) {
         return new OpenAiDecisionAdapter(ChatClient.builder(model), mapper,
                 new AiProperties(true, "openai", "configured-model", Duration.ofSeconds(3)), model, API_KEY);
     }
@@ -170,7 +181,7 @@ class DecisionAdapterHttpTest {
     void openAiInterpretationFailureMakesExactlyOneRequest() {
         status = 429;
 
-        assertThatThrownBy(() -> openAi().interpret(new MemoryInsightContracts.Input(
+        assertThatThrownBy(() -> openAi(modelWithDefaultRetries()).interpret(new MemoryInsightContracts.Input(
                 "노트북 비교", null, null, null, List.of())))
                 .isInstanceOf(RuntimeException.class);
 
