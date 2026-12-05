@@ -30,6 +30,31 @@ public class AnkerP41iVerifierTest {
                 page.replace("구매하기", "품절"),page.replace("<a><span", "<a style='display:none'><span")})
             assertThat(AnkerP41iVerifier.price(invalid, now)).isEmpty();
     }
+    // 2026-12-05 직접 HTTP 관측(상품 91)의 가격 조합만 축약했다. JSON-LD price가 화면 할인가·product_sale_price와 같고 화면 정상가보다 작다.
+    static String salePricedPage() { return page().replace("\"price\":129990", "\"price\":69900"); }
+    @Test void salePricedJsonLdAndSaleEqualToRegularAreAccepted() {
+        var now = Instant.parse("2026-10-30T00:00:00Z"); var sale = salePricedPage();
+        assertThat(sale).doesNotContain("\"price\":129990");
+        assertThat(AnkerP41iVerifier.price(sale, now)).hasValueSatisfying(p -> assertThat(p).isEqualByComparingTo("69900"));
+        var flat = page().replace("69,900원", "129,990원").replace("product_sale_price = 69900", "product_sale_price = 129990");
+        assertThat(AnkerP41iVerifier.price(flat, now)).hasValueSatisfying(p -> assertThat(p).isEqualByComparingTo("129990"));
+    }
+    @Test void jsonLdPriceMustMatchDisplayedRegularOrDisplayedSale() {
+        var now = Instant.parse("2026-10-30T00:00:00Z"); var sale = salePricedPage();
+        try (var logs = new LogCapture(AnkerP41iVerifier.class)) {
+            assertThat(AnkerP41iVerifier.price(page().replace("\"price\":129990", "\"price\":99900"), now)).isEmpty();
+            assertThat(AnkerP41iVerifier.price(sale.replace("129,990원", "59,990원"), now)).isEmpty();
+            assertThat(AnkerP41iVerifier.price(sale.replace("product_sale_price = 69900", "product_sale_price = 59900"), now)).isEmpty();
+            assertThat(AnkerP41iVerifier.price(sale.replace("priceValidUntil", "priceValidFrom"), now)).isEmpty();
+            // now + 72시간 = 2026-11-02 09:00 KST
+            assertThat(AnkerP41iVerifier.price(sale.replace("2030-12-31 00:00", "2026-11-02 08:59"), now)).isEmpty();
+            assertThat(AnkerP41iVerifier.price(sale.replace("할인가</th>", "회원 할인가</th>"), now)).isEmpty();
+            assertThat(logs.messages()).containsExactly("anker_price_check product_no=91 stage=DISPLAYED_REGULAR_PRICE",
+                    "anker_price_check product_no=91 stage=DISPLAYED_SALE_PRICE", "anker_price_check product_no=91 stage=SCRIPT_SALE_PRICE",
+                    "anker_price_check product_no=91 stage=OFFER_URL_OR_VALIDITY_PARSE", "anker_price_check product_no=91 stage=PRICE_VALID_UNTIL",
+                    "anker_price_check product_no=91 stage=SALE_ROW");
+        }
+    }
     @Test void rejectionLogsOnlyFixedProductNumberAndStage() {
         var page = page(); var now = Instant.parse("2026-10-30T00:00:00Z");
         try (var logs = new LogCapture(AnkerP41iVerifier.class)) {
