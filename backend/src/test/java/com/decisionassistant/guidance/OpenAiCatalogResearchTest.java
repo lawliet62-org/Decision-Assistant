@@ -129,6 +129,7 @@ class OpenAiCatalogResearchTest {
             assertThat(server.calls).hasValue(1);
             assertThat(server.method).isEqualTo("POST");
             assertThat(server.authorization).isEqualTo("Bearer fixture");
+            assertThat(server.upgrade).isNull();
             assertThat(JSON.readTree(server.body)).isEqualTo(JSON.valueToTree(OpenAiCatalogResearch.request(SAMSUNG)));
         }
     }
@@ -189,7 +190,7 @@ class OpenAiCatalogResearchTest {
     /** 고정 응답을 돌려주고 받은 요청을 기록하는 local fixture. 외부 네트워크를 사용하지 않는다. */
     private static final class FixtureServer implements AutoCloseable {
         final AtomicInteger calls = new AtomicInteger();
-        volatile String method, authorization, body;
+        volatile String method, authorization, upgrade, body;
         private final HttpServer server;
 
         FixtureServer(int status, String response) throws Exception {
@@ -198,6 +199,7 @@ class OpenAiCatalogResearchTest {
                 calls.incrementAndGet();
                 method = exchange.getRequestMethod();
                 authorization = exchange.getRequestHeaders().getFirst("Authorization");
+                upgrade = exchange.getRequestHeaders().getFirst("Upgrade");
                 body = new String(exchange.getRequestBody().readAllBytes(), StandardCharsets.UTF_8);
                 var bytes = response.getBytes(StandardCharsets.UTF_8);
                 exchange.sendResponseHeaders(status, bytes.length == 0 ? -1 : bytes.length);
