@@ -149,7 +149,7 @@ public class SamsungBuds4VerifierTest {
                 Arguments.of("선택 모델이 프로", HTML.replace("class='choice_tit'>갤럭시 버즈4", "class='choice_tit'>갤럭시 버즈4 프로"), "SELECTED_MODEL_OR_COLOR"),
                 Arguments.of("선택 색상이 블랙", HTML.replace("class='color_txt'>화이트", "class='color_txt'>블랙"), "SELECTED_MODEL_OR_COLOR"),
                 Arguments.of("모델 선택 없음", HTML.replace("data-bc-opt-gb='30' checked", "data-bc-opt-gb='30'"), "SELECTED_MODEL_OR_COLOR"),
-                Arguments.of("색상 선택 2개", HTML.replace("</li>", "</li><li><input type='radio' data-bc-opt-gb='10' checked><label><span class='color_txt'>블랙</span></label></li>"), "SELECTED_MODEL_OR_COLOR"),
+                Arguments.of("색상 선택 2개", HTML.replace("화이트</span></label></li>", "화이트</span></label></li><li><input type='radio' data-bc-opt-gb='10' checked><label><span class='color_txt'>블랙</span></label></li>"), "SELECTED_MODEL_OR_COLOR"),
                 Arguments.of("수량 2", HTML.replace("'buy_count_status'>1", "'buy_count_status'>2"), "QUANTITY"),
                 Arguments.of("수량 입력값 2", HTML.replace("<input id='buy_count' value=''>", "<input id='buy_count' value='2'>"), "QUANTITY"),
                 Arguments.of("수량 입력 2개", HTML + "<input id='buy_count' value='1'>", "QUANTITY"),

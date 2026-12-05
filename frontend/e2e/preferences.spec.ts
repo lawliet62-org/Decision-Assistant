@@ -148,6 +148,7 @@ for (const scenario of [
     await expect(unchanged).toContainText("PROPOSED");
     await expect(unchanged.getByRole("button", { name: "다음 결정에 적용" })).toBeVisible();
     await expect(page.locator("article")).toHaveCount(3);
+    // 가로챈 요청 외의 변경 요청이 mock에 도달하지 않았음을 확인한다.
     const stored = (await (await request.get(`${mock}/api/v1/preferences`)).json()) as { id: string; status: string }[];
     expect(stored.find(item => item.id === ids.proposed)?.status).toBe("PROPOSED");
   });
@@ -178,6 +179,7 @@ test("회고 이메일 변경이 실패하면 오류를 알리고 이전 설정�
   await emailToggle(page).click();
   await expect(page.getByText("이메일 reminder 설정을 변경하지 못했습니다.")).toBeVisible();
   await expect(emailToggle(page)).not.toBeChecked();
+  // 가로챈 요청 외의 변경 요청이 mock에 도달하지 않았음을 확인한다.
   expect(await (await request.get(`${mock}/api/v1/notification-preferences`)).json()).toEqual({ emailEnabled: false });
 });
 

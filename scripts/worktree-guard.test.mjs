@@ -2,7 +2,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { existsSync, mkdtempSync, rmSync, mkdirSync, writeFileSync, readFileSync } from "node:fs";
 import { devNull, tmpdir } from "node:os";
-import { join } from "node:path";
+import { dirname, join } from "node:path";
 import { spawn, spawnSync } from "node:child_process";
 import { fileURLToPath } from "node:url";
 import { acquire, release, response, run, worktree, recordPath } from "./worktree-guard.mjs";
@@ -172,7 +172,15 @@ test("run requires the hook fields and a Git worktree", () => {
     for (const field of Object.keys(complete)) {
       assert.throws(() => run({ ...complete, [field]: "" }, join(dir, "state")), /필수 Hook 입력/, field);
     }
-    assert.throws(() => worktree(dir), /Git worktree를 확인할 수 없습니다/);
+    // 임시 디렉터리가 다른 Git 작업 트리 안에 있어도 그 저장소를 찾지 않도록 탐색 상한을 둔다.
+    const ceiling = process.env.GIT_CEILING_DIRECTORIES;
+    process.env.GIT_CEILING_DIRECTORIES = dirname(dir);
+    try {
+      assert.throws(() => worktree(dir), /Git worktree를 확인할 수 없습니다/);
+    } finally {
+      if (ceiling === undefined) delete process.env.GIT_CEILING_DIRECTORIES;
+      else process.env.GIT_CEILING_DIRECTORIES = ceiling;
+    }
   } finally { rmSync(dir, { recursive: true, force: true }); }
 });
 

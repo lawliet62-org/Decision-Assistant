@@ -345,13 +345,16 @@ class DecisionTest {
 
         @ParameterizedTest
         @CsvSource({"false, CONFIRMED", "true, DISPUTED"})
-        void confirmationKeepsOriginAndSourceAndMarksCertaintyConfirmed(boolean disputed, VerificationStatus expected) {
+        void confirmationKeepsOriginSourceAndValue(boolean disputed, VerificationStatus expected) {
             var value = generated(ValueOrigin.AI_INFERRED);
 
             assertThat(decision.confirmValue(value.id(), null, null, disputed, T1)).isTrue();
 
             assertThat(value.verificationStatus()).isEqualTo(expected);
-            assertThat(value.certainty()).isEqualTo(ValueCertainty.CONFIRMED);
+            // 이의 제기된 값의 certainty와 평가 반영 방식은 아직 결정되지 않았으므로 확인한 값에서만 고정한다.
+            if (!disputed) {
+                assertThat(value.certainty()).isEqualTo(ValueCertainty.CONFIRMED);
+            }
             assertThat(value.origin()).isEqualTo(ValueOrigin.AI_INFERRED);
             assertThat(value.numericValue()).isEqualByComparingTo("120000");
             assertThat(value.rating()).isEqualTo(3);

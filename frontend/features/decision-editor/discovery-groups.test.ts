@@ -89,7 +89,7 @@ describe("기본 후보 없음 안내", () => {
     assert.equal(showNoRecommendedNotice(groupCandidates(items, false), items, false, false), false);
   });
 
-  test("공식 offer가 이전 기준 후보에만 있으면 offer로 치지 않는다", () => {
+  test("공식 판매처 정책에서 이전 기준 후보만 있고 최소 조건이 없으면 안내하지 않는다", () => {
     const items = [candidate("old", { officialOffer: null, priceStatus: null })];
     assert.equal(showNoRecommendedNotice(groupCandidates(items, true), items, false, false), false);
   });

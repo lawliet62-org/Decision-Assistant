@@ -33,6 +33,9 @@ describe("requirementStatusLabel", () => {
 
   test("사유가 없어도 근거가 있는 미확인은 표현이 모호한 것으로 본다", () => {
     assert.equal(requirementStatusLabel({ status: "UNKNOWN", facts: [unreviewed] }), "표현이 모호함");
+  });
+
+  test("서버 사유가 근거 없음이어도 근거 사양이 있으면 표현이 모호한 것으로 표시한다", () => {
     assert.equal(requirementStatusLabel({ status: "UNKNOWN", unknownReason: "MISSING", facts: [unreviewed] }), "표현이 모호함");
   });
 });

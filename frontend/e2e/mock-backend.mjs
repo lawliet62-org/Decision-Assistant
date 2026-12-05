@@ -424,7 +424,7 @@ const server = http.createServer(async (request, response) => {
     if (current.status !== "DRAFT") return send(409, { detail: "선택 또는 포기된 Decision은 수정할 수 없습니다." });
     if (current.editMode && body.expectedVersion == null) return send(409, { detail: "기록 수정·재검토는 최신 version으로 완료하세요." });
     if (body.expectedVersion != null && body.expectedVersion !== current.version) return send(409, { detail: "비교가 변경되었습니다. 최신 내용을 확인한 뒤 기록하세요." });
-    if ((body.kind === "CHOSEN") !== current.options.some(item => item.id === body.selectedOptionId)) return send(422, { detail: "선택한 후보를 확인하세요.", violations: ["CHOSEN resolution에만 Decision의 selectedOptionId를 지정합니다."] });
+    if (body.kind === "CHOSEN" ? !current.options.some(item => item.id === body.selectedOptionId) : body.selectedOptionId != null) return send(422, { detail: "선택한 후보를 확인하세요.", violations: ["CHOSEN resolution에만 Decision의 selectedOptionId를 지정합니다."] });
     // 날짜 표시 검증은 요청의 createdAt으로 기록 시각을 고정할 수 있다. 화면은 createdAt을 보내지 않는다.
     const resolution = { id: randomUUID(), ...body, purchaseStatus: "UNRECORDED", editMode: current.editMode, previousResolutionId: current.revisionBaseId, createdAt: body.createdAt ?? new Date().toISOString() };
     resolution.comparisonSnapshot = structuredClone({ schemaVersion: "comparison-v2", capturedAt: resolution.createdAt, title: current.title, context: current.context, options: current.options, criteria: current.criteria, values: current.values, productFacts: current.productFacts, comparison: current.comparison });
@@ -471,7 +471,9 @@ const server = http.createServer(async (request, response) => {
     // 실제 API(ReminderService.updateReminder): 결정의 알림이 아니면 404, SKIP은 SKIPPED. RESCHEDULE은 화면이 쓰지 않아 mock이 지원하지 않는다.
     const reminder = current.guidance?.reminders?.find(item => item.id === reminderMatch[1]);
     if (!reminder) return send(404, { detail: "Reminder를 찾을 수 없습니다." });
-    if (String(body.action).toUpperCase() !== "SKIP") return send(400, { detail: "Unsupported in mock" });
+    const action = String(body.action).toUpperCase();
+    if (action === "RESCHEDULE" && body.dueAt != null) return send(400, { detail: "Unsupported in mock" });
+    if (action !== "SKIP") return send(422, { detail: "Decision is not ready", violations: ["action은 SKIP 또는 dueAt이 있는 RESCHEDULE이어야 합니다."] });
     reminder.status = "SKIPPED";
     return send(204);
   }

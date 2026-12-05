@@ -43,7 +43,7 @@ class SpecificationRefreshWorkersTest {
     private static final Instant ORIGINAL = Instant.parse("2026-01-01T00:00:00Z");
     private static final List<CatalogImporter.Entry> MANIFEST = manifest();
 
-    /** 원본 manifest에 사양이 있지만 Java worker가 없는 제품. Sony는 문서상 개발 Node helper가 점검하고, T13 ANC는 비활성이다. */
+    /** 원본 manifest에 있지만 Java 사양 worker가 없는 제품. WF-C710N은 문서상 개발 Node helper가 점검하고, T13 ANC는 비활성이며, Float Run은 등록 사양 없이 비활성이다. */
     private static final Set<String> WITHOUT_WORKER = Set.of("sony-wf-c710n-glass-blue", "qcy-t13-anc", "sony-float-run");
 
     record Break(String from, String to, Set<String> stillReviewed) {}
