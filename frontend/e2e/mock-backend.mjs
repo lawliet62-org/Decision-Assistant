@@ -1,18 +1,71 @@
 import http from "node:http";
 import { randomUUID } from "node:crypto";
+import { readFileSync } from "node:fs";
 import { comparisonFixture, recalculate } from "./comparison-fixture.mjs";
 
+// API 계약(docs/api/openapi.json)에 맞춰 요청을 검증하고 응답을 실제 API 형태로 보낸다.
+// 실제 API(Jackson)는 schema에 없는 속성을 보내지 않고, 값이 없는 선택 속성을 생략하지 않고 null로 보낸다.
+// 계약과 다른 mock 응답은 500으로 드러내 mock 때문에만 통과하는 spec을 막는다.
+const openapi = JSON.parse(readFileSync(new URL("../../docs/api/openapi.json", import.meta.url), "utf8"));
+const operations = Object.entries(openapi.paths).flatMap(([path, methods]) => Object.entries(methods).map(([method, operation]) => ({
+  method: method.toUpperCase(), operation, templated: path.includes("{"),
+  pattern: new RegExp(`^${path.replace(/\{[^}]+\}/g, "[^/]+")}$`),
+}))).sort((a, b) => Number(a.templated) - Number(b.templated));
+const findOperation = (method, pathname) => operations.find(item => item.method === method && item.pattern.test(pathname))?.operation;
+const jsonSchema = content => content?.["application/json"]?.schema ?? content?.["*/*"]?.schema;
+const resolve = schema => schema?.$ref ? resolve(openapi.components.schemas[schema.$ref.split("/").at(-1)]) : schema ?? {};
+const typesOf = schema => [schema.type].flat().filter(Boolean);
+const nullable = schema => typesOf(schema).includes("null") || Boolean(schema.anyOf?.some(item => item.type === "null"));
+const uuidPattern = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+// request는 받은 값을 검증만 하고(정의되지 않은 속성은 실제 API처럼 무시), response는 계약 형태로 바꾼 값을 돌려준다.
+function conform(rawSchema, value, at, problems, request) {
+  const schema = resolve(rawSchema);
+  if (value != null && schema.anyOf) return conform(schema.anyOf.find(item => item.type !== "null"), value, at, problems, request);
+  if (value == null) {
+    // 요청의 null·생략은 required(@NotNull)만 검사한다(Jackson은 선택 속성의 null을 받는다).
+    if (nullable(schema) || request) return request ? value : null;
+    problems.push(`${at}: 값이 없음`);
+    return value;
+  }
+  const expected = typesOf(schema).filter(type => type !== "null");
+  const actual = Array.isArray(value) ? "array" : Number.isInteger(value) ? "integer" : typeof value;
+  if (expected.length && !expected.includes(actual) && !(actual === "integer" && expected.includes("number"))) {
+    problems.push(`${at}: ${expected.join("|")}이어야 하나 ${actual}`);
+    return value;
+  }
+  if (schema.enum && !schema.enum.includes(value)) problems.push(`${at}: 허용되지 않은 값 ${JSON.stringify(value)}`);
+  if (actual === "string" && schema.format === "uuid" && !uuidPattern.test(value)) problems.push(`${at}: uuid가 아님 ${JSON.stringify(value)}`);
+  if (actual === "string" && schema.format === "date-time" && Number.isNaN(Date.parse(value))) problems.push(`${at}: date-time이 아님`);
+  if (request && actual === "string" && schema.maxLength != null && value.length > schema.maxLength) problems.push(`${at}: 최대 ${schema.maxLength}자`);
+  if (request && actual === "array" && schema.maxItems != null && value.length > schema.maxItems) problems.push(`${at}: 최대 ${schema.maxItems}개`);
+  if (request && typeof value === "number" && schema.minimum != null && value < schema.minimum) problems.push(`${at}: ${schema.minimum} 이상`);
+  if (request && typeof value === "number" && schema.maximum != null && value > schema.maximum) problems.push(`${at}: ${schema.maximum} 이하`);
+  if (actual === "array" && schema.uniqueItems && new Set(value).size !== value.length) problems.push(`${at}: 중복 값`);
+  if (actual === "array") return value.map((item, index) => conform(schema.items ?? {}, item, `${at}[${index}]`, problems, request));
+  if (actual !== "object") return value;
+  if (request) for (const key of schema.required ?? []) if (value[key] == null) problems.push(`${at}.${key}: 필수 값`);
+  if (schema.properties) {
+    const entries = Object.entries(schema.properties).map(([key, property]) => [key, conform(property, value[key], `${at}.${key}`, problems, request)]);
+    return request ? value : Object.fromEntries(entries);
+  }
+  if (schema.additionalProperties && typeof schema.additionalProperties === "object") {
+    return Object.fromEntries(Object.entries(value).map(([key, item]) => [key, conform(schema.additionalProperties, item, `${at}.${key}`, problems, request)]));
+  }
+  return value;
+}
+
 const decisionId = "11111111-1111-1111-1111-111111111111";
-const numeric = (id, label, factName, values, unit) => ({ id, label, factName,
-  choices: values.map(value => ({ id: String(value), label: `${value === 1000 ? "1TB" : value + unit} 이상` })) });
-const support = (id, label, factName) => ({ id, label, factName, choices: [{ id: "required", label: "지원 필수" }] });
+// 실제 템플릿(MinimumRequirements.java)과 같은 rule·minimum·width·height를 보낸다.
+const numeric = (id, label, factName, values, unit) => ({ id, label, factName, rule: unit === "Hz" ? "REFRESH_RATE" : "CAPACITY",
+  choices: values.map(value => ({ id: String(value), label: `${value === 1000 ? "1TB" : value + unit} 이상`, minimum: value, width: 0, height: 0 })) });
+const support = (id, label, factName) => ({ id, label, factName, rule: "SUPPORT", choices: [{ id: "required", label: "지원 필수", minimum: 0, width: 0, height: 0 }] });
 const storage = numeric("storage", "저장 공간", "저장공간", [128, 256, 512], "GB");
 const refresh = numeric("refreshRate", "화면 주사율", "주사율", [60, 90, 120], "Hz");
 const minimumTemplates = {
   LAPTOP: [numeric("memory", "메모리", "메모리", [8, 16, 32], "GB"), numeric("storage", "저장 공간", "저장공간", [256, 512, 1000], "GB")],
   PHONE: [storage, refresh],
   TABLET: [storage, refresh, support("pen", "전용 펜 지원", "펜 지원")],
-  MONITOR: [{ id: "resolution", label: "해상도", factName: "해상도", choices: [{ id: "fhd", label: "FHD 이상" }, { id: "qhd", label: "QHD 이상" }, { id: "uhd", label: "4K UHD 이상" }] }, numeric("refreshRate", "화면 주사율", "주사율", [60, 120, 144, 165], "Hz")],
+  MONITOR: [{ id: "resolution", label: "해상도", factName: "해상도", rule: "RESOLUTION", choices: [["fhd", "FHD 이상", 1920, 1080], ["qhd", "QHD 이상", 2560, 1440], ["uhd", "4K UHD 이상", 3840, 2160]].map(([id, label, width, height]) => ({ id, label, minimum: 0, width, height })) }, numeric("refreshRate", "화면 주사율", "주사율", [60, 120, 144, 165], "Hz")],
   EARBUDS: [support("anc", "ANC 지원", "ANC 지원")],
 };
 const templates = [
@@ -37,7 +90,14 @@ const questions = [
   impact: "비교 참고 정보입니다.", options: kind === "SINGLE_CHOICE" ? criteria.map(item => item.name) : [], status: "OPEN" }));
 let current;
 let listFixture;
+const retentionItem = d => ({ ...d, personalizationEnabled: d.personalizationEnabled ?? true, recoverable: !!d.deletedAt,
+  recoverableUntil: d.deletedAt ? new Date(Date.parse(d.deletedAt) + 30 * 86400000).toISOString() : null });
 let discoveryHistoryCandidates = [];
+// 성향 기억(PreferenceService)과 계정의 회고 이메일 설정(ReminderService). spec은 /__test/preferences로 초기 상태를 넣는다.
+// 정렬용 updatedAt은 PreferenceResponse에 없으므로 응답 정규화(conform)가 제거한다.
+let preferences = [];
+let emailEnabled = false;
+const sortedPreferences = () => [...preferences].sort((a, b) => b.updatedAt.localeCompare(a.updatedAt));
 let pendingCandidates;
 const option = (source) => ({ id: randomUUID(), name: source.name || "후보 · example.com", sourceUrl: source.url });
 function create(body) {
@@ -45,8 +105,8 @@ function create(body) {
     templateVersion: "earbuds-v1", status: "DRAFT", context: { intendedUse: body.intentText, currency: "KRW" },
     options: (body.selectedSources || body.sourceUrls.map(url => ({ url }))).map(option),
     criteria, values: [], constraints: [
-      { id: "budget", name: "최대 예산", kind: "NUMERIC_MAX", criterionId: criteria[0].id, unit: "KRW", active: false },
-      { id: "compatibility", name: "필수 호환성", kind: "MANUAL", active: false },
+      { id: "44444444-4444-4444-4444-444444444440", name: "최대 예산", kind: "NUMERIC_MAX", criterionId: criteria[0].id, unit: "KRW", active: false },
+      { id: "44444444-4444-4444-4444-444444444441", name: "필수 호환성", kind: "MANUAL", active: false },
     ], constraintResults: [], resolutions: [], outcomes: [],
     guidance: { intentText: body.intentText, aiConsent: false, webConsent: Boolean(body.webConsent),
       processingStatus: body.intentText.includes("slow") ? "IMPORTING" : "NEEDS_INPUT", readiness: "PROVISIONAL",
@@ -94,10 +154,53 @@ function createDiscovery(body) {
   return result;
 }
 const server = http.createServer(async (request, response) => {
-  const send = (status, body, headers = {}) => { response.writeHead(status, { "content-type": "application/json", ...headers }); response.end(JSON.stringify(body)); };
+  const url = new URL(request.url, "http://localhost");
+  const operation = findOperation(request.method, url.pathname);
+  const label = `${request.method} ${url.pathname}`;
+  const write = (status, body, headers) => { response.writeHead(status, { "content-type": "application/json", ...headers }); response.end(JSON.stringify(body)); };
+  const send = (status, body, headers = {}) => {
+    if (status >= 400) return write(status, { type: "about:blank", title: http.STATUS_CODES[status], status, instance: url.pathname, ...body }, headers);
+    if (!operation) return write(status, body, headers);
+    const declared = operation.responses?.[String(status)];
+    const problems = declared ? [] : [`${label}: 계약에 없는 응답 status ${status}`];
+    const schema = jsonSchema(declared?.content);
+    const conformed = schema ? conform(schema, body, "response", problems, false) : body;
+    if (problems.length) {
+      console.error(`[mock-backend] ${label} 응답이 API 계약과 다릅니다\n  ${problems.join("\n  ")}`);
+      return write(500, { type: "about:blank", title: "Mock contract violation", status: 500, detail: `mock 응답이 API 계약과 다릅니다: ${problems.join("; ")}` });
+    }
+    return write(status, conformed, headers);
+  };
+  // 실제 API처럼 browser의 변경 요청은 XSRF-TOKEN cookie와 같은 X-XSRF-TOKEN header가 있어야 한다(403).
+  // cookie 없이 spec이 직접 보내는 준비 요청(APIRequestContext)은 검사하지 않는다.
+  const csrfCookie = /(?:^|;\s*)XSRF-TOKEN=([^;]*)/.exec(request.headers.cookie ?? "")?.[1];
+  if (operation && !["GET", "HEAD"].includes(request.method) && csrfCookie !== undefined && request.headers["x-xsrf-token"] !== decodeURIComponent(csrfCookie)) {
+    return send(403, { detail: "CSRF token이 없거나 일치하지 않습니다." });
+  }
+  // 실제 API(SecurityConfiguration)는 /api의 모든 비로그인 요청에 401을 보낸다. 비로그인 상태는 브라우저 컨텍스트에 넣은
+  // test 전용 cookie로만 재현해 다른 spec의 기본 로그인 상태에 영향을 주지 않는다.
+  if (url.pathname.startsWith("/api/") && /(?:^|;\s*)mock-auth=anonymous(?:;|$)/.test(request.headers.cookie ?? "")) return send(401, {});
   let body = {};
   if (request.method !== "GET") { let raw = ""; for await (const chunk of request) raw += chunk; body = raw ? JSON.parse(raw) : {}; }
-  const url = new URL(request.url, "http://localhost");
+  const requestSchema = jsonSchema(operation?.requestBody?.content);
+  if (operation) {
+    const problems = [];
+    // query parameter는 Spring처럼 쉼표 구분과 반복을 모두 배열로 받고, 정수·enum·범위를 검증한다.
+    for (const parameter of (operation.parameters ?? []).filter(item => item.in === "query")) {
+      const raw = url.searchParams.getAll(parameter.name);
+      const schema = resolve(parameter.schema);
+      if (!raw.length) { if (parameter.required) problems.push(`query.${parameter.name}: 필수 값`); continue; }
+      const itemSchema = schema.type === "array" ? resolve(schema.items) : schema;
+      const values = (schema.type === "array" ? raw.flatMap(value => value.split(",")) : raw.slice(0, 1))
+        .map(value => itemSchema.type === "integer" ? (/^-?\d+$/.test(value) ? Number(value) : value) : value);
+      conform(schema.type === "array" ? schema : itemSchema, schema.type === "array" ? values : values[0], `query.${parameter.name}`, problems, true);
+    }
+    if (requestSchema) conform(requestSchema, body, "request", problems, true);
+    if (problems.length) {
+      console.error(`[mock-backend] ${label} 요청이 API 계약과 다릅니다\n  ${problems.join("\n  ")}`);
+      return send(400, { detail: "요청 형식이 올바르지 않습니다.", violations: problems });
+    }
+  }
   if (request.method === "POST" && url.pathname === "/__test/decision-list") {
     listFixture = Array.from({ length: body.empty ? 0 : 15 }, (_, i) => ({
       id: `99999999-9999-9999-9999-${String(i).padStart(12, "0")}`, version: 0,
@@ -112,6 +215,39 @@ const server = http.createServer(async (request, response) => {
       createdAt: new Date(Date.UTC(2025, 0, i + 1)).toISOString(), updatedAt: new Date(Date.UTC(2025, 1, i + 1)).toISOString(),
     });
     return send(200, { ok: true });
+  }
+  // API로는 만들 수 없는 이전 형식 상태(예: 고정본의 null 목록)를 현재 결정에 직접 넣는다(test 전용).
+  // 이 경로의 응답은 넣은 상태 그대로이고, 이후 API 응답은 계약 형태로 정규화된다.
+  if (request.method === "POST" && url.pathname === "/__test/decision-state") {
+    if (!current) return send(404, { detail: "Not found" });
+    Object.assign(current, body);
+    return write(200, current);
+  }
+  if (request.method === "POST" && url.pathname === "/__test/preferences") {
+    let tick = 0;
+    preferences = (body.items ?? []).map(item => ({ templateKey: "EARBUDS", strength: 2, status: "PROPOSED", confidence: "LOW", sourceDecisionId: null, ...item,
+      updatedAt: new Date(Date.UTC(2026, 0, 1, 0, 0, tick++)).toISOString() }));
+    emailEnabled = Boolean(body.emailEnabled);
+    return send(200, { ok: true });
+  }
+  if (url.pathname === "/api/v1/preferences" && request.method === "GET") return send(200, sortedPreferences());
+  const preferenceMatch = /^\/api\/v1\/preferences\/([^/]+)$/.exec(url.pathname);
+  if (preferenceMatch) {
+    const item = preferences.find(candidate => candidate.id === preferenceMatch[1]);
+    if (!item) return send(404, { detail: "성향 기억을 찾을 수 없습니다." });
+    if (request.method === "DELETE") { preferences = preferences.filter(candidate => candidate !== item); return send(204); }
+    // 실제 API처럼 action은 대소문자를 구분하지 않고, EDIT는 statement·strength가 필요하며 CONFIRMED가 된다. 그 밖은 422다.
+    const action = String(body.action).toUpperCase();
+    if (action === "EDIT" && (!body.statement?.trim() || body.strength == null)) return send(422, { detail: "Decision is not ready", violations: ["EDIT에는 statement와 strength가 필요합니다."] });
+    if (!["CONFIRM", "DISMISS", "EDIT"].includes(action)) return send(422, { detail: "Decision is not ready", violations: ["action은 CONFIRM, DISMISS 또는 EDIT여야 합니다."] });
+    if (action === "EDIT") Object.assign(item, { statement: body.statement.trim(), strength: body.strength });
+    item.status = action === "DISMISS" ? "DISMISSED" : "CONFIRMED";
+    item.updatedAt = new Date(Math.max(Date.now(), ...preferences.map(candidate => Date.parse(candidate.updatedAt) + 1))).toISOString();
+    return send(200, item);
+  }
+  if (url.pathname === "/api/v1/notification-preferences") {
+    if (request.method === "PATCH") emailEnabled = Boolean(body.emailEnabled);
+    return send(200, { emailEnabled });
   }
   if (request.method === "GET" && url.pathname === "/api/v1/decisions/counts") {
     const rows = (listFixture ?? (current ? [current] : [])).filter(d => !d.deletedAt && !d.archivedAt);
@@ -137,7 +273,7 @@ const server = http.createServer(async (request, response) => {
     const view = url.searchParams.get("view");
     const rows = (listFixture ?? []).filter(d => view === "TRASH" ? d.deletedAt : !d.deletedAt && (view === "ARCHIVE" ? d.archivedAt : !d.archivedAt));
     const page = Number(url.searchParams.get("page") ?? 0);
-    return send(200, { items: rows.slice(page * 10, page * 10 + 10).map(d => ({ ...d, personalizationEnabled: d.personalizationEnabled ?? true, recoverable: !!d.deletedAt, recoverableUntil: d.deletedAt ? new Date(Date.parse(d.deletedAt) + 30 * 86400000).toISOString() : null })), page, hasNext: rows.length > page * 10 + 10 });
+    return send(200, { items: rows.slice(page * 10, page * 10 + 10).map(retentionItem), page, hasNext: rows.length > page * 10 + 10 });
   }
   // 결정 상세 화면의 개인화 활용 변경. 응답은 실제 API처럼 RetentionItem 형태다.
   if (request.method === "PATCH" && current && !listFixture && url.pathname === `/api/v1/decisions/${decisionId}/retention`) {
@@ -148,15 +284,19 @@ const server = http.createServer(async (request, response) => {
   }
   if (request.method === "PATCH" && url.pathname.endsWith("/retention")) {
     const row = listFixture?.find(d => url.pathname === `/api/v1/decisions/${d.id}/retention`);
-    if (!row) return send(404, {});
-    if (row.version !== body.expectedVersion) return send(409, {});
+    if (!row) return send(404, { detail: "결정을 찾을 수 없습니다." });
+    if (row.version !== body.expectedVersion) return send(409, { detail: "결정이 변경되었습니다. 목록을 새로고침하세요." });
+    // 실제 API(DecisionRetentionService)처럼 복구는 휴지통의 결정만, 다른 변경은 휴지통 밖의 결정만, 보관은 완료 phase(CHOSEN·DEFERRED·ABANDONED)만 허용한다.
+    if (body.action === "RESTORE" && !row.deletedAt) return send(409, { detail: "복구 가능한 기간이 아닙니다." });
+    if (body.action !== "RESTORE" && row.deletedAt) return send(404, { detail: "휴지통의 결정은 먼저 복구해야 합니다." });
+    if (body.action === "ARCHIVE" && !["CHOSEN", "DEFERRED", "ABANDONED"].includes(row.status)) return send(422, { detail: "Decision is not ready", violations: ["종료된 결정만 보관할 수 있습니다."] });
     if (body.action === "ARCHIVE") row.archivedAt = new Date().toISOString();
     if (body.action === "UNARCHIVE") row.archivedAt = null;
     if (body.action === "RESTORE") row.deletedAt = null;
     if (body.action === "PERSONALIZATION_ON") row.personalizationEnabled = true;
     if (body.action === "PERSONALIZATION_OFF") row.personalizationEnabled = false;
     row.version++;
-    return send(200, row);
+    return send(200, retentionItem(row));
   }
   const listRow = listFixture?.find(d => !d.deletedAt && url.pathname === `/api/v1/decisions/${d.id}`);
   if (listRow && request.method === "GET") return send(200, { ...create({ intentText: listRow.title, templateKey: listRow.templateKey, selectedSources: [] }), ...listRow });
@@ -167,12 +307,10 @@ const server = http.createServer(async (request, response) => {
     listRow.version++;
     return send(204);
   }
-  // 비로그인 상태는 브라우저 컨텍스트에 넣은 test 전용 cookie로만 재현한다. 다른 spec의 기본 로그인 상태에 영향을 주지 않는다.
-  if (request.url === "/api/v1/me" && /(?:^|;\s*)mock-auth=anonymous(?:;|$)/.test(request.headers.cookie ?? "")) return send(401, {});
   if (request.url === "/api/v1/me") return send(200, { id: "aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa", email: "user@example.com" }, { "set-cookie": "XSRF-TOKEN=test-token; Path=/; SameSite=Lax" });
   if (request.url === "/api/v1/intake-templates") return send(200, templates);
   if (request.url === "/api/v1/product-lookups/capabilities") return send(200, {
-    searchEnabled: true, searchProvider: "Serper", searchNotice: "입력한 제품명을 Serper로 전송하는 데 동의합니다.",
+    catalogEnabled: false, searchEnabled: true, searchProvider: "Serper", searchNotice: "입력한 제품명을 Serper로 전송하는 데 동의합니다.",
     importEnabled: true, importProvider: "Firecrawl", importNotice: "선택한 공개 URL을 Firecrawl로 보내 정보를 가져오는 데 동의합니다.",
     discoveryPolicy: { version: "official-kr-v2", scope: "KOREAN_OFFICIAL_STORES", priceBasis: "OBSERVED_KRW_PRICE" },
   });
@@ -190,6 +328,7 @@ const server = http.createServer(async (request, response) => {
     current = body.discovery ? createDiscovery(body) : create(body);
     if (body.title === "조건 비교 브라우저 검증 (가상제품)") comparisonFixture(current);
     else if (body.title === "예산 없는 조건 비교 (가상제품)") comparisonFixture(current, null);
+    else if (body.title === "같은 가격 조건 비교 (가상제품)") comparisonFixture(current, 100000, [70000, 70000, 40000]);
     // 생성 시 지정한 제목은 실제 API처럼 앞뒤 U+0020 이하 문자를 제거하고, 비면 자동 제목을 둔다. 위 고정 사례 제목은 기존 화면 기대값을 위해 반영하지 않는다.
     else if (typeof body.title === "string" && body.title.replace(/^[\x00-\x20]+|[\x00-\x20]+$/g, "").trim()) current.title = body.title.replace(/^[\x00-\x20]+|[\x00-\x20]+$/g, "");
     discoveryHistoryCandidates = current.guidance.candidateSuggestions; pendingCandidates = undefined;
@@ -238,6 +377,7 @@ const server = http.createServer(async (request, response) => {
     current.version++; return send(200, current);
   }
   if (request.method === "POST" && request.url.endsWith("/discovery/retry")) {
+    if (body.expectedVersion !== current.discovery?.version) return send(409, { detail: "추천 상태가 변경되었습니다. 다시 불러오세요." });
     current.discovery = { ...current.discovery, version: current.discovery.version + 1, status: "PENDING", error: null };
     return send(200, current);
   }
@@ -265,19 +405,28 @@ const server = http.createServer(async (request, response) => {
   }
   if (request.method === "PUT" && request.url.endsWith("/draft")) {
     if (body.expectedVersion !== current.version) return send(409, { detail: "최신 내용을 다시 불러오세요." });
-    Object.assign(current, body, { version: current.version + 1 });
+    if (current.status !== "DRAFT") return send(409, { detail: "선택 또는 포기된 Decision은 draft를 수정할 수 없습니다." });
+    // 실제 API처럼 UpdateDraftRequest의 속성만 반영한다. 다른 응답 속성의 상태 주입은 /__test/decision-state를 쓴다.
+    for (const key of ["title", "context", "options", "criteria", "values", "constraints", "constraintResults"]) current[key] = body[key];
+    current.version++;
     if (current.guidance) current.guidance.readiness = current.values.length === current.options.length * criteria.length ? "VERIFIED_READY" : "PROVISIONAL";
     return send(200, current);
   }
+  if (request.method === "POST" && request.url.endsWith("/evaluations") && body.expectedVersion !== current.version) return send(409, { detail: "Decision version이 변경되었습니다." });
   if (request.method === "POST" && request.url.endsWith("/evaluations")) return send(201, {
     id: randomUUID(), decisionId, decisionVersion: current.version, inputHash: "test-hash", llmStatus: "NOT_REQUESTED",
     algorithmResult: { recommendedOptionId: current.options[0].id, options: current.options.map(item => ({
-      optionId: item.id, optionName: item.name, score: 80, feasible: true, contributions: [], failedConstraints: [],
+      optionId: item.id, optionName: item.name, score: 80, feasible: true, usesEstimatedValues: false, contributions: [], failedConstraints: [],
     })) },
   });
   if (request.method === "POST" && request.url.endsWith("/resolutions")) {
+    // 실제 API(DecisionService.resolve)처럼 진행 중 draft만 완료하고, 보낸 version과 정정·재검토 중 version 누락을 409로 거절한다.
+    if (current.status !== "DRAFT") return send(409, { detail: "선택 또는 포기된 Decision은 수정할 수 없습니다." });
+    if (current.editMode && body.expectedVersion == null) return send(409, { detail: "기록 수정·재검토는 최신 version으로 완료하세요." });
+    if (body.expectedVersion != null && body.expectedVersion !== current.version) return send(409, { detail: "비교가 변경되었습니다. 최신 내용을 확인한 뒤 기록하세요." });
+    if (body.kind === "CHOSEN" ? !current.options.some(item => item.id === body.selectedOptionId) : body.selectedOptionId != null) return send(422, { detail: "선택한 후보를 확인하세요.", violations: ["CHOSEN resolution에만 Decision의 selectedOptionId를 지정합니다."] });
     // 날짜 표시 검증은 요청의 createdAt으로 기록 시각을 고정할 수 있다. 화면은 createdAt을 보내지 않는다.
-    const resolution = { id: randomUUID(), ...body, editMode: current.editMode, previousResolutionId: current.revisionBaseId, createdAt: body.createdAt ?? new Date().toISOString() };
+    const resolution = { id: randomUUID(), ...body, purchaseStatus: "UNRECORDED", editMode: current.editMode, previousResolutionId: current.revisionBaseId, createdAt: body.createdAt ?? new Date().toISOString() };
     resolution.comparisonSnapshot = structuredClone({ schemaVersion: "comparison-v2", capturedAt: resolution.createdAt, title: current.title, context: current.context, options: current.options, criteria: current.criteria, values: current.values, productFacts: current.productFacts, comparison: current.comparison });
     if (current.editMode === "CORRECTION") current.resolutions.find(item => item.id === current.revisionBaseId).supersededAt = resolution.createdAt;
     current.status = body.kind; current.resolutions.unshift(resolution); current.version++;
@@ -286,21 +435,47 @@ const server = http.createServer(async (request, response) => {
     return send(201, resolution);
   }
   if (request.method === "POST" && request.url.endsWith("/revisions/cancel")) {
+    if (body.expectedVersion !== current.version || !current.editMode || !current.revisionDraft) return send(409, { detail: "취소할 재검토를 찾을 수 없습니다. 최신 내용을 확인하세요." });
     const version = current.version + 1; current = current.revisionDraft; current.version = version; return send(200,current);
   }
   if (request.method === "PUT" && request.url.endsWith("/purchase")) {
-    current.resolutions.find(r => r.id === body.resolutionId).purchaseStatus = body.status; current.version++; return send(200,current);
+    const resolution = current.resolutions.find(r => r.id === current.currentResolutionId);
+    if (body.expectedVersion !== current.version || current.status !== "CHOSEN" || resolution?.id !== body.resolutionId) return send(409, { detail: "현재 제품 선택과 최신 내용을 확인하세요." });
+    if (resolution.purchaseStatus === "PURCHASED") return send(409, { detail: "구매 완료 기록은 변경할 수 없습니다." });
+    resolution.purchaseStatus = body.status; resolution.purchaseRecordedAt = new Date().toISOString(); current.version++; return send(200,current);
   }
   if (request.method === "POST" && request.url.endsWith("/revisions")) {
     if (body.expectedVersion !== current.version || !["CHOSEN", "DEFERRED", "ABANDONED"].includes(current.status)) return send(409, { detail: "최신 기록을 확인하세요." });
+    if (current.resolutions.find(r => r.id === current.currentResolutionId)?.purchaseStatus === "PURCHASED") return send(409, { detail: "구매한 선택은 재검토할 수 없습니다." });
+    if (body.notPurchased !== true) return send(409, { detail: "아직 구매하지 않았는지 확인하세요." });
     current.revisionDraft = structuredClone(current);
     current.revisionBaseId = current.currentResolutionId;
     current.currentResolutionId = undefined; current.editMode = body.mode; current.status = "DRAFT"; current.version++;
     return send(200, current);
   }
   if (request.method === "POST" && request.url.endsWith("/outcome-check-ins")) {
-    const outcome = { id: randomUUID(), ...body, createdAt: body.createdAt ?? new Date().toISOString() };
-    current.outcomes.unshift(outcome); return send(201, outcome);
+    // 실제 API(DecisionService.addOutcome)처럼 완료한 결정의 현재 기록에만 회고를 연결하고, 보낸 version·기록이 다르면 409다.
+    if (body.expectedVersion != null && body.expectedVersion !== current.version) return send(409, { detail: "결정이 변경되었습니다. 최신 기록을 확인하세요." });
+    if (!["CHOSEN", "DEFERRED", "ABANDONED"].includes(current.status)) return send(409, { detail: "회고는 완료된 결정에만 기록할 수 있습니다." });
+    if (body.resolutionId != null && body.resolutionId !== current.currentResolutionId) return send(409, { detail: "회고 대상 결정이 변경되었습니다. 최신 기록을 확인하세요." });
+    const outcome = { id: randomUUID(), ...body, resolutionId: current.currentResolutionId, createdAt: body.createdAt ?? new Date().toISOString() };
+    current.outcomes.unshift(outcome);
+    // 가장 이른 진행 중 알림(PENDING·SENT)을 회고 완료로 바꾼다.
+    const active = (current.guidance?.reminders ?? []).filter(item => ["PENDING", "SENT"].includes(item.status));
+    const firstDue = active.map(item => item.dueAt).sort()[0];
+    active.filter(item => item.dueAt === firstDue).forEach(item => { item.status = "COMPLETED"; });
+    return send(201, outcome);
+  }
+  const reminderMatch = new RegExp(`^/api/v1/decisions/${decisionId}/reminders/([^/]+)$`).exec(url.pathname);
+  if (request.method === "PATCH" && reminderMatch) {
+    // 실제 API(ReminderService.updateReminder): 결정의 알림이 아니면 404, SKIP은 SKIPPED. RESCHEDULE은 화면이 쓰지 않아 mock이 지원하지 않는다.
+    const reminder = current.guidance?.reminders?.find(item => item.id === reminderMatch[1]);
+    if (!reminder) return send(404, { detail: "Reminder를 찾을 수 없습니다." });
+    const action = String(body.action).toUpperCase();
+    if (action === "RESCHEDULE" && body.dueAt != null) return send(400, { detail: "Unsupported in mock" });
+    if (action !== "SKIP") return send(422, { detail: "Decision is not ready", violations: ["action은 SKIP 또는 dueAt이 있는 RESCHEDULE이어야 합니다."] });
+    reminder.status = "SKIPPED";
+    return send(204);
   }
   return send(404, { detail: "Not found" });
 });

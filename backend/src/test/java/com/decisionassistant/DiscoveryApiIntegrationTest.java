@@ -691,6 +691,100 @@ class DiscoveryApiIntegrationTest {
                 .content(titled("\"" + "가".repeat(201) + "\""))).andExpect(status().isBadRequest());
     }
 
+    @Test void maximumBudgetBecomesContextAndBudgetConstraintAndCompletedDecisionCannotRestartDiscovery() throws Exception {
+        var id = create();
+        var created = mapper.readTree(mvc.perform(get("/api/v1/decisions/" + id).with(owner)).andReturn().getResponse().getContentAsString());
+        worker.processNext();
+        assertThat(created.path("context").path("budget").decimalValue()).isEqualByComparingTo("200000");
+        assertThat(created.path("context").path("currency").asText()).isEqualTo("KRW");
+        var budget = new ArrayList<tools.jackson.databind.JsonNode>();
+        created.path("constraints").forEach(item -> { if (item.path("name").asText().equals("최대 예산")) budget.add(item); });
+        assertThat(budget).singleElement().satisfies(item -> {
+            assertThat(item.path("threshold").decimalValue()).isEqualByComparingTo("200000");
+            assertThat(item.path("unit").asText()).isEqualTo("KRW");
+            assertThat(item.path("active").asBoolean()).isTrue();
+        });
+        var run = runs.findById(UUID.fromString(id)).orElseThrow();
+        assertThat(run.status()).isNotEqualTo(ProductDiscovery.Status.PENDING);
+        mvc.perform(post("/api/v1/decisions/" + id + "/resolutions").with(owner).with(csrf()).contentType(MediaType.APPLICATION_JSON)
+                .content("{\"kind\":\"ABANDONED\",\"rationale\":\"보류\",\"expectedVersion\":" + created.path("version").asLong() + "}"))
+                .andExpect(status().isCreated());
+        for (var action : List.of("retry", "refresh")) {
+            mvc.perform(post("/api/v1/decisions/" + id + "/discovery/" + action).with(owner).with(csrf()).contentType(MediaType.APPLICATION_JSON)
+                    .content("{\"expectedVersion\":" + run.version() + "}"))
+                    .andExpect(status().isConflict()).andExpect(jsonPath("$.detail").value("선택 또는 포기된 Decision은 수정할 수 없습니다."));
+        }
+        var after = runs.findById(UUID.fromString(id)).orElseThrow();
+        assertThat(after.version()).isEqualTo(run.version());
+        assertThat(after.status()).isEqualTo(run.status());
+    }
+
+    @Test void discoveryRetryAndRefreshNeedAnExistingRecommendationRequest() throws Exception {
+        var id = mapper.readTree(mvc.perform(post("/api/v1/decisions").with(owner).with(csrf()).contentType(MediaType.APPLICATION_JSON)
+                .content("{\"templateKey\":\"EARBUDS\",\"intentText\":\"직접 고른 후보\",\"webConsent\":false,\"sourceUrls\":[\"https://example.com/a\"]}"))
+                .andExpect(status().isCreated()).andReturn().getResponse().getContentAsString()).path("id").asText();
+        for (var action : List.of("retry", "refresh")) {
+            mvc.perform(post("/api/v1/decisions/" + id + "/discovery/" + action).with(owner).with(csrf()).contentType(MediaType.APPLICATION_JSON)
+                    .content("{\"expectedVersion\":0}")).andExpect(status().isNotFound());
+        }
+        assertThat(runs.findById(UUID.fromString(id))).isEmpty();
+        verifyNoInteractions(search, web, discoverer);
+    }
+
+    @Test void consentedSourcesQueueCollectionAndRetryResetsOnlyTheOwnersEvidence() throws Exception {
+        var consented = guidedWithSources(true);
+        var id = consented.path("id").asText();
+        assertThat(consented.path("guidance").path("processingStatus").asText()).isEqualTo("IMPORTING");
+        assertThat(consented.path("guidance").path("evidence")).hasSize(1);
+        var added = mapper.readTree(mvc.perform(post("/api/v1/decisions/" + id + "/sources").with(owner).with(csrf())
+                .contentType(MediaType.APPLICATION_JSON).content("{\"url\":\"https://example.com/b\"}"))
+                .andExpect(status().isCreated()).andReturn().getResponse().getContentAsString());
+        assertThat(added.path("options")).hasSize(2);
+        assertThat(jdbc.queryForList("select url from evidence_imports where decision_id = ? order by url", String.class, UUID.fromString(id)))
+                .containsExactly("https://example.com/a", "https://example.com/b");
+
+        // 수집 동의가 없으면 후보만 추가하고 수집 대기열은 만들지 않는다.
+        var plain = guidedWithSources(false);
+        var plainId = plain.path("id").asText();
+        var plainAdded = mapper.readTree(mvc.perform(post("/api/v1/decisions/" + plainId + "/sources").with(owner).with(csrf())
+                .contentType(MediaType.APPLICATION_JSON).content("{\"url\":\"https://example.com/b\"}"))
+                .andExpect(status().isCreated()).andReturn().getResponse().getContentAsString());
+        assertThat(plainAdded.path("options")).hasSize(2);
+        assertThat(plainAdded.path("guidance").path("processingStatus").asText()).isEqualTo(plain.path("guidance").path("processingStatus").asText());
+        assertThat(jdbc.queryForObject("select count(*) from evidence_imports where decision_id = ?", Integer.class, UUID.fromString(plainId))).isZero();
+
+        var evidence = UUID.fromString(consented.path("guidance").path("evidence").get(0).path("id").asText());
+        jdbc.update("update evidence_imports set status = 'FAILED', error = '수집 실패', attempt_count = 2 where id = ?", evidence);
+        jdbc.update("update decisions set processing_status = 'NEEDS_INPUT' where id = ?", UUID.fromString(id));
+        var retry = "/api/v1/decisions/" + id + "/evidence/";
+        mvc.perform(post(retry + UUID.randomUUID() + "/retry").with(owner).with(csrf())).andExpect(status().isNotFound());
+        mvc.perform(post(retry + evidence + "/retry").with(user()).with(csrf())).andExpect(status().isNotFound());
+        mvc.perform(post(retry + evidence + "/retry").with(owner)).andExpect(status().isForbidden());
+        // 다른 결정의 수집 기록은 이 결정 경로로 재시도할 수 없다.
+        var foreign = guidedWithSources(true);
+        var foreignEvidence = foreign.path("guidance").path("evidence").get(0).path("id").asText();
+        jdbc.update("update evidence_imports set status = 'FAILED' where id = ?", UUID.fromString(foreignEvidence));
+        mvc.perform(post(retry + foreignEvidence + "/retry").with(owner).with(csrf())).andExpect(status().isNotFound());
+        assertThat(jdbc.queryForObject("select status from evidence_imports where id = ?", String.class, UUID.fromString(foreignEvidence))).isEqualTo("FAILED");
+        var row = jdbc.queryForMap("select status, error, attempt_count from evidence_imports where id = ?", evidence);
+        assertThat(row).containsEntry("status", "FAILED").containsEntry("attempt_count", 2);
+
+        mvc.perform(post(retry + evidence + "/retry").with(owner).with(csrf())).andExpect(status().isOk())
+                .andExpect(jsonPath("$.guidance.processingStatus").value("IMPORTING"));
+        row = jdbc.queryForMap("select status, error, attempt_count from evidence_imports where id = ?", evidence);
+        assertThat(row.get("status")).isEqualTo("PENDING");
+        assertThat(row.get("error")).isNull();
+        assertThat(row.get("attempt_count")).isEqualTo(0);
+        verifyNoInteractions(web);
+    }
+
+    private tools.jackson.databind.JsonNode guidedWithSources(boolean webConsent) throws Exception {
+        return mapper.readTree(mvc.perform(post("/api/v1/decisions").with(owner).with(csrf()).contentType(MediaType.APPLICATION_JSON)
+                .content("{\"templateKey\":\"EARBUDS\",\"intentText\":\"직접 고른 후보\",\"webConsent\":" + webConsent
+                        + ",\"sourceUrls\":[\"https://example.com/a\"]}"))
+                .andExpect(status().isCreated()).andReturn().getResponse().getContentAsString());
+    }
+
     private String titled(String title) {
         return BODY.replace("{\"templateKey\":\"EARBUDS\"", "{\"title\":" + title + ",\"templateKey\":\"EARBUDS\"");
     }

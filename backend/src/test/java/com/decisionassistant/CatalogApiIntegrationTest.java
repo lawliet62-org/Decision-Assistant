@@ -4,6 +4,8 @@ import com.decisionassistant.guidance.*;
 import com.decisionassistant.identity.*;
 import com.decisionassistant.lookup.SerperSearchProvider;
 import org.junit.jupiter.api.*;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.testcontainers.service.connection.ServiceConnection;
@@ -47,6 +49,7 @@ class CatalogApiIntegrationTest {
     @Autowired CatalogRefreshWorker worker;
     @Autowired JdbcTemplate jdbc;
     @Autowired CatalogProperties catalogProperties;
+    @Autowired CatalogImporter importer;
     @Autowired org.springframework.transaction.PlatformTransactionManager transactionManager;
     @MockitoBean QcySpecificationSource specificationSource;
     @MockitoBean AppleSpecificationSource appleSpecificationSource;
@@ -218,7 +221,125 @@ class CatalogApiIntegrationTest {
         var id = create();
         mvc.perform(get("/api/v1/decisions/" + id).with(owner))
                 .andExpect(jsonPath("$.guidance.candidateSuggestions[0].recommendationGroup").value("UNKNOWN"))
+                .andExpect(jsonPath("$.guidance.candidateSuggestions[0].priceStatus").value("EXPIRED"))
                 .andExpect(jsonPath("$.guidance.candidateSuggestions[0].reason").value(org.hamcrest.Matchers.containsString("예산 충족 여부를 판정하지 않았습니다")));
+    }
+    private CatalogProduct catalogItem(int n, int price, String anc, boolean active) {
+        var p = new CatalogProduct("item-" + n); var now = Instant.now(); var url = url(100 + n);
+        p.register(1, "Item " + n, url, "qcy-kr:item " + n, List.of(
+                new CatalogProduct.Fact(new ProductFact("ANC 지원", anc, url, "ANC " + anc, now, "UNREVIEWED"), CatalogProduct.ReviewCycle.HARDWARE),
+                new CatalogProduct.Fact(new ProductFact("호환성", "Android", url, "Android 지원", now, "UNREVIEWED"), CatalogProduct.ReviewCycle.SOFTWARE)),
+                active, "Test", CatalogProduct.BrandStatus.KNOWN);
+        p.observed(new OfficialProduct(p.name(), p.expectedIdentity(), new OfficialOffer(url, "QCY 공식몰", BigDecimal.valueOf(price), "KRW", null, now,
+                "판매가", OfficialStorePolicy.VERSION), "", "판매가 " + price + "원"));
+        return products.saveAndFlush(p);
+    }
+    private List<String> names(String response) {
+        var names = new ArrayList<String>();
+        json.readTree(response).path("guidance").path("candidateSuggestions").forEach(item -> names.add(item.path("name").asText()));
+        return names;
+    }
+    private String refresh(String id) throws Exception {
+        var version = json.readTree(mvc.perform(get("/api/v1/decisions/" + id).with(owner)).andReturn().getResponse().getContentAsString())
+                .path("discovery").path("version").asLong();
+        mvc.perform(post("/api/v1/decisions/" + id + "/discovery/refresh").with(owner).with(csrf())
+                .contentType(MediaType.APPLICATION_JSON).content("{\"expectedVersion\":" + version + "}")).andExpect(status().isOk());
+        return mvc.perform(get("/api/v1/decisions/" + id).with(owner)).andExpect(status().isOk()).andReturn().getResponse().getContentAsString();
+    }
+    @Test void storesAtMostFiveCandidatesPreferringQualifiedProductsAndSkippingInactiveOnes() throws Exception {
+        for (int n = 1; n <= 5; n++) catalogItem(n, 40000 + n, "지원", true);
+        catalogItem(6, 9000, "미지원", true);         // 명확한 미달(BELOW)이지만 가장 저렴하다.
+        catalogItem(7, 10000, "확인 필요", true);     // 근거 부족(UNKNOWN)이지만 저렴하다.
+        catalogItem(8, 60000, "지원", true);          // 예산 초과(BELOW)
+        catalogItem(9, 1000, "지원", false);          // 비활성은 조건을 충족해도 제외한다.
+        var id = create();
+        var response = mvc.perform(get("/api/v1/decisions/" + id).with(owner)).andExpect(status().isOk())
+                .andExpect(jsonPath("$.discovery.status").value("SUCCEEDED"))
+                .andExpect(jsonPath("$.guidance.candidateSuggestions.length()").value(5))
+                .andExpect(jsonPath("$.guidance.candidateSuggestions[*].recommendationGroup").value(org.hamcrest.Matchers.everyItem(org.hamcrest.Matchers.is("RECOMMENDED"))))
+                .andReturn().getResponse().getContentAsString();
+        assertThat(names(response)).containsExactly("Item 1", "Item 2", "Item 3", "Item 4", "Item 5");
+        assertThat(jdbc.queryForObject("select count(*) from candidate_suggestions where decision_id = cast(? as uuid)", Integer.class, id)).isEqualTo(5);
+
+        // 추가 탐색은 이전 후보를 모두 제외하고 남은 활성 제품만 보여 준다.
+        var second = refresh(id);
+        assertThat(names(second)).containsExactlyInAnyOrder("Item 6", "Item 7", "Item 8");
+        assertThat(json.readTree(second).path("discovery").path("displayedGeneration").asInt()).isEqualTo(1);
+        // 남은 제품이 없으면 이전 목록을 유지하고 사유를 구분한다.
+        var third = refresh(id);
+        assertThat(json.readTree(third).path("discovery").path("emptyReason").asText()).isEqualTo("NO_NEW_PRODUCTS");
+        assertThat(json.readTree(third).path("discovery").path("status").asText()).isEqualTo("SUCCEEDED");
+        assertThat(json.readTree(third).path("discovery").path("displayedGeneration").asInt()).isEqualTo(1);
+        assertThat(names(third)).containsExactlyInAnyOrder("Item 6", "Item 7", "Item 8");
+        assertThat(jdbc.queryForObject("select count(*) from candidate_suggestions where decision_id = cast(? as uuid)", Integer.class, id)).isEqualTo(8);
+        assertThat(response + second + third).doesNotContain("Item 9");
+        verifyNoInteractions(search, web, ai);
+    }
+    @Test void emptyCatalogIsReportedSeparatelyFromExhaustedCatalog() throws Exception {
+        catalogItem(1, 20000, "지원", false);
+        var id = create();
+        mvc.perform(get("/api/v1/decisions/" + id).with(owner)).andExpect(status().isOk())
+                .andExpect(jsonPath("$.discovery.status").value("SUCCEEDED"))
+                .andExpect(jsonPath("$.discovery.emptyReason").value("CATALOG_EMPTY"))
+                .andExpect(jsonPath("$.discovery.policyVersion").value("catalog-v1"))
+                .andExpect(jsonPath("$.guidance.candidateSuggestions.length()").value(0));
+        verifyNoInteractions(search, web, ai);
+    }
+    @Test void catalogRequestsRejectAnyExternalTransferConsent() throws Exception {
+        catalogItem(1, 20000, "지원", true);
+        var before = jdbc.queryForObject("select count(*) from decisions", Integer.class);
+        for (var consent : List.of("searchConsent", "collectionConsent", "aiConsent")) {
+            for (var value : List.of("true", "null")) {
+                mvc.perform(post("/api/v1/decisions").with(owner).with(csrf()).contentType(MediaType.APPLICATION_JSON)
+                                .content(BODY.replace("\"" + consent + "\":false", "\"" + consent + "\":" + value)))
+                        .andExpect(status().isBadRequest());
+            }
+        }
+        assertThat(jdbc.queryForObject("select count(*) from decisions", Integer.class)).isEqualTo(before);
+        verifyNoInteractions(search, web, ai);
+    }
+    @Test void verifiedPriceBecomesTheFirstUnreviewedFactAndRejectedPriceIsWithheld() throws Exception {
+        var priced = product(1, Instant.now());
+        var rejected = product(2, Instant.now());
+        rejected.rejected("UNAVAILABLE"); products.saveAndFlush(rejected);
+        var response = json.readTree(mvc.perform(get("/api/v1/decisions/" + create()).with(owner)).andReturn().getResponse().getContentAsString());
+        var candidates = response.path("guidance").path("candidateSuggestions");
+        assertThat(candidates).hasSize(2);
+        var first = candidates.get(0);
+        assertThat(first.path("name").asText()).isEqualTo("Buds 1");
+        assertThat(first.path("priceStatus").asText()).isEqualTo("VERIFIED");
+        var price = first.path("facts").get(0);
+        assertThat(price.path("name").asText()).isEqualTo("가격");
+        assertThat(price.path("value").asText()).isEqualTo("20001 KRW");
+        assertThat(price.path("sourceUrl").asText()).isEqualTo(priced.purchaseUrl());
+        assertThat(price.path("quote").asText()).isEqualTo("판매가 20001원");
+        assertThat(price.path("verificationStatus").asText()).isEqualTo("UNREVIEWED");
+        assertThat(first.path("facts")).hasSize(3);
+        var withheld = candidates.get(1);
+        assertThat(withheld.path("name").asText()).isEqualTo("Buds 2");
+        assertThat(withheld.path("officialOffer").isNull() || withheld.path("officialOffer").isMissingNode()).isTrue();
+        assertThat(withheld.path("priceStatus").asText()).isEqualTo("UNVERIFIED");
+        assertThat(withheld.path("recommendationGroup").asText()).isEqualTo("UNKNOWN");
+        assertThat(withheld.path("facts")).hasSize(2).noneMatch(fact -> fact.path("name").asText().equals("가격"));
+    }
+    @Test void restartingWithTheSameManifestKeepsPricesAndReviews() throws Exception {
+        importer.run(null);
+        var active = products.findByActiveTrueOrderByIdAsc();
+        assertThat(active).isNotEmpty();
+        var p = products.findById("qcy-ht16").orElseThrow();
+        p.observed(new OfficialProduct(p.name(), p.expectedIdentity(), new OfficialOffer(p.purchaseUrl(), "QCY 공식몰", BigDecimal.valueOf(31800),
+                "KRW", null, Instant.now(), "판매가", OfficialStorePolicy.VERSION), "", "판매가 31,800원"));
+        products.saveAndFlush(p);
+        var reviewed = p.facts().getFirst().evidence().fetchedAt().plusSeconds(60);
+        jdbc.update("update catalog_products set fact_reviews = cast(? as jsonb) where id = 'qcy-ht16'",
+                json.writeValueAsString(Map.of(p.facts().getFirst().evidence().name(), reviewed.toString())));
+        // jsonb에서 읽은 사실과 manifest 사실이 동등 비교를 통과해야 재기동이 실패하지 않는다.
+        assertThatCode(() -> importer.run(null)).doesNotThrowAnyException();
+        var reloaded = products.findById("qcy-ht16").orElseThrow();
+        assertThat(reloaded.usableOffer().price()).isEqualByComparingTo("31800");
+        assertThat(reloaded.usableFacts(reviewed.plusSeconds(1)).getFirst().fetchedAt()).isEqualTo(reviewed);
+        assertThat(products.findByActiveTrueOrderByIdAsc()).extracting(CatalogProduct::id).isEqualTo(active.stream().map(CatalogProduct::id).toList());
+        verifyNoInteractions(search, web, ai);
     }
     @Test void storedFactReviewIsLoadedWithoutChangingManifestFacts() throws Exception {
         var p = product(1, Instant.now());
@@ -1037,20 +1158,184 @@ class CatalogApiIntegrationTest {
         assertThat(jdbc.queryForObject("select count(*) from catalog_monthly_usage", Integer.class)).isZero();
     }
     @Test void refreshBudgetSurvivesFailureAndRepeatedTicks() {
-        product(1, Instant.now().minus(Duration.ofDays(4))); product(2, null); product(3, null);
+        var expired = Instant.now().minus(Duration.ofDays(4));
+        product(1, expired); product(2, null); product(3, null);
+        // 기한이 이른 제품부터, 같으면 id 순으로 고른다. 한도 2라 product-3은 선택되지 않아야 한다.
+        var due = Instant.now().minus(Duration.ofHours(1)).truncatedTo(java.time.temporal.ChronoUnit.MICROS);
+        jdbc.update("update catalog_products set next_attempt_at=? where id in ('product-1','product-3')", java.sql.Timestamp.from(due));
+        jdbc.update("update catalog_products set next_attempt_at=? where id='product-2'", java.sql.Timestamp.from(due.minus(Duration.ofHours(1))));
+        // 직전 UTC 달의 소진된 사용량은 이번 달 예약을 막지 않는다.
+        var previousMonth = YearMonth.now(ZoneOffset.UTC).minusMonths(1).toString();
+        jdbc.update("insert into catalog_monthly_usage(month, calls) values (?, 2)", previousMonth);
         when(web.scrapeProduct(anyString())).thenThrow(new IllegalStateException("private provider error"));
         worker.refreshNext(); worker.refreshNext(); worker.refreshNext(); worker.refreshNext();
+        var order = inOrder(web);
+        order.verify(web).scrapeProduct(url(2));
+        order.verify(web).scrapeProduct(url(1));
         verify(web, times(2)).scrapeProduct(anyString());
-        assertThat(jdbc.queryForObject("select sum(calls) from catalog_monthly_usage", Integer.class)).isEqualTo(2);
-        assertThat(jdbc.queryForObject("select count(*) from catalog_observations where outcome='COLLECTION_FAILED'", Integer.class)).isEqualTo(2);
-        assertThat(CatalogDiscovery.fresh(products.findById("product-1").orElseThrow().usableOffer(), Instant.now())).isFalse();
+        assertThat(jdbc.queryForObject("select calls from catalog_monthly_usage where month=?", Integer.class, YearMonth.now(ZoneOffset.UTC).toString())).isEqualTo(2);
+        assertThat(jdbc.queryForObject("select calls from catalog_monthly_usage where month=?", Integer.class, previousMonth)).isEqualTo(2);
+        assertThat(worker.monthlyCalls()).isEqualTo(2);
+        assertThat(jdbc.queryForObject("select count(*) from catalog_observations where outcome='COLLECTION_FAILED' and completed_at is not null and price is null", Integer.class)).isEqualTo(2);
+        assertThat(jdbc.queryForObject("select count(*) from catalog_observations where product_id='product-3'", Integer.class)).isZero();
+        assertThat(jdbc.queryForObject("select last_attempt_at from catalog_products where id='product-3'", java.sql.Timestamp.class)).isNull();
+        assertThat(jdbc.queryForObject("select next_attempt_at from catalog_products where id='product-3'", java.sql.Timestamp.class).toInstant()).isEqualTo(due);
+        var expiredOffer = products.findById("product-1").orElseThrow().usableOffer();
+        assertThat(expiredOffer.fetchedAt()).isEqualTo(expired);
+        assertThat(CatalogDiscovery.fresh(expiredOffer, Instant.now())).isFalse();
+    }
+    @Test void collectionFailureKeepsStillValidPriceAndItsCheckTime() {
+        var checkedAt = Instant.now().minus(Duration.ofHours(1));
+        product(1, checkedAt);
+        when(web.scrapeProduct(url(1))).thenThrow(new IllegalStateException("private provider error"));
+        assertThat(worker.refreshDueSummary()).isEqualTo(new CatalogRefreshWorker.RunSummary(1, 0));
+        var offer = products.findById("product-1").orElseThrow().usableOffer();
+        assertThat(offer.price()).isEqualByComparingTo("20001");
+        assertThat(offer.fetchedAt()).isEqualTo(checkedAt);
+        assertThat(CatalogDiscovery.fresh(offer, Instant.now())).isTrue();
+        assertThat(jdbc.queryForObject("select price_status from catalog_products where id='product-1'", String.class)).isEqualTo("VERIFIED");
+        assertThat(jdbc.queryForObject("select count(*) from catalog_observations where outcome='COLLECTION_FAILED' and price is null and currency is null and completed_at >= attempted_at", Integer.class)).isEqualTo(1);
+        assertThat(jdbc.queryForObject("select count(*) from catalog_products where id='product-1' and next_attempt_at = last_attempt_at + interval '48 hours'", Integer.class)).isEqualTo(1);
+    }
+    @ParameterizedTest @ValueSource(strings = {"UNAVAILABLE", "PRICE_CONTEXT_MISSING"})
+    void outOfStockOrUnconfirmedVisiblePriceWithholdsTheStillValidOffer(String outcome) {
+        product(1, Instant.now().minus(Duration.ofHours(1)));
+        var page = "UNAVAILABLE".equals(outcome)
+                ? page(1, "Buds 1", Map.of("availability", "https://schema.org/OutOfStock"), "<tr><th>판매가</th><td>35,000원</td></tr>")
+                : page(1, "Buds 1", Map.of(), "");
+        when(web.scrapeProduct(url(1))).thenReturn(page);
+        assertThat(worker.refreshDueSummary()).isEqualTo(new CatalogRefreshWorker.RunSummary(1, 0));
+        assertThat(products.findById("product-1").orElseThrow().usableOffer()).isNull();
+        assertThat(jdbc.queryForObject("select price_status from catalog_products where id='product-1'", String.class)).isEqualTo(outcome);
+        assertThat(jdbc.queryForObject("select count(*) from catalog_observations where outcome=? and price is null and completed_at is not null", Integer.class, outcome)).isEqualTo(1);
+    }
+    @ParameterizedTest @ValueSource(strings = {"Buds 1", "Other model"})
+    void lateResultAfterRegistrationRevisionChangeIsDiscardedAndKeepsValidPrice(String pageModel) {
+        var checkedAt = Instant.now().minus(Duration.ofHours(1));
+        product(1, checkedAt);
+        when(web.scrapeProduct(url(1))).thenAnswer(call -> {
+            var changed = products.findById("product-1").orElseThrow();
+            changed.register(2, "Buds 1", url(1), "qcy-kr:buds 1", changed.facts(), true, "Test", CatalogProduct.BrandStatus.KNOWN);
+            products.saveAndFlush(changed);
+            return page(1, pageModel);
+        });
+        assertThat(worker.refreshDueSummary()).isEqualTo(new CatalogRefreshWorker.RunSummary(1, 0));
+        var stored = products.findById("product-1").orElseThrow();
+        assertThat(stored.revision()).isEqualTo(2);
+        assertThat(stored.usableOffer().price()).isEqualByComparingTo("20001");
+        assertThat(stored.usableOffer().fetchedAt()).isEqualTo(checkedAt);
+        assertThat(jdbc.queryForObject("select price_status from catalog_products where id='product-1'", String.class)).isEqualTo("VERIFIED");
+        assertThat(jdbc.queryForObject("select count(*) from catalog_observations where outcome='REGISTRATION_CHANGED' and price is null and currency is null and completed_at is not null", Integer.class)).isEqualTo(1);
+        assertThat(jdbc.queryForObject("select count(*) from catalog_products where id='product-1' and next_attempt_at = last_attempt_at + interval '48 hours'", Integer.class)).isEqualTo(1);
+    }
+    @Test void lateResultCannotRestoreAPriceClearedByAnIdentityChange() {
+        product(1, Instant.now().minus(Duration.ofHours(1)));
+        when(web.scrapeProduct(url(1))).thenAnswer(call -> {
+            var changed = products.findById("product-1").orElseThrow();
+            changed.register(2, "Buds 1", url(1), "qcy-kr:buds 1 new", changed.facts(), true, "Test", CatalogProduct.BrandStatus.KNOWN);
+            products.saveAndFlush(changed);
+            return page(1, "Buds 1");
+        });
+        worker.refreshDueSummary();
+        assertThat(products.findById("product-1").orElseThrow().usableOffer()).isNull();
+        assertThat(jdbc.queryForObject("select price_status from catalog_products where id='product-1'", String.class)).isEqualTo("UNVERIFIED");
+        assertThat(jdbc.queryForObject("select outcome from catalog_observations", String.class)).isEqualTo("REGISTRATION_CHANGED");
+    }
+    @Test void inactiveDueProductIsNeverClaimedOrReserved() {
+        var inactive = new CatalogProduct("inactive");
+        inactive.register(1, "Inactive", url(7), "qcy-kr:inactive", List.of(), false, "Test", CatalogProduct.BrandStatus.KNOWN);
+        products.saveAndFlush(inactive);
+        assertThat(worker.refreshDueSummary()).isEqualTo(new CatalogRefreshWorker.RunSummary(0, 0));
+        verify(web, never()).scrapeProduct(anyString());
+        assertThat(jdbc.queryForObject("select count(*) from catalog_monthly_usage", Integer.class)).isZero();
+        assertThat(jdbc.queryForObject("select count(*) from catalog_observations", Integer.class)).isZero();
+    }
+    @Test void claimIncludesProductDueExactlyNowAndDirectClaimOnlyItsAddress() {
+        product(1, null); product(2, null);
+        var due = Instant.now().minus(Duration.ofHours(1)).truncatedTo(java.time.temporal.ChronoUnit.MICROS);
+        jdbc.update("update catalog_products set next_attempt_at=?", java.sql.Timestamp.from(due));
+        assertThat(claimed(() -> products.claimNext(due.minus(Duration.ofNanos(1000))))).isEmpty();
+        assertThat(claimed(() -> products.claimNext(due))).contains("product-1");
+        assertThat(claimed(() -> products.claimNextDirect(due, url(2)))).contains("product-2");
+        assertThat(claimed(() -> products.claimNextDirect(due, QcyCatalogPriceSource.URL))).isEmpty();
+    }
+    private Optional<String> claimed(java.util.function.Supplier<Optional<CatalogProduct>> claim) {
+        Optional<String> id = new org.springframework.transaction.support.TransactionTemplate(transactionManager)
+                .execute(status -> claim.get().map(CatalogProduct::id));
+        return id;
+    }
+    @Test void lockedProductIsSkippedWithoutWaiting() throws Exception {
+        product(1, null); product(2, null);
+        when(web.scrapeProduct(anyString())).thenThrow(new IllegalStateException("private provider error"));
+        try (var connection = Objects.requireNonNull(jdbc.getDataSource()).getConnection()) {
+            connection.setAutoCommit(false);
+            try (var statement = connection.prepareStatement("select id from catalog_products where id='product-1' for update");
+                 var rows = statement.executeQuery()) {
+                assertThat(rows.next()).isTrue();
+            }
+            try (var executor = java.util.concurrent.Executors.newSingleThreadExecutor()) {
+                var run = executor.submit(worker::refreshDueSummary);
+                try {
+                    assertThat(run.get(10, java.util.concurrent.TimeUnit.SECONDS)).isEqualTo(new CatalogRefreshWorker.RunSummary(1, 0));
+                } finally {
+                    connection.rollback();
+                }
+            }
+        }
+        verify(web, times(1)).scrapeProduct(url(2));
+        verify(web, never()).scrapeProduct(url(1));
+        assertThat(jdbc.queryForObject("select last_attempt_at from catalog_products where id='product-1'", java.sql.Timestamp.class)).isNull();
+    }
+    @Test void specificationIsRetriedOnlyAfterItsSevenDayReservationEvenAfterAFailure() throws Exception {
+        var id = "qcy-ht16"; var old = Instant.now().minus(Duration.ofDays(91));
+        var url = "https://qcystore.co.kr/product/detail.html?product_no=990";
+        var name = "QCY HT16 멜로버즈 무선 블루투스 이어폰 ANC 노이즈캔슬링 블랙";
+        var p = new CatalogProduct(id);
+        p.register(1, name, url, "qcy:test", List.of(new CatalogProduct.Fact(
+                new ProductFact("ANC 지원", "지원", url, "ANC 노이즈캔슬링", old, "UNREVIEWED"), CatalogProduct.ReviewCycle.HARDWARE)), true, "Test", CatalogProduct.BrandStatus.KNOWN);
+        products.saveAndFlush(p);
+        when(specificationSource.fetchHt16()).thenThrow(new IllegalStateException("source unavailable"))
+                .thenReturn("<title>" + name + " - QCY스토어</title><h1>" + name + "</h1>"
+                        + "<link rel='canonical' href='https://qcystore.co.kr/product/model/990/'>"
+                        + "<script type='application/ld+json'>{\"@type\":\"ProductGroup\",\"name\":\"" + name + "\",\"productGroupID\":\"cafe24_ylintlshop_1_990\"}</script>");
+        var spec = new Ht16SpecificationRefreshWorker(true, catalogProperties, products, jdbc, specificationSource, transactionManager);
+        var sevenDays = "select count(*) from catalog_spec_attempts where product_id=? and next_attempt_at between now() + interval '7 days' - interval '1 minute' and now() + interval '7 days'";
+        spec.refresh(); spec.refresh();
+        verify(specificationSource, times(1)).fetchHt16();
+        assertThat(products.findById(id).orElseThrow().usableFacts(Instant.now()).getFirst().fetchedAt()).isEqualTo(old);
+        assertThat(jdbc.queryForObject(sevenDays, Integer.class, id)).isEqualTo(1);
+        // 예약이 지나면 기존 행을 갱신(upsert의 update 분기)하고 다시 요청한다.
+        jdbc.update("update catalog_spec_attempts set next_attempt_at = now() - interval '1 second' where product_id=?", id);
+        spec.refresh();
+        verify(specificationSource, times(2)).fetchHt16();
+        assertThat(products.findById(id).orElseThrow().usableFacts(Instant.now()).getFirst().fetchedAt()).isAfter(old);
+        assertThat(jdbc.queryForObject(sevenDays, Integer.class, id)).isEqualTo(1);
+        assertThat(jdbc.queryForObject("select count(*) from catalog_spec_attempts", Integer.class)).isEqualTo(1);
+        // 아직 오지 않은 예약은 요청하지 않는다.
+        jdbc.update("update catalog_spec_attempts set next_attempt_at = now() + interval '1 hour' where product_id=?", id);
+        spec.refresh();
+        verify(specificationSource, times(2)).fetchHt16();
     }
     @Test void concurrentWorkersDoNotCollectTheSameProductTwice() throws Exception {
         product(1, null);
-        when(web.scrapeProduct(anyString())).thenReturn(page(1, "Buds 1"));
-        try (var executor = java.util.concurrent.Executors.newFixedThreadPool(2)) {
-            var tasks = List.<java.util.concurrent.Callable<Void>>of(() -> { worker.refreshNext(); return null; }, () -> { worker.refreshNext(); return null; });
-            for (var result : executor.invokeAll(tasks)) result.get();
+        var entered = new java.util.concurrent.CountDownLatch(1);
+        var release = new java.util.concurrent.CountDownLatch(1);
+        when(web.scrapeProduct(url(1))).thenAnswer(call -> {
+            entered.countDown();
+            if (!release.await(10, java.util.concurrent.TimeUnit.SECONDS)) throw new IllegalStateException("timeout");
+            return page(1, "Buds 1");
+        });
+        try (var executor = java.util.concurrent.Executors.newSingleThreadExecutor()) {
+            var first = executor.submit(worker::refreshDueSummary);
+            try {
+                assertThat(entered.await(10, java.util.concurrent.TimeUnit.SECONDS)).isTrue();
+                // 외부 호출 중에 다른 연결에서 보이므로 예약·시도 기록·다음 시도 시각은 호출 전에 commit됐다.
+                assertThat(jdbc.queryForObject("select calls from catalog_monthly_usage where month=?", Integer.class, YearMonth.now(ZoneOffset.UTC).toString())).isEqualTo(1);
+                assertThat(jdbc.queryForObject("select outcome from catalog_observations where product_id='product-1' and completed_at is null", String.class)).isEqualTo("ATTEMPTED");
+                assertThat(jdbc.queryForObject("select count(*) from catalog_products where id='product-1' and next_attempt_at = last_attempt_at + interval '48 hours'", Integer.class)).isEqualTo(1);
+                assertThat(worker.refreshDueSummary().attempted()).isZero();
+            } finally { release.countDown(); }
+            assertThat(first.get(10, java.util.concurrent.TimeUnit.SECONDS)).isEqualTo(new CatalogRefreshWorker.RunSummary(1, 1));
         }
         verify(web, times(1)).scrapeProduct(url(1));
         assertThat(jdbc.queryForObject("select sum(calls) from catalog_monthly_usage", Integer.class)).isEqualTo(1);
@@ -1077,6 +1362,9 @@ class CatalogApiIntegrationTest {
         assertThat(products.findById("product-1").orElseThrow().usableOffer().price()).isEqualByComparingTo("35000");
         assertThat(products.findById("product-2").orElseThrow().usableOffer()).isNull();
         assertThat(jdbc.queryForList("select outcome from catalog_observations", String.class)).containsExactlyInAnyOrder("VERIFIED", "MODEL_MISMATCH");
+        assertThat(jdbc.queryForObject("select count(*) from catalog_observations where product_id='product-1' and price = 35000 and currency='KRW' and completed_at >= attempted_at", Integer.class)).isEqualTo(1);
+        assertThat(jdbc.queryForObject("select count(*) from catalog_observations where product_id='product-2' and price is null and currency is null and completed_at >= attempted_at", Integer.class)).isEqualTo(1);
+        assertThat(jdbc.queryForObject("select price_status from catalog_products where id='product-2'", String.class)).isEqualTo("MODEL_MISMATCH");
     }
     @Test
     @org.junit.jupiter.api.extension.ExtendWith(org.springframework.boot.test.system.OutputCaptureExtension.class)
@@ -1091,10 +1379,15 @@ class CatalogApiIntegrationTest {
         assertThat(output.getAll()).contains("catalog_price_change product_id=product-1 reason=PRICE_DOUBLED_OR_HALVED");
     }
     private WebEvidenceProvider.Page page(int n, String name) {
-        var data = json.writeValueAsString(Map.of("@type", "Product", "name", name, "sku", name, "url", url(n), "offers", Map.of("@type", "Offer", "priceCurrency", "KRW", "price", 35000)));
+        return page(n, name, Map.of(), "<tr><th>판매가</th><td>35,000원</td></tr>");
+    }
+    private WebEvidenceProvider.Page page(int n, String name, Map<String, Object> offerExtra, String priceRow) {
+        var offer = new LinkedHashMap<String, Object>(Map.of("@type", "Offer", "priceCurrency", "KRW", "price", 35000));
+        offer.putAll(offerExtra);
+        var data = json.writeValueAsString(Map.of("@type", "Product", "name", name, "sku", name, "url", url(n), "offers", offer));
         var html = "<script type='application/ld+json'>" + data + "</script><article itemscope itemtype='https://schema.org/Product'><h1 itemprop='name'>" + name
-                + "</h1><table><tr><th>판매가</th><td>35,000원</td></tr></table></article>";
-        return new WebEvidenceProvider.Page(name, "판매가 35,000원", html, url(n));
+                + "</h1><table>" + priceRow + "</table></article>";
+        return new WebEvidenceProvider.Page(name, priceRow.isEmpty() ? "" : "판매가 35,000원", html, url(n));
     }
     @Test void measureDatabaseBaselineAtFiveAndThirtyProductsWithoutCache() throws Exception {
         var reports = new ArrayList<Map<String, Object>>();

@@ -59,7 +59,8 @@ test("메모 없이 완료한 결정 화면에는 '최근 기록' 줄이 없다"
   await page.getByLabel("실제로 선택한 후보").selectOption({ label: "Alpha" });
   const sent = page.waitForRequest(r => r.method() === "POST" && r.url().endsWith("/resolutions"));
   await page.getByRole("button", { name: "결정 완료", exact: true }).click();
-  expect((await sent).postDataJSON()).toMatchObject({ kind: "CHOSEN", rationale: "" });
+  // api-contract.md: 새 화면은 완료 요청에 expectedVersion을 반드시 보낸다.
+  expect((await sent).postDataJSON()).toMatchObject({ kind: "CHOSEN", rationale: "", expectedVersion: decision.version, selectedOptionId: decision.options[0].id });
   await expect(page.getByRole("heading", { name: "결정을 완료했습니다" })).toBeVisible();
   await expect(page.getByRole("heading", { name: "결정 당시 기록" })).toBeVisible();
   await expect(page.getByText("이유 미입력", { exact: false })).toBeVisible();

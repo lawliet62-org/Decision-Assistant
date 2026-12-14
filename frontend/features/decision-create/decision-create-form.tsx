@@ -5,6 +5,7 @@ import { useRouter } from "next/navigation";
 import { api } from "@/shared/api/client";
 import type { AiCapabilitiesResponse, DecisionResponse } from "@/shared/api/types";
 import { ProductPicker, problemMessage, type SelectedSource, type LookupCapabilities } from "@/features/product-lookup/product-picker";
+import { manualCreateRequest, validateNewSource } from "./intake-request";
 
 export function DecisionCreateForm() {
   const router = useRouter();
@@ -28,8 +29,7 @@ export function DecisionCreateForm() {
   }, []);
 
   function select(source: SelectedSource) {
-    if (sources.some((item) => item.url === source.url)) throw new Error("이미 추가한 페이지입니다.");
-    if (sources.length >= 5) throw new Error("후보는 최대 5개까지 추가할 수 있습니다.");
+    validateNewSource(sources, source);
     setSources((current) => [...current, source]);
   }
 
@@ -38,11 +38,7 @@ export function DecisionCreateForm() {
     if (inFlight.current || sources.length === 0) return;
     inFlight.current = true; setPending(true); setError(undefined);
     try {
-      const { data, error } = await api.POST("/api/v1/decisions", { body: {
-        intentText, title: title.trim() || undefined, selectedSources: sources, templateKey,
-        aiConsent: aiConsent && Boolean(ai?.enabled), webConsent: webConsent && Boolean(web?.importEnabled),
-        sensitiveDataAcknowledged: aiConsent && acknowledged,
-      } });
+      const { data, error } = await api.POST("/api/v1/decisions", { body: manualCreateRequest({ intentText, title, sources, templateKey, aiConsent, webConsent, acknowledged, ai, web }) });
       if (error || !data?.id) { setError(problemMessage(error)); return; }
       router.push(`/decisions/${data.id}`);
     } catch { setError("연결이 끊겼습니다. 결정 목록에서 생성 여부를 확인한 뒤 다시 시도하세요."); }

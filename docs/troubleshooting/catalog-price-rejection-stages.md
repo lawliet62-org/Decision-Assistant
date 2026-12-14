@@ -110,8 +110,20 @@ JSON-LD Offer가 `https://schema.org/OutOfStock`이었고, 화면에는 `품절`
 | `marshall_visible_price_check ... purchaseContainers=<n> pageDiscountLabels=<n>` | MOTIF II·MINOR IV | 기존 항목에 개수 2개 추가 |
 | `marshall_offer_check sku=<등록 SKU 또는 OTHER> stage=UNAVAILABLE availability=<schema.org 값 또는 OTHER>` | Marshall 공통 Offer | 고정 재고 값 |
 | `samsung_buds4_price_check stage=PRICE_LABEL·BASE_LABEL_WITH_DISCOUNT` | 삼성 | 새 거절 단계 |
+| `jbl_tunebeam2_price_check stage=PURCHASE_BUTTON_HIDDEN signal=<신호> depth=<n> scope=<위치>` | JBL | 숨김 신호, 버튼에서 위로 몇 단계인지, 구매 영역 기준 위치([아래](#숨겨진-구매-버튼-거절2026-12-04)) |
+| `sony_c710n_price_check stage=PURCHASE_LINK_HIDDEN signal=<신호> depth=<n> scope=<위치>` | Sony | 같은 항목 |
 
 모두 첫 거절 단계만 기록하며 이후 조건이 정상이라는 뜻은 아니다. 원문, 상품명, 옵션명, 가격, 임의 문자열은 기록하지 않는다. 단계 로그가 없다는 사실로 원인을 추정하지 않는다.
+
+## 숨겨진 구매 버튼 거절(2026-12-04)
+
+2026-12-04 repository owner가 JBL·Sony 가격 검증에서 구매 버튼·링크가 숨겨져 있으면 가격을 수용하지 않도록 결정했다(수용 조건 변경). 이전에는 JBL이 버튼 자신의 class·inline style만, Sony가 링크의 class·문구·`disabled`·`aria-disabled`만 봤다. 상위 요소가 숨겨져 있거나 Sony 링크 자신에 `display:none`이 있어도 통과했다.
+
+- **판정 범위.** 버튼·링크에서 문서 root까지 올라가며 `hidden` 속성(`HIDDEN_ATTRIBUTE`), `disabled` 속성(`DISABLED`), `aria-disabled="true"`(`ARIA_DISABLED`), inline style `display: none`(`DISPLAY_NONE`), `visibility: hidden`·`collapse`(`VISIBILITY_HIDDEN`)를 찾는다. inline style은 선언 단위로 읽으므로 `backface-visibility: hidden`, `--cta-display: none`은 신호가 아니다. `visibility`는 버튼에서 가장 가까운 선언으로 판정하므로, 더 가까운 요소가 `visible`이면 그 위의 `hidden`으로 거절하지 않는다. `inherit`·`unset`·`revert` 계열 값은 상위 값을 따르므로 판정을 위로 넘긴다. 한 style 안에 같은 속성이 여러 번 있으면 CSS처럼 `!important` 선언, 그다음 마지막 선언을 쓴다. `display: none`은 어느 상위 요소에 있어도 숨김이다.
+- **판정하지 않는 것.** `aria-hidden`, class 이름에 의한 숨김, 외부 stylesheet·`<style>` 규칙에 의한 숨김은 HTML만으로 효과를 판정할 수 없어 보지 않는다. Sony의 선택 옵션(`a.opt_list`)은 닫힌 옵션 목록 안에서 정상 상태에서도 숨겨져 있을 수 있어 적용하지 않는다.
+- **로그 값.** `signal`은 처음 찾은 신호, `depth`는 버튼·링크에서 몇 단계 위인지(자신은 0), `scope`는 `SELF`(자신), `INSIDE_REGION`(구매 영역 root보다 아래), `REGION_ROOT`(구매 영역 root 자신), `ABOVE_REGION`(그보다 위)이다. 구매 영역 root는 JBL `#goodsRevampOrderSummary`, Sony `.product_view_about`이다. 버튼 자신의 기존 조건(`disabled`, `soldout` class 등)에 걸리면 기존 단계(`PURCHASE_BUTTON`, `PURCHASE_UNAVAILABLE`)로 먼저 거절한다.
+- **근거의 한계.** 두 검증기 테스트 fixture의 상위 구조는 재구성본이며 실제 Firecrawl 응답에서 온 것이 아니다. 실제 응답에서 구매 버튼 상위 요소가 어떤 속성과 inline style을 갖는지는 기록이 없다. 따라서 정상 페이지를 잘못 거절할 가능성을 배제하지 못한다.
+- **첫 운영 실행 확인 절차.** 변경 후 첫 운영 실행에서 JBL·Sony가 새 단계로 거절되면, 판매처 품절로 판단하기 전에 `signal`·`depth`·`scope`로 오탐 여부를 먼저 확인한다. `ABOVE_REGION`이나 큰 `depth`는 페이지 공통 layout(접힌 영역, 모달 틀 등)의 숨김일 수 있어 오탐 가능성이 높다. `SELF`이거나 구매 영역 안의 가까운 요소이면 실제 비활성 상태일 가능성이 높다. 이 구분은 관측이 아니라 페이지 구조에서 추론한 기준이다. 같은 시각 화면에서 구매 버튼이 보이고 동작하는데 거절됐다면 오탐으로 보고 수용 조건을 다시 결정 대상으로 올린다.
 
 ## 재사용할 진단 방법
 

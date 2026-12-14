@@ -95,4 +95,4 @@ flowchart TD
 
 - 규칙: [BR-REASON-01, BR-MEM-01](../business-rules.md), [ADR 0023](../decisions/0023-contextual-decision-memory.md), [API contract](../api-contract.md).
 - 구현: [DecisionMemoryController](../../backend/src/main/java/com/decisionassistant/decision/DecisionMemoryController.java), [MemoryInsightService](../../backend/src/main/java/com/decisionassistant/decision/MemoryInsightService.java), [MemoryInsightInput](../../backend/src/main/java/com/decisionassistant/decision/MemoryInsightInput.java), [MemoryInsight](../../backend/src/main/java/com/decisionassistant/decision/MemoryInsight.java), [MemoryInsight UI](../../frontend/features/decision-editor/memory-insight.tsx).
-- 검증: MemoryInsightIntegrationTest(동의·소유권·동일 입력 재사용·변경·활용 중단·호출 중 삭제·cascade·응답/호출 실패), frontend/e2e/memory-insight.spec.ts(전송 확인·해석·수정·실패·미저장 입력 보호), 기존 decision-reasons.spec.ts.
+- 검증: MemoryInsightIntegrationTest(동의·소유권·동일 입력 재사용·변경·활용 중단·호출 중 삭제·cascade·응답/호출 실패), MemoryInsightServiceValidateTest(AI 응답 형식 검사), frontend/e2e/memory-insight.spec.ts(전송 확인·해석·수정·실패·미저장 입력 보호), 기존 decision-reasons.spec.ts.

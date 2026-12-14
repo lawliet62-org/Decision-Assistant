@@ -54,4 +54,4 @@ flowchart LR
 
 - 규칙: [BR-CAT-01-04, BR-DISC-04](../business-rules.md), [ADR 0016](../decisions/0016-curated-catalog.md).
 - 구현: [CatalogProduct](../../backend/src/main/java/com/decisionassistant/guidance/CatalogProduct.java), [CatalogImporter](../../backend/src/main/java/com/decisionassistant/guidance/CatalogImporter.java), [CatalogDiscovery](../../backend/src/main/java/com/decisionassistant/guidance/CatalogDiscovery.java), [CatalogRefreshWorker](../../backend/src/main/java/com/decisionassistant/guidance/CatalogRefreshWorker.java).
-- 검증: `CatalogApiIntegrationTest`, `frontend/e2e/catalog.spec.ts`, [실측 기록](../evaluations/). 테스트 위치는 저장소에서 식별자로 검색할 수 있다.
+- 검증: `CatalogApiIntegrationTest`, `CatalogDiscoveryTest`, `CatalogRefreshWorkerTest`, `frontend/e2e/catalog.spec.ts`, [실측 기록](../evaluations/). 테스트 위치는 저장소에서 식별자로 검색할 수 있다.

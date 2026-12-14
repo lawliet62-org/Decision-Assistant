@@ -1,5 +1,10 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
+import { spawnSync } from "node:child_process";
+import { existsSync, mkdtempSync, rmSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { fileURLToPath } from "node:url";
 import {
   buildHookMessage, decideWorktree, defaultAirRoot, hookOutput, isCloudSession, isRegenerable, main, normalizePath,
   parseStatus, parseWorktreeList, preStatusKeepReason, redact, statusKeepReason, validatePrList, worktreeLocation,
@@ -215,4 +220,115 @@ test("hook mode in a cloud session exits silently before any work; --apply and d
   assert.equal(main(["--apply", "--unknown"], cloud), 2);
   assert.equal(main(["--unknown"], cloud), 2);
   assert.equal(output.length, 2);
+});
+
+test("POSIX paths are compared case-sensitively", () => {
+  const posix = { mainCheckout: "/home/me/repo", caseInsensitive: false, airRoot: "/home/me/.air/worktrees/temporary" };
+  assert.equal(worktreeLocation({ ...posix, worktree: worktree({ path: "/home/me/repo/.worktrees/feature" }) }), "managed");
+  assert.equal(worktreeLocation({ ...posix, worktree: worktree({ path: "/home/me/repo/.Worktrees/feature" }) }), null);
+  assert.equal(worktreeLocation({ ...posix, worktree: worktree({ path: "/home/me/Repo/.worktrees/feature" }) }), null);
+  assert.equal(worktreeLocation({ ...posix, worktree: worktree({ path: "/home/me/repo/" }) }), "main");
+  const decision = decideWorktree(input({ ...posix, worktree: worktree({ path: "/home/me/repo/.claude/worktrees/x" }),
+    currentToplevel: "/home/me/repo/.claude/worktrees/X" }));
+  assert.equal(decision.remove, true, "대소문자가 다른 경로는 현재 worktree가 아니다");
+});
+
+test("keep reasons name the blocking condition in order", () => {
+  assert.equal(preStatusKeepReason(input({ worktree: worktree({ bare: true, path: MAIN }) })), "bare 저장소");
+  assert.equal(preStatusKeepReason(input({ worktree: worktree({ locked: true }) })), "locked worktree");
+  assert.equal(preStatusKeepReason(input({ worktree: worktree({ prunable: true }) })), "디렉터리가 없는 prunable worktree");
+  assert.equal(preStatusKeepReason(input({ worktree: worktree({ head: null }) })), "HEAD를 알 수 없음");
+  assert.equal(preStatusKeepReason(input({ worktree: worktree({ branch: null }) })), "detached HEAD");
+  assert.equal(preStatusKeepReason(input({ prs: [] })), "같은 branch 이름의 PR 없음");
+  assert.match(preStatusKeepReason(input({ worktree: worktree({ path: `${MAIN}/other/x` }) })), /관리 위치/);
+  const other = "b".repeat(40);
+  assert.equal(preStatusKeepReason(input({ prs: [{ ...merged, number: 4, headRefOid: other }, { ...merged, number: 5, headRefOid: other }] })),
+    "MERGED PR(#4, #5)의 head SHA가 로컬 HEAD와 다름");
+  assert.equal(preStatusKeepReason(input({ prs: [{ ...merged, state: "OPEN" }, { ...merged, number: 11, state: "CLOSED" }, { ...merged, number: 12, state: "OPEN" }] })),
+    "merge된 PR 없음(OPEN, CLOSED)");
+  assert.equal(preStatusKeepReason(input()), null);
+});
+
+test("git status parsing skips the source path of renames and copies", () => {
+  assert.deepEqual(parseStatus(""), { changes: [], ignored: [] });
+  assert.deepEqual(parseStatus("C  copy.txt\0orig.txt\0?? a b.txt\0!! dir with space/\0 D gone.txt\0"), {
+    changes: ["copy.txt", "a b.txt", "gone.txt"], ignored: ["dir with space/"],
+  });
+});
+
+test("worktree porcelain parsing handles CRLF, bare and prunable entries", () => {
+  const parsed = parseWorktreeList([
+    "worktree C:/Repo/bare.git", "bare", "",
+    `worktree ${MAIN}/.worktrees/gone`, `HEAD ${HEAD}`, "branch refs/heads/feat/gone", "prunable gitdir file points to non-existent location", "",
+    "HEAD without worktree line", "",
+  ].join("\r\n"));
+  assert.equal(parsed.length, 2);
+  assert.equal(parsed[0].bare, true);
+  assert.equal(parsed[0].branch, null);
+  assert.equal(parsed[1].prunable, true);
+  assert.equal(parsed[1].branch, "feat/gone");
+  assert.equal(parsed[1].head, HEAD);
+});
+
+test("regenerable checks accept Windows separators and previews truncate long lists", () => {
+  assert.equal(isRegenerable("frontend\\node_modules\\x.js"), true);
+  assert.equal(isRegenerable(".claude\\settings.local.json"), true);
+  assert.equal(isRegenerable(".claude/settings.json"), false);
+  assert.equal(isRegenerable("frontend/next-env.d.ts/"), false, "같은 이름의 디렉터리는 생성 파일이 아니다");
+  const many = Array.from({ length: 7 }, (_, index) => `f${index}`);
+  assert.equal(statusKeepReason({ changes: many, ignored: [] }), "추적 변경 또는 untracked 파일 있음: f0, f1, f2, f3, f4 외 2개");
+  assert.equal(statusKeepReason({ changes: [], ignored: ["frontend/node_modules/"] }), null);
+});
+
+test("PR list validation and redaction cover every rejected shape and token prefix", () => {
+  assert.equal(validatePrList([]), true);
+  for (const bad of [[null], [{ ...merged, number: 1.5 }], [{ ...merged, number: "10" }], [{ ...merged, state: null }],
+    [{ ...merged, headRefName: 1 }], [{ ...merged, headRefOid: undefined }], "[]"]) assert.equal(validatePrList(bad), false, JSON.stringify(bad));
+  for (const token of ["ghp_A1", "gho_B2", "ghu_C3", "ghs_D4", "ghr_E5", "github_pat_11AB_cd"]) {
+    assert.equal(redact(`x ${token} y`), "x [REDACTED] y", token);
+  }
+  assert.equal(redact("ghx_notatoken"), "ghx_notatoken");
+  assert.equal(redact(42), "42");
+});
+
+test("hook messages cover failures without a log file and dirty-only Air notices", () => {
+  assert.equal(buildHookMessage({ removed: 0, failed: 1 }), "worktree 정리: 0개 삭제, 실패 1개.");
+  assert.equal(buildHookMessage({ removed: 1, failed: 0, logFile: "L" }), "worktree 정리: 1개 삭제, 실패 0개.", "성공만 있으면 로그 위치를 붙이지 않는다");
+  assert.equal(buildHookMessage({ airDirty: [{ name: "fox", pr: 3 }] }), "merge됐지만 로컬 변경 있음: fox(#3)");
+  assert.equal(buildHookMessage({ removed: 1, airReady: [{ name: "fox", pr: 3 }] }), "worktree 정리: 1개 삭제, 실패 0개. Air 세션 완료로 정리 가능: fox(#3)");
+  assert.equal(buildHookMessage({ error: "실패" }), "worktree 정리: 실패");
+});
+
+test("hook mode outside the cloud reports bad arguments only on stderr and never fails the session", (t) => {
+  const stdout = [];
+  const stderr = [];
+  t.mock.method(console, "log", (...args) => stdout.push(args.join(" ")));
+  t.mock.method(console, "error", (...args) => stderr.push(args.join(" ")));
+  assert.equal(main(["--hook", "--unknown"], {}), 0);
+  assert.deepEqual(stdout, []);
+  assert.equal(stderr.length, 1);
+  assert.match(stderr[0], /Usage/);
+});
+
+test("dry run deletes nothing and exits 1 when the PR list cannot be fetched", {
+  skip: process.platform === "win32" ? "Windows에서는 실제 GitHub helper를 호출할 수 있어 실행하지 않는다" : false,
+}, (t) => {
+  const repo = mkdtempSync(join(tmpdir(), "cleanup-worktrees-"));
+  t.after(() => rmSync(repo, { recursive: true, force: true }));
+  const env = { ...Object.fromEntries(Object.entries(process.env).filter(([name]) => !name.startsWith("GIT_") && name !== "CLAUDE_CODE_REMOTE")),
+    GIT_CONFIG_NOSYSTEM: "1", GIT_CONFIG_GLOBAL: "/dev/null" };
+  const git = (...args) => assert.equal(spawnSync("git", ["-c", "user.name=t", "-c", "user.email=t@example.invalid", "-c", "commit.gpgsign=false", ...args],
+    { cwd: repo, env, encoding: "utf8" }).status, 0, args.join(" "));
+  git("init", "-q");
+  git("commit", "-q", "--allow-empty", "-m", "base");
+  git("worktree", "add", "-q", "-b", "feat/x", join(repo, ".worktrees", "feature"));
+  const script = fileURLToPath(new URL("./cleanup-merged-worktrees.mjs", import.meta.url));
+  for (const args of [[], ["--apply"]]) {
+    const result = spawnSync(process.execPath, [script, ...args], { cwd: repo, env, encoding: "utf8" });
+    assert.equal(result.status, 1, result.stderr);
+    assert.match(result.stdout, /GitHub helper를 찾을 수 없습니다/);
+    assert.match(result.stdout, /PR 조회에 실패해 아무것도 삭제하지 않았습니다\./);
+    assert.ok(existsSync(join(repo, ".worktrees", "feature")), args.join(" "));
+  }
+  assert.equal(existsSync(join(repo, ".git", "worktree-cleanup.log")), false, "hook이 아니면 로그 파일을 쓰지 않는다");
 });

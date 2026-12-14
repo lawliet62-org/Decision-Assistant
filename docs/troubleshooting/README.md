@@ -24,6 +24,7 @@
 - [GitHub 출처 점검 실패 분리](../evaluations/source-check-2026-11-14/README.md): 로컬 성공과 클라우드 접근의 구분, 제목 변경을 제한적으로 처리한 사례
 - [Claude Code에서 지침 파일이 로드되지 않는 경우](claude-code-instruction-loading.md): 루트 `CLAUDE.md`와 하위 폴더 `AGENTS.md`의 로드 조건, `/context` 확인
 - [cloud 세션이 push한 branch의 PR을 승인할 수 없는 경우](cloud-session-last-push-approval.md): PR 작성자와 push 주체의 구분, `require_last_push_approval`, activity API로 push 주체 확인, 빈 commit이 통하지 않은 사례(추정 원인)와 넘겨받기 절차
+- [cloud 세션에서 전체 검증을 실행하려 할 때 막히는 지점](cloud-session-validation-environment.md): Docker daemon 미실행, Maven Central 429와 재시도 후 `--offline`, 미리 설치된 Chromium revision 불일치와 추적하지 않는 Playwright 설정, cloud e2e 통과와 CI의 구분
 - [Windows 임시 worktree에서 로컬 명령이 실패하는 경우](windows-worktree-permissions.md): Codex CLI의 Hook 점유, 실행기 오류 740, Git 소유권, 실제 파일 접근 실패의 구분
 - [Turbopack build가 CSS 처리용 Node 자식 프로세스에 연결하지 못하는 경우](turbopack-postcss-pool-child.md): `PATH`의 Node로 실행되는 PostCSS 자식과 loopback TCP 연결, exit code 0의 해석(추정), 미해결 상태
 
@@ -38,6 +39,12 @@
 - [웹 검색 조사 실패와 가격 검증 실패의 구분](catalog-research-incomplete.md): 미완성 응답, 실패 시 사용량 보존과 중복 호출 방지
 
 - [결정 전체 선택에서 403이 반환되는 경우](stale-decision-selection-api.md): 구버전 backend와 최신 frontend의 실행 버전 불일치
+
+- [질문의 자유 입력 답변이 500으로 실패하는 경우](question-answer-jsonb.md): `jsonb`에 매핑한 `String` 필드와 우연히 유효한 JSON인 테스트 입력, mock backend e2e가 지나지 않는 저장 계층
+
+- [같은 조합의 값을 새 id로 다시 저장하면 500이 나는 경우](flush-order-unique-replacement.md): 지우고 다시 추가하는 동기화의 flush 순서와 unique 제약, mock repository unit test가 드러내지 못하는 DB 제약
+
+- [공개 URL 검증이 IPv4 대체 표기를 공개 host로 통과시킨 경우](public-url-ipv4-alternative-notation.md): 숫자·점 조건이 놓친 16진수·8진수 표기, 마지막 label 기준 판정, 특수 대역·DNS 해석·port·URL 길이는 결정 대기
 
 - [로컬 배포·브라우저 검증의 실패 단계 구분](mvp-local-validation.md): Compose Secret 참조 병합과 fixture 전송 오류 구분
 - [`gcloud run services update`가 존재하는 flag를 "unrecognized arguments"로 거부하는 경우](gcloud-run-container-flag-order.md): `--container` 뒤 flag의 해석 범위, 권한 없이 가능한 인자 해석 확인

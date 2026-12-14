@@ -169,7 +169,9 @@ class ProviderResponseConversionTest {
 
     @ParameterizedTest
     @ValueSource(strings = {"null", "{}", "{\"success\":\"true\"}", "{\"success\":true,\"data\":null}",
-            "{\"success\":true,\"data\":{\"markdown\":42}}"})
+            "{\"success\":true,\"data\":{\"markdown\":42}}", "[]", "{\"success\":true,\"data\":[]}",
+            "{\"success\":true,\"data\":\"markdown\"}", "{\"success\":true,\"data\":{}}",
+            "{\"success\":1,\"data\":{\"markdown\":\"x\"}}"})
     void rejectsInvalidScrapeShape(String json) {
         respond("/scrape", 200, json);
         context.run(app -> assertThatThrownBy(() -> provider(app.getBean(RestClient.Builder.class)).scrape("https://example.com/a"))
@@ -220,6 +222,130 @@ class ProviderResponseConversionTest {
                     .isInstanceOf(RestClientException.class);
         });
         assertThat(calls).hasValue(1);
+    }
+
+    @Test void scrapeRequestsMainContentWithoutCacheAndSendsTheKeyOnlyAsBearerHeader() throws Exception {
+        var captured = capture("/scrape", "{\"success\":true,\"data\":{\"markdown\":\"본문\",\"metadata\":{\"title\":\"T\"}}}");
+        context.run(app -> assertThat(provider(app.getBean(RestClient.Builder.class)).scrape("https://example.com/p?q=1"))
+                .isEqualTo(new WebEvidenceProvider.Page("T", "본문")));
+        var request = new tools.jackson.databind.ObjectMapper().readTree(captured.body.get());
+        assertThat(captured.method.get()).isEqualTo("POST");
+        assertThat(captured.authorization.get()).isEqualTo("Bearer fixture");
+        assertThat(captured.contentType.get()).startsWith("application/json");
+        assertThat(request.path("url").asText()).isEqualTo("https://example.com/p?q=1");
+        assertThat(request.path("formats").toString()).isEqualTo("[\"markdown\"]");
+        assertThat(request.path("onlyMainContent").asBoolean(false)).isTrue();
+        assertThat(request.path("storeInCache").isBoolean()).isTrue();
+        assertThat(request.path("storeInCache").asBoolean(true)).isFalse();
+        assertThat(request.path("removeBase64Images").asBoolean(false)).isTrue();
+        assertThat(request.path("timeout").asInt()).isEqualTo(1000);
+        assertThat(request.has("maxAge")).isFalse();
+        assertThat(request.has("actions")).isFalse();
+        assertThat(request.has("waitFor")).isFalse();
+        assertThat(captured.body.get()).doesNotContain("fixture");
+        assertThat(calls).hasValue(1);
+    }
+
+    @Test void missingTimeoutUsesTheDocumentedDefault() throws Exception {
+        var captured = capture("/scrape", "{\"success\":true,\"data\":{\"markdown\":\"본문\"}}");
+        context.run(app -> new FirecrawlWebEvidenceProvider(new WebProperties(true, baseUrl, "fixture", null),
+                app.getBean(RestClient.Builder.class)).scrape("https://example.com/a"));
+        assertThat(new tools.jackson.databind.ObjectMapper().readTree(captured.body.get()).path("timeout").asInt()).isEqualTo(45000);
+    }
+
+    @Test void productScrapeWithoutHtmlOrFinalUrlKeepsThemNull() {
+        respond("/scrape", 200, "{\"success\":true,\"data\":{\"markdown\":\"\"}}");
+        context.run(app -> assertThat(provider(app.getBean(RestClient.Builder.class)).scrapeProduct("https://example.com/a"))
+                .isEqualTo(new WebEvidenceProvider.Page("", "", null, null)));
+    }
+
+    @Test void searchSendsKoreanScopeAndFillsOnlyMissingDisplayText() throws Exception {
+        var captured = capture("/search", "{\"success\":true,\"data\":{\"web\":[{\"url\":\"https://example.com/b\"}]}}");
+        context.run(app -> assertThat(provider(app.getBean(RestClient.Builder.class)).search("무선 이어폰", 5))
+                .containsExactly(new WebSearchProvider.SearchResult("대안 후보", "https://example.com/b",
+                        "현재 후보군과 비교할 수 있는 대안입니다.")));
+        var request = new tools.jackson.databind.ObjectMapper().readTree(captured.body.get());
+        assertThat(request.path("query").asText()).isEqualTo("무선 이어폰");
+        assertThat(request.path("limit").asInt()).isEqualTo(5);
+        assertThat(request.path("country").asText()).isEqualTo("KR");
+        assertThat(request.path("ignoreInvalidURLs").asBoolean(false)).isTrue();
+        assertThat(request.size()).isEqualTo(4);
+        assertThat(captured.authorization.get()).isEqualTo("Bearer fixture");
+    }
+
+    @ParameterizedTest
+    @org.junit.jupiter.params.provider.CsvSource(value = {"false,fixture", "true,NULL", "true,''", "true,'  '", "true,disabled"}, nullValues = "NULL")
+    void unconfiguredProviderNeverCallsTheNetwork(boolean enabled, String key) {
+        respond("/scrape", 200, "{\"success\":true,\"data\":{\"markdown\":\"x\"}}");
+        respond("/search", 200, "{\"success\":true,\"data\":{\"web\":[]}}");
+        context.run(app -> {
+            var provider = new FirecrawlWebEvidenceProvider(new WebProperties(enabled, baseUrl, key, Duration.ofSeconds(1)),
+                    app.getBean(RestClient.Builder.class));
+            assertThatThrownBy(() -> provider.scrape("https://example.com/a")).isInstanceOf(IllegalStateException.class);
+            assertThatThrownBy(() -> provider.scrapeProduct("https://example.com/a")).isInstanceOf(IllegalStateException.class);
+            assertThatThrownBy(() -> provider.search("이어폰", 3)).isInstanceOf(IllegalStateException.class);
+        });
+        assertThat(calls).hasValue(0);
+    }
+
+    @ParameterizedTest
+    @ValueSource(ints = {401, 403, 500, 502})
+    void httpErrorsDoNotExposeTheApiKey(int status) {
+        respond("/scrape", status, "{\"success\":false,\"error\":\"denied\"}");
+        context.run(app -> {
+            var provider = new FirecrawlWebEvidenceProvider(new WebProperties(true, baseUrl, "fc-secret-key-123", Duration.ofSeconds(1)),
+                    app.getBean(RestClient.Builder.class));
+            assertThatThrownBy(() -> provider.scrape("https://example.com/a"))
+                    .isInstanceOf(RestClientException.class)
+                    .satisfies(error -> {
+                        for (Throwable cause = error; cause != null; cause = cause.getCause()) {
+                            assertThat(String.valueOf(cause.getMessage())).doesNotContain("fc-secret-key-123");
+                            assertThat(cause.toString()).doesNotContain("fc-secret-key-123");
+                        }
+                    });
+        });
+        assertThat(calls).hasValue(1);
+    }
+
+    /** provider 자신의 HTTP client도 redirect를 따르지 않으므로 Authorization header가 다른 대상으로 전달되지 않는다. */
+    @ParameterizedTest
+    @ValueSource(ints = {301, 302, 307, 308})
+    void providerClientDoesNotFollowRedirectsWithTheApiKey(int status) {
+        var forwarded = new AtomicInteger();
+        server.createContext("/internal", exchange -> {
+            forwarded.incrementAndGet(); exchange.sendResponseHeaders(200, -1); exchange.close();
+        });
+        server.createContext("/scrape", exchange -> {
+            calls.incrementAndGet(); exchange.getRequestBody().readAllBytes();
+            exchange.getResponseHeaders().add("Location", baseUrl + "/internal");
+            exchange.sendResponseHeaders(status, -1); exchange.close();
+        });
+        context.run(app -> assertThatThrownBy(() -> provider(app.getBean(RestClient.Builder.class)).scrape("https://example.com/a"))
+                .isInstanceOfSatisfying(WebEvidenceException.class,
+                        error -> assertThat(error.reason()).isEqualTo(WebEvidenceException.Reason.RESPONSE_INVALID)));
+        assertThat(calls).hasValue(1);
+        assertThat(forwarded).hasValue(0);
+    }
+
+    private record Captured(java.util.concurrent.atomic.AtomicReference<String> body, java.util.concurrent.atomic.AtomicReference<String> method,
+                            java.util.concurrent.atomic.AtomicReference<String> authorization, java.util.concurrent.atomic.AtomicReference<String> contentType) {}
+
+    private Captured capture(String path, String response) {
+        var captured = new Captured(new java.util.concurrent.atomic.AtomicReference<>(), new java.util.concurrent.atomic.AtomicReference<>(),
+                new java.util.concurrent.atomic.AtomicReference<>(), new java.util.concurrent.atomic.AtomicReference<>());
+        server.createContext(path, exchange -> {
+            calls.incrementAndGet();
+            captured.method().set(exchange.getRequestMethod());
+            captured.authorization().set(exchange.getRequestHeaders().getFirst("Authorization"));
+            captured.contentType().set(exchange.getRequestHeaders().getFirst("Content-Type"));
+            captured.body().set(new String(exchange.getRequestBody().readAllBytes(), StandardCharsets.UTF_8));
+            var bytes = response.getBytes(StandardCharsets.UTF_8);
+            exchange.getResponseHeaders().add("Content-Type", "application/json");
+            exchange.sendResponseHeaders(200, bytes.length);
+            try (var out = exchange.getResponseBody()) { out.write(bytes); }
+            exchange.close();
+        });
+        return captured;
     }
 
     private FirecrawlWebEvidenceProvider provider(RestClient.Builder builder) {

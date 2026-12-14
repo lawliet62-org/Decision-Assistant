@@ -58,7 +58,7 @@ Jabra 추가는 실제 Firecrawl의 구매·재고 근거 검증이 완료되지
 
 KNOWN의 NULL·빈 문자열·공백은 브랜드명 누락 오류다. 다른 상태는 NULL만 허용하며 빈 문자열을 대체 표기로 사용하지 않는다. 상태 누락과 정의되지 않은 값도 오류다. Java 등록 검증과 DB CHECK에서 동일한 조합을 검사한다. `노브랜드` 같은 실제 이름은 KNOWN으로 등록할 수 있다. 상태를 나타내는 이름 예약값은 사용하지 않는다.
 
-제품 ID·이름·expectedIdentity에 알려진 브랜드 표식이 있으면 UNBRANDED 선언을 차단한다. 브랜드 존재를 알아도 이름 조사 중일 수 있으므로 UNVERIFIED는 허용한다. 알려진 표식은 QCY, Anker/soundcore, Apple/AirPods, Audio-Technica, BOSE, Marshall, Sennheiser, Sony, Samsung, LG와 대응 한글 표기다. 이것은 모든 브랜드를 판별하는 사전이 아니며 표식 부재가 브랜드 없음의 증거는 아니다. 새 브랜드·브랜드 없음 선언은 등록 검토에서 확인한다. 다른 브랜드 호환성을 설명하는 이름도 표식에 걸릴 수 있으므로 해당 제품을 직접 검토한다.
+제품 ID·이름·expectedIdentity에 알려진 브랜드 표식이 있으면 UNBRANDED 선언을 차단한다. 브랜드 존재를 알아도 이름 조사 중일 수 있으므로 UNVERIFIED는 허용한다. 알려진 표식은 QCY, Anker/soundcore, Apple/AirPods, Audio-Technica, BOSE, Marshall, Sennheiser, Sony, JBL, Samsung, LG와 대응 한글 표기다(JBL은 영문 표기만). Java 등록 검증(`CatalogBrand`)과 DB 함수 `catalog_known_brand`는 같은 표식을 쓴다. 이것은 모든 브랜드를 판별하는 사전이 아니며 표식 부재가 브랜드 없음의 증거는 아니다. 새 브랜드·브랜드 없음 선언은 등록 검토에서 확인한다. 다른 브랜드 호환성을 설명하는 이름도 표식에 걸릴 수 있으므로 해당 제품을 직접 검토한다.
 
 V17은 ID·이름·expectedIdentity로 기존 대표 이름을 채웠고 V18은 과거 예약값 정책을 적용했다. 이미 적용된 migration은 유지한다. V19는 기존 이름을 KNOWN으로, 과거 예약값 `무브랜드`만 UNBRANDED·NULL로 이전한다. 가격·사양·검토 시각·revision은 보존하고 동시성 version은 증가시킨다. manifest도 동일한 상태를 명시하므로 최초 도입 때 revision을 올리지 않는다. 이후 이름·상태 변경에는 revision 증가가 필요하다.
 

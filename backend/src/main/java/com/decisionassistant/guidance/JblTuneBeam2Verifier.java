@@ -63,6 +63,9 @@ final class JblTuneBeam2Verifier {
             if (buttons.size() != 1 || !"구매하기".equals(buttons.first().text()) || buttons.first().hasAttr("disabled")
                     || "true".equals(buttons.first().attr("aria-disabled"))
                     || (buttons.first().className() + " " + buttons.first().attr("style")).matches("(?is).*(disabled|soldout|display\\s*:\\s*none|visibility\\s*:\\s*hidden).*")) return rejected("PURCHASE_BUTTON");
+            // 버튼 자신의 조건을 통과해도 상위 요소의 hidden 속성·inline style로 숨겨져 있으면 활성 버튼으로 보지 않는다.
+            var hidden = PurchaseControlVisibility.hidden(buttons.first(), root);
+            if (hidden.isPresent()) return rejected("PURCHASE_BUTTON_HIDDEN " + hidden.get().logFields());
             return Optional.of(new BigDecimal(raw));
         } catch (RuntimeException ex) { return rejected("PARSE_FAILED"); }
     }

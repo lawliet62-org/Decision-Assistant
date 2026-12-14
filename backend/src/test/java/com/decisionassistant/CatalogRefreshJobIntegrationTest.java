@@ -32,6 +32,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 class CatalogRefreshJobIntegrationTest {
     @Container static PostgreSQLContainer<?> postgres = new PostgreSQLContainer<>("postgres:17-alpine");
     private static final String REFRESH = "--decision-assistant.job=refresh-catalog";
+    private static final String RESEARCH = "--decision-assistant.catalog.research-enabled=true";
     // 운영 job과 같은 기능 switch. test profile은 web 수집을 강제로 끄므로 Firecrawl은 호출되지 않는다.
     private static final String[] CATALOG = {
             "--decision-assistant.catalog.enabled=true",
@@ -48,9 +49,10 @@ class CatalogRefreshJobIntegrationTest {
     }
 
     @Test void refreshModeRunsOnlyTheCatalogJobWithoutImportOrSchedulingAndSucceeds(CapturedOutput output) {
-        var args = new ArrayList<>(List.of(REFRESH));
+        var args = new ArrayList<>(List.of(REFRESH, RESEARCH));
         args.addAll(List.of(CATALOG));
         try (var context = start(args.toArray(String[]::new))) {
+            assertThat(context.getBeanNamesForType(com.decisionassistant.guidance.CatalogResearchRunner.class)).isEmpty();
             assertThat(context).isNotInstanceOf(WebApplicationContext.class);
             assertThat(context.containsBean("catalogRefreshJob")).isTrue();
             assertThat(context.containsBean("decisionPurgeJob")).isFalse();
@@ -81,8 +83,10 @@ class CatalogRefreshJobIntegrationTest {
 
     @Test void webModeDoesNotRegisterTheCatalogJobAndKeepsScheduledRefresh() throws Exception {
         // web mode에서는 manifest 등록과 예약 사양 확인이 실제로 돌므로 카탈로그와 갱신을 끈 채 등록만 본다.
-        try (var context = start("--decision-assistant.catalog.enabled=false")) {
+        try (var context = start("--decision-assistant.catalog.enabled=false", RESEARCH)) {
             assertThat(context).isInstanceOf(WebApplicationContext.class);
+            // 유료 조사 runner는 switch를 켜도 local profile 밖에서는 등록되지 않는다.
+            assertThat(context.getBeanNamesForType(com.decisionassistant.guidance.CatalogResearchRunner.class)).isEmpty();
             assertThat(context.containsBean("catalogRefreshJob")).isFalse();
             var tasks = context.getBeansOfType(ScheduledTaskHolder.class).values().stream()
                     .flatMap(holder -> holder.getScheduledTasks().stream())

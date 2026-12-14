@@ -5,7 +5,7 @@
 `scripts/gradle.mjs`와 `npm run dev`는 소유한 하위 프로세스의 종료를 기다린다. Gradle wrapper 실행은 `--no-daemon`으로 격리하며 SIGINT·SIGTERM을 하위 트리에 전달한다. POSIX에서는 5초 후 강제 종료하고 Windows에서는 `taskkill /T /F`를 사용한다. 자세한 재현과 검증 범위는 [종료 신호 troubleshooting](troubleshooting/dev-server-process-shutdown.md)을 따른다.
 
 - Java 21
-- Node.js 22 이상과 npm
+- Node.js 22.18 이상과 npm (frontend unit test가 flag 없는 TypeScript type stripping을 사용한다)
 - Docker (full validation과 local PostgreSQL)
 
 ## Golden path
@@ -195,7 +195,8 @@ Agent의 GitHub identity는 human 계정과 분리한다. Bot 계정 또는 GitH
 ## Commands
 
 - `npm run dev`: Docker PostgreSQL과 backend `local` 인증 프로필/frontend 개발 서버를 함께 시작한다. 종료해도 PostgreSQL 컨테이너는 유지한다.
-- `npm run check:quick`: 개발 설정 로더 테스트 + backend unit + frontend lint/typecheck
+- `npm run check:quick`: 개발 설정 로더 테스트 + backend unit + frontend lint/typecheck/unit
+- `npm --prefix frontend run test:unit`: frontend 순수 로직(`features/**`, `shared/**`의 `*.test.ts`)을 Node 내장 test runner로 검증한다. 의존성을 추가하지 않고 Node의 TypeScript type stripping으로 실행하므로 테스트 대상 모듈은 JSX·enum 없이 쓰고, 상대 import에 `.ts` 확장자를 붙이며 `@/` alias는 `import type`에만 쓴다.
 - `npm run check`: quick + Testcontainers PostgreSQL integration + OpenAPI drift + frontend production build
 - `npm --prefix frontend run api:generate`: committed OpenAPI에서 TypeScript type 재생성
 - `npm --prefix frontend run test:e2e`: mock backend와 Chromium으로 guided intake 브라우저 흐름 검증

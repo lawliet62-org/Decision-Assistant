@@ -1,13 +1,12 @@
 import createClient from "openapi-fetch";
 import type { paths } from "./schema";
+import { csrfTokenFromCookie, requiresCsrfToken } from "./csrf";
 
 export const api = createClient<paths>();
 
 export function readCsrfToken(): string | undefined {
   if (typeof document === "undefined") return undefined;
-  const prefix = "XSRF-TOKEN=";
-  const value = document.cookie.split("; ").find((item) => item.startsWith(prefix));
-  return value ? decodeURIComponent(value.slice(prefix.length)) : undefined;
+  return csrfTokenFromCookie(document.cookie);
 }
 
 export async function ensureCsrfToken(): Promise<string> {
@@ -26,7 +25,7 @@ export async function ensureCsrfToken(): Promise<string> {
 
 api.use({
   async onRequest({ request }) {
-    if (!["GET", "HEAD", "OPTIONS", "TRACE"].includes(request.method.toUpperCase())) {
+    if (requiresCsrfToken(request.method)) {
       request.headers.set("X-XSRF-TOKEN", await ensureCsrfToken());
     }
     return request;

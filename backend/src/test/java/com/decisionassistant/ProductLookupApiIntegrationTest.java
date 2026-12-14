@@ -30,8 +30,8 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 
 @Tag("integration")
 @Testcontainers
-@SpringBootTest(properties = {"decision-assistant.search.enabled=true", "decision-assistant.search.api-key=test",
-        "decision-assistant.search.monthly-limit=1", "decision-assistant.web.enabled=true", "decision-assistant.web.api-key=test"})
+@SpringBootTest(properties = {"decision-assistant.search.enabled=true", "decision-assistant.search.api-key=fixture-search-key",
+        "decision-assistant.search.monthly-limit=1", "decision-assistant.web.enabled=true", "decision-assistant.web.api-key=fixture-web-key"})
 @AutoConfigureMockMvc
 @ActiveProfiles("test")
 @Import(DecisionApiIntegrationTest.TestSecurityConfiguration.class)
@@ -42,6 +42,60 @@ class ProductLookupApiIntegrationTest {
     @Autowired ApplicationUserRepository users;
     @MockitoBean SerperSearchProvider search;
     @MockitoBean EvidenceWorkflowWorker worker;
+    @Autowired org.springframework.jdbc.core.JdbcTemplate jdbc;
+
+    // 월 한도 1을 테스트마다 새로 시작해 실행 순서와 무관하게 한다.
+    @org.junit.jupiter.api.BeforeEach void resetMonthlyUsage() { jdbc.update("delete from search_monthly_usage"); }
+
+    private org.springframework.test.web.servlet.request.RequestPostProcessor signedInNewUser() {
+        var user = new AppUserPrincipal(UUID.randomUUID(), UUID.randomUUID() + "@example.com", "Test");
+        users.save(new ApplicationUser(user.userId(), user.email(), user.email(), user.displayName(), Instant.now()));
+        return authentication(UsernamePasswordAuthenticationToken.authenticated(user, null, List.of(new SimpleGrantedAuthority("ROLE_USER"))));
+    }
+
+    private org.springframework.test.web.servlet.ResultActions lookup(org.springframework.test.web.servlet.request.RequestPostProcessor user,
+                                                                      String query) throws Exception {
+        return mvc.perform(post("/api/v1/product-lookups").with(user).with(csrf()).contentType(MediaType.APPLICATION_JSON)
+                .content(new tools.jackson.databind.ObjectMapper().writeValueAsString(
+                        java.util.Map.of("query", query, "searchConsent", true))));
+    }
+
+    @Test void queryLengthIsCheckedBeforeStripAndOnlyTheStrippedQueryIsSent() throws Exception {
+        var user = signedInNewUser();
+        var core = "B".repeat(198);
+        lookup(user, " " + core + "  ").andExpect(status().isBadRequest());
+        verifyNoInteractions(search);
+        when(search.search(core, 5)).thenReturn(List.of(new WebSearchProvider.SearchResult("Buds", "https://example.com/buds", "snippet")));
+        lookup(user, " " + core + " ").andExpect(status().isOk())
+                .andExpect(jsonPath("$.results.length()").value(1))
+                .andExpect(jsonPath("$.results[0].url").value("https://example.com/buds"))
+                .andExpect(jsonPath("$.results[0].description").value("snippet"));
+        verify(search).search(core, 5);
+    }
+
+    @Test void providerFailuresMapToProblemDetailCodesWithoutProviderText() throws Exception {
+        var user = signedInNewUser();
+        when(search.search("Buds", 5))
+                .thenThrow(new com.decisionassistant.lookup.LookupException(504, "SEARCH_TIMEOUT", "검색 응답이 늦어 중단했습니다."))
+                .thenThrow(new com.decisionassistant.lookup.LookupException(502, "SEARCH_PROVIDER_UNAVAILABLE", "검색 서비스에 연결할 수 없습니다."));
+        lookup(user, "Buds").andExpect(status().isGatewayTimeout())
+                .andExpect(jsonPath("$.code").value("SEARCH_TIMEOUT"))
+                .andExpect(jsonPath("$.detail").value("검색 응답이 늦어 중단했습니다."));
+        // provider 실패도 월 한도를 소비한다(BR-COST-01).
+        org.assertj.core.api.Assertions.assertThat(jdbc.queryForObject("select sum(calls) from search_monthly_usage", Integer.class)).isEqualTo(1);
+        jdbc.update("delete from search_monthly_usage");
+        lookup(user, "Buds").andExpect(status().isBadGateway())
+                .andExpect(jsonPath("$.code").value("SEARCH_PROVIDER_UNAVAILABLE"));
+    }
+
+    @Test void capabilitiesReportEnabledSearchWithoutExposingTheKey() throws Exception {
+        var body = mvc.perform(get("/api/v1/product-lookups/capabilities").with(signedInNewUser()))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.searchEnabled").value(true))
+                .andExpect(jsonPath("$.searchProvider").value("Serper"))
+                .andExpect(jsonPath("$.importEnabled").value(true))
+                .andReturn().getResponse().getContentAsString();
+        org.assertj.core.api.Assertions.assertThat(body).doesNotContain("fixture-search-key", "fixture-web-key");
+    }
 
     @Test void selectionCreatesOnePendingEvidenceWithoutTrustingSnippetAndQuotaStopsSecondCall() throws Exception {
         var user = new AppUserPrincipal(UUID.randomUUID(), "test@example.com", "Test");

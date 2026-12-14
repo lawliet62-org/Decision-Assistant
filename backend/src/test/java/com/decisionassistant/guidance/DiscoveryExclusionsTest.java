@@ -38,4 +38,14 @@ class DiscoveryExclusionsTest {
     private OfficialProduct product(String name, String id, String url) {
         return new OfficialProduct(name, id, new OfficialOffer(url, "store", new java.math.BigDecimal("10000"), "KRW", null, Instant.now(), "", OfficialStorePolicy.VERSION), "");
     }
+
+    @Test void userOptionNamesExcludeOnServerAndSearchTermsAreSanitizedBoundedAndDistinct() {
+        var excluded = DiscoveryExclusions.from(List.of(), List.of("내 후보 Buds-X"));
+        assertThat(excluded.contains(product("내 후보 BUDS X", "sku-x", "https://qcystore.co.kr/product/x/7/"))).isTrue();
+        assertThat(excluded.searchTerms()).isEmpty();
+        assertThat(excluded.identities()).isEmpty();
+        var names = List.of("Buds \"A\"(2)", "Buds \"A\"(2)", "!!!", "B".repeat(101), "Buds B");
+        var previous = names.stream().map(name -> new CandidateSuggestion(UUID.randomUUID(), name, "https://qcystore.co.kr/product/m/1/", "", "test", Instant.now())).toList();
+        assertThat(DiscoveryExclusions.from(previous, List.of()).searchTerms()).isEqualTo(" -\"Buds  A  2\" -\"Buds B\"");
+    }
 }
