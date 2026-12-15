@@ -79,9 +79,37 @@ JSON-LD Offer가 `https://schema.org/OutOfStock`이었고, 화면에는 `품절`
 
 ### 앤커: JSON-LD 가격이 할인가로 바뀜
 
-`DISPLAYED_REGULAR_PRICE`는 JSON-LD Offer의 `price`가 화면 정상가(`#span_product_price_text`)와 다를 때의 거절이다. 2026-12-03에 5개 상품 페이지를 직접 HTTP로 한 번씩 읽었더니, 모두 JSON-LD `price`가 화면 할인가(`#span_optimum_discount_price`)와 같았다(예: 45는 JSON-LD 129900, 정상가 159,990원, 할인가 129,900원). `priceValidUntil`은 `2026-12-31 00:00`이었다. `AnkerProductVerifierTest`와 `AnkerP41iVerifierTest`(91)의 fixture는 JSON-LD `price`를 정상가로 둔다. 11-30에 4개 제품이 같은 검증을 통과했으므로, 그 뒤 판매처가 JSON-LD 가격의 의미를 바꾼 것으로 판단한다(변경 시점은 관측하지 않아 추정). 직접 응답은 Firecrawl 응답과 같지 않지만, 거절 단계와 직접 응답의 불일치가 정확히 맞는다.
+조치 전 `DISPLAYED_REGULAR_PRICE`는 JSON-LD Offer의 `price`가 화면 정상가(`#span_product_price_text`)와 다를 때의 거절이었다. 2026-12-03에 5개 상품 페이지를 직접 HTTP로 한 번씩 읽었더니, 모두 JSON-LD `price`가 화면 할인가(`#span_optimum_discount_price`)와 같았다(예: 45는 JSON-LD 129900, 정상가 159,990원, 할인가 129,900원). `priceValidUntil`은 `2026-12-31 00:00`이었다. `AnkerProductVerifierTest`와 `AnkerP41iVerifierTest`(91)의 기본 fixture는 JSON-LD `price`를 정상가로 둔다(조치 뒤 새 구조 fixture를 추가했다). 11-30에 4개 제품이 같은 검증을 통과했으므로, 그 뒤 판매처가 JSON-LD 가격의 의미를 바꾼 것으로 판단한다(변경 시점은 관측하지 않아 추정). 직접 응답은 Firecrawl 응답과 같지 않지만, 거절 단계와 직접 응답의 불일치가 정확히 맞는다.
 
-검증기를 새 구조에 맞추는 것은 어떤 가격을 정상가·할인가의 근거로 인정할지 바꾸는 수용 조건 변경이다. 수정하지 않고 #151에 결정 대상으로 등록했다.
+검증기를 새 구조에 맞추는 것은 어떤 가격을 정상가·할인가의 근거로 인정할지 바꾸는 수용 조건 변경이므로 #151에 결정 대상으로 등록했다. 2026-12-04 owner가 기존 구조와 새 구조를 모두 수용하기로 결정했다.
+
+**관측 값(2026-12-05 13:50 UTC, 직접 HTTP로 1회씩).** 원문은 repository 밖 임시 디렉터리에만 두고 확인 후 삭제했다.
+
+| 항목 | 상품 45(색상 4개) | 상품 91(P41i, 단일) |
+|---|---|---|
+| JSON-LD Offer `price` | 4개 모두 129900 | 69900 |
+| `priceValidUntil`, availability | 모두 `2026-12-31 00:00`, InStock | `2026-12-31 00:00`, InStock |
+| 화면 정상가(`#span_product_price_text`, 행 이름 "판매가") | 159,990원 | 129,990원 |
+| 화면 할인가(`#span_optimum_discount_price`) | 129,900원, 행 문구 "할인가 129,900원"(조건 문구 없음) | 69,900원, 행 문구 "할인가 69,900원" |
+| `var product_sale_price` | 129900 | 69900 |
+| `option_stock_data`의 `option_price` | 4개 색상 모두 159990(= 화면 정상가) | 없음 |
+
+**조치(상태: 조치함, 운영 확인 전).** `AnkerProductVerifier`와 `AnkerP41iVerifier`는 JSON-LD 가격, 화면 정상가, 화면 할인가를 따로 읽고 다음처럼 판정한다.
+
+- JSON-LD 가격 = 화면 정상가이면 기존 구조, JSON-LD 가격 = 화면 할인가이면 새 구조로 수용한다. 둘 다 아니면 `DISPLAYED_REGULAR_PRICE`로 거절한다. 단계 이름은 유지하며, 이 변경이 배포된 뒤 이 단계는 "JSON-LD 가격이 화면 정상가도 화면 할인가도 아님"을 뜻한다. 그 전에는 "JSON-LD 가격이 화면 정상가와 다름"이었다.
+- 화면 할인가 ≤ 화면 정상가 검사(`DISPLAYED_SALE_PRICE`)는 JSON-LD가 아니라 화면 정상가와 비교한다. JSON-LD와 비교하면 새 구조에서 항상 참이 되기 때문이다.
+- 색상 상품의 `option_price`는 두 구조 모두 화면 정상가 하나와 대조하고 모든 색상이 같아야 한다(관측 값). 정상가와 할인가 중 하나를 허용하는 방식은 쓰지 않았다. 색상별 JSON-LD 가격은 이전처럼 하나여야 한다(`OFFER_PRICE_AMBIGUOUS`).
+- `priceValidUntil` 필수·72시간 조건, 할인가 행의 조건 문구 거절, 페이지 할인가 변수 = 화면 할인가, 재고·판매 상태 검사는 두 구조에 똑같이 적용한다. 저장 가격은 이전처럼 화면 할인가다.
+- 위 두 원문을 `inspectCatalogPage`와 같은 오프라인 경로로 수정한 검증기에 넣어 45는 VERIFIED 129900원, 91은 VERIFIED 69900원을 확인했다. 최종 확인은 배포 뒤 운영 job의 `anker_price_check` 단계 로그다. 이 로그는 거절할 때만 남으므로, 앤커 5개 상품을 시도한 실행에서 이 로그가 없어야 한다.
+
+관측된 `priceValidUntil`이 `2026-12-31 00:00`(KST) 그대로라면 72시간 조건 때문에 2026-12-28 00:00 KST 이후 수집부터 다시 `PRICE_VALID_UNTIL`로 거절된다. 판매처가 기간을 갱신하는지는 알 수 없다.
+
+**잔여 위험.**
+
+1. 기존 구조 분기를 남겼으므로 "JSON-LD = 화면 정상가, 화면 할인가 < 화면 정상가"인 페이지가 기존 구조인지, 새 구조에서 JSON-LD만 갱신되지 않은 부분 갱신인지 구분하지 못한다. 2026-12-02 이후 이 조합은 관측된 적 없다.
+2. 새 구조에서 `priceValidUntil`을 할인가의 유효 기간으로 보는 것은 schema.org Offer의 `price`·`priceValidUntil` 의미에 근거한 해석이다. 판매처가 이 의미를 밝힌 것은 아니다.
+3. 할인이 끝나 할인가 행이 사라지면 두 구조 모두 `PURCHASE_AREA`로 거절한다. 이번 변경 전부터 있던 한계다.
+4. 상품 91(P41i)은 `option_price`가 없어, 새 구조에서는 화면 정상가를 교차 확인할 다른 출처가 없다. 저장 가격(할인가)은 JSON-LD와 페이지 할인가 변수로 교차 확인되므로, 약해지는 것은 할인가 ≤ 정상가 검사뿐이다.
 
 154의 11-30 `CANONICAL` 거절은 12-02에 재현되지 않았다(canonical을 통과해 뒤 단계에서 거절). 원인은 설명하지 못했다. 같은 날 직접 HTTP에서 canonical은 1개였다.
 
@@ -105,7 +133,7 @@ JSON-LD Offer가 `https://schema.org/OutOfStock`이었고, 화면에는 `품절`
 
 | 로그 | 대상 | 기록 항목 |
 |---|---|---|
-| `anker_price_check product_no=<43·45·40·154·91> stage=<단계>` | 앤커 5개 | 고정 상품 번호, 첫 거절 단계 |
+| `anker_price_check product_no=<43·45·40·154·91> stage=<단계>` | 앤커 5개 | 고정 상품 번호, 첫 거절 단계. `DISPLAYED_REGULAR_PRICE`는 #151 변경 배포 뒤 JSON-LD 가격이 화면 정상가도 화면 할인가도 아니라는 뜻이다([위](#앤커-json-ld-가격이-할인가로-바뀜)) |
 | `sennheiser_price_check product_no=731 stage=<단계> [finalPriceAreas·buyButtons=<개수>]` | 젠하이저 | 단계, 최종가·구매 버튼 영역 수 |
 | `marshall_visible_price_check ... purchaseContainers=<n> pageDiscountLabels=<n>` | MOTIF II·MINOR IV | 기존 항목에 개수 2개 추가 |
 | `marshall_offer_check sku=<등록 SKU 또는 OTHER> stage=UNAVAILABLE availability=<schema.org 값 또는 OTHER>` | Marshall 공통 Offer | 고정 재고 값 |
