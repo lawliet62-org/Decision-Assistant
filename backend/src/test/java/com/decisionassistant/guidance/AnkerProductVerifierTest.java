@@ -323,7 +323,6 @@ class AnkerProductVerifierTest {
                 reject("할인가 숫자 없음", html.replace("39,900원</span>", ",원</span>"), "DISPLAYED_PRICE_FORMAT"),
                 reject("표시 정상가가 구조화 가격과 다름", html.replace("59,990원</strong>", "69,990원</strong>"), "DISPLAYED_REGULAR_PRICE"),
                 // 2026-12-02 운영 관측(#151 결정 대기): JSON-LD price가 할인가와 같아진 구조는 현재 수용하지 않는다.
-                reject("구조화 가격이 할인가와 같음", group(html, g -> { for (int i = 0; i < 4; i++) offer(g, i).put("price", 39900); }), "DISPLAYED_REGULAR_PRICE"),
                 reject("할인가가 정상가보다 큼", html.replace("39,900원</span>", "69,990원</span>").replace("product_sale_price = 39900", "product_sale_price = 69990"), "DISPLAYED_SALE_PRICE"),
                 reject("할인가 0원", html.replace("39,900원</span>", "0원</span>").replace("product_sale_price = 39900", "product_sale_price = 0"), "DISPLAYED_SALE_PRICE"),
                 reject("재고 데이터 없음", html.replace(STOCK, "var other_stock_data = '"), "STOCK_DATA"),

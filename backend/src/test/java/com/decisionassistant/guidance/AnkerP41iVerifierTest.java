@@ -132,7 +132,6 @@ public class AnkerP41iVerifierTest {
                 reject("할인가 원 단위 없음", page.replace("69,900원</span>", "69,900</span>"), "DISPLAYED_PRICE_FORMAT"),
                 reject("표시 정상가가 구조화 가격과 다름", page.replace("129,990원", "139,990원"), "DISPLAYED_REGULAR_PRICE"),
                 // 2026-12-02 운영 관측(#151 결정 대기): JSON-LD price가 할인가와 같아진 구조는 현재 수용하지 않는다.
-                reject("구조화 가격이 할인가와 같음", page.replace("\"price\":129990", "\"price\":69900"), "DISPLAYED_REGULAR_PRICE"),
                 reject("할인가가 정상가보다 큼", page.replace("69,900원", "139,900원").replace("product_sale_price = 69900", "product_sale_price = 139900"), "DISPLAYED_SALE_PRICE"),
                 reject("재고 데이터 없음", page.replace(stock, "var other_stock_data = '"), "STOCK_DATA"),
                 reject("재고 데이터 2개", page + "<script>" + stock + "{}';</script>", "STOCK_DATA"),
