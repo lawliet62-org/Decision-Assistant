@@ -8,15 +8,13 @@ import { FactValue, RequirementChecks } from "./product-facts";
 import { SourceLink } from "@/features/product-lookup/source-link";
 import { BudgetInput } from "@/shared/ui/budget-input";
 import { koreaDate } from "@/shared/format/korea-time";
+import { allUnmet as everyOptionUnmet, commonChecks, comparisonChangeMessages, confirmationFeature, hasConditions as conditionsSelected, money, priceDifference, pricedOptions, savedConditionText, toggleDeferred, visibleOptions } from "./comparison-summary";
 
 type Data = NonNullable<DecisionResponse["comparison"]>;
 type Settings = NonNullable<Data["settings"]>;
 type Snapshot = components["schemas"]["Snapshot"];
-type Check = components["schemas"]["RequirementCheck"];
 const button = "rounded-full border border-zinc-300 px-4 py-2 text-sm disabled:opacity-40";
 const input = "mt-1 block w-full rounded-xl border border-zinc-300 bg-white p-2 text-sm";
-const status = (check?: Check) => check?.status === "MEETS" ? "충족" : check?.status === "BELOW" ? "미달" : "미확인";
-const money = (value: number) => `${value.toLocaleString("ko-KR")}원`;
 
 export function ComparisonWorkspace({ decision, disabled, apply, run, onEditing }: {
   decision: DecisionResponse; disabled: boolean; apply: (data: DecisionResponse) => void;
@@ -39,20 +37,7 @@ export function ComparisonWorkspace({ decision, disabled, apply, run, onEditing 
         params: { path: { decisionId: decision.id! } }, body: { expectedVersion: decision.version ?? 0, settings: next },
       });
       if (!result.data) return fail((result as { error?: unknown }).error);
-      const messages: string[] = [];
-      for (const option of result.data.comparison?.options ?? []) {
-        const before = data.options?.find(item => item.optionId === option.optionId);
-        for (const check of option.checks ?? []) {
-          const old = before?.checks?.find(item => item.id === check.id);
-          if (!old || old.status !== check.status || old.requiredValue !== check.requiredValue)
-            messages.push(`${decision.options?.find(item => item.id === option.optionId)?.name} · ${check.label}: ${old ? status(old) : "조건 없음"} → ${status(check)} (${check.requiredValue})`);
-        }
-        for (const check of before?.checks ?? []) if (!option.checks?.some(item => item.id === check.id))
-          messages.push(`${decision.options?.find(item => item.id === option.optionId)?.name} · ${check.label}: 비교 조건에서 해제`);
-      }
-      if (data.settings?.focus !== next.focus) messages.push(`먼저 볼 정보: ${data.settings?.focus} → ${next.focus}. 사양 표시 순서만 바뀌며 점수와 지원 판정은 바뀌지 않습니다.`);
-      if (JSON.stringify(data.settings?.deferredOptionIds) !== JSON.stringify(next.deferredOptionIds)) messages.push("후보의 비교 보류 상태를 변경했습니다. 후보와 확인 기록은 보존됩니다.");
-      setChange(messages.length ? messages : ["조건을 적용했습니다. 후보별 판정에는 변화가 없습니다."]);
+      setChange(comparisonChangeMessages(data, result.data.comparison, next, decision.options));
       setPrevious(restore ? undefined : data); setDraft(undefined); onEditing(false); apply(result.data);
     } catch { fail(undefined); }
   }
@@ -97,8 +82,7 @@ export function ComparisonWorkspace({ decision, disabled, apply, run, onEditing 
       const saved = data.confirmations?.find(item => item.optionId === optionId && item.feature === feature);
       setConfirmation({ optionId, feature, supported: saved?.supported, note: saved?.note ?? "", sourceUrl: saved?.sourceUrl ?? "" }); onEditing(true); setError(undefined);
     }} onDefer={disabled || draft || confirmation ? undefined : optionId => {
-      const ids = data.settings?.deferredOptionIds ?? [];
-      run(() => save({ ...data.settings!, deferredOptionIds: ids.includes(optionId) ? ids.filter(id => id !== optionId) : [...ids, optionId] }));
+      run(() => save({ ...data.settings!, deferredOptionIds: toggleDeferred(data.settings?.deferredOptionIds, optionId) }));
     }} />
   </section>;
 }
@@ -110,16 +94,16 @@ export function ComparisonSummary({ data, options: givenOptions, products: given
   // 이전 형식의 결정 당시 기록에는 목록 key가 없어 API가 null을 보낸다. 기본값 parameter는 null에 적용되지 않는다.
   const options = givenOptions ?? [];
   const products = givenProducts ?? [];
-  const visible = options.filter(option => !data.settings?.deferredOptionIds?.includes(option.id!));
-  const common = (data.options?.find(item => item.optionId === visible[0]?.id)?.checks ?? []).filter(check => visible.length > 1 && visible.every(option => data.options?.find(item => item.optionId === option.id)?.checks?.some(other => other.id === check.id && other.status === "MEETS")));
+  const visible = visibleOptions(data, options);
+  const common = commonChecks(data, visible);
   const commonIds = new Set(common.map(check => check.id));
-  const hasConditions = !!data.settings?.ancRequired || !!data.settings?.compatibility || data.settings?.maxBudget != null;
-  const allUnmet = visible.length > 0 && hasConditions && visible.every(option => data.options?.find(item => item.optionId === option.id)?.checks?.some(check => check.status !== "MEETS"));
-  const priced = (data.options ?? []).filter(item => visible.some(option => option.id === item.optionId) && item.price != null).sort((a, b) => a.price! - b.price!);
+  const hasConditions = conditionsSelected(data.settings);
+  const allUnmet = everyOptionUnmet(data, visible);
+  const priced = pricedOptions(data, visible);
   const cheapest = priced[0];
   const focused = data.settings?.focus ?? "가격";
   return <div className="space-y-4">
-    <p className="text-sm text-zinc-600">저장 조건: {data.settings?.maxBudget == null ? "예산 제한 없음" : money(data.settings.maxBudget) + " 이하"} · {data.settings?.ancRequired ? "ANC 필수" : "ANC 조건 없음"} · {data.settings?.compatibility ?? "호환성 조건 없음"}</p>
+    <p className="text-sm text-zinc-600">저장 조건: {savedConditionText(data.settings)}</p>
     {allUnmet && <p className="rounded-xl bg-amber-50 p-3 text-sm text-amber-900">현재 모든 필수 조건을 충족한다고 확인된 후보가 없습니다. 미달과 미확인을 구분해 근거를 확인하거나, 후보를 보류하거나, 직접 조건을 바꿀 수 있습니다.</p>}
     {visible.length === 0 && <p className="rounded-xl bg-amber-50 p-3 text-sm">비교 중인 후보가 없습니다. 아래에서 보류한 후보를 복원하거나 비교 준비에서 후보를 추가하세요.</p>}
     <div className={`grid gap-4 md:grid-cols-2 ${visible.length > 2 ? "xl:grid-cols-3" : ""}`}>{visible.map(option => {
@@ -133,17 +117,16 @@ export function ComparisonSummary({ data, options: givenOptions, products: given
         {checks.length === 0 && <p className="text-sm text-zinc-600">{hasConditions ? "공통 충족 조건은 아래에서 확인할 수 있습니다." : "필수 조건을 선택하면 후보별 차이와 미확인 사항을 보여줍니다."}</p>}
         {checks.map(check => <div key={check.id} className="space-y-2"><RequirementChecks compact checks={[check]} label={`${option.name} ${check.label} 판정`} />
           {check.status === "UNKNOWN" && <p className="text-sm text-amber-900">이 조건을 충족하는지 아직 판단할 수 없습니다. 출처에서 확인하거나 이 후보를 보류하세요.</p>}
-          {onConfirm && check.id !== "budget" && <button className={button} onClick={() => onConfirm(option.id!, check.id === "anc" ? "anc" : data.settings!.compatibility!)}>{check.label} 직접 확인·수정</button>}
+          {onConfirm && check.id !== "budget" && <button className={button} onClick={() => onConfirm(option.id!, confirmationFeature(check.id, data.settings!.compatibility!))}>{check.label} 직접 확인·수정</button>}
           {check.id === "budget" && check.status === "UNKNOWN" && <p className="text-xs text-zinc-600">아래 ‘비교 값 확인과 평가’에서 직접 확인한 가격을 입력할 수 있습니다.</p>}
         </div>)}
         {onDefer && <button className={button} onClick={() => onDefer(option.id!)}>이 후보 비교 보류</button>}
       </article>;
     })}</div>
-    {common.length > 0 && <details className="rounded-2xl border p-4"><summary className="cursor-pointer font-medium">공통으로 충족하는 조건 ({common.length})</summary><div className="mt-3 grid gap-4 md:grid-cols-2">{visible.map(option => <div key={option.id}><h3 className="mb-2 font-medium">{option.name}</h3><RequirementChecks compact checks={data.options?.find(item => item.optionId === option.id)?.checks?.filter(check => commonIds.has(check.id))} />{onConfirm && common.filter(check => check.id !== "budget").map(check => <button key={check.id} className={`${button} mt-2`} onClick={() => onConfirm(option.id!, check.id === "anc" ? "anc" : data.settings!.compatibility!)}>{check.label} 직접 확인·수정</button>)}</div>)}</div></details>}
+    {common.length > 0 && <details className="rounded-2xl border p-4"><summary className="cursor-pointer font-medium">공통으로 충족하는 조건 ({common.length})</summary><div className="mt-3 grid gap-4 md:grid-cols-2">{visible.map(option => <div key={option.id}><h3 className="mb-2 font-medium">{option.name}</h3><RequirementChecks compact checks={data.options?.find(item => item.optionId === option.id)?.checks?.filter(check => commonIds.has(check.id))} />{onConfirm && common.filter(check => check.id !== "budget").map(check => <button key={check.id} className={`${button} mt-2`} onClick={() => onConfirm(option.id!, confirmationFeature(check.id, data.settings!.compatibility!))}>{check.label} 직접 확인·수정</button>)}</div>)}</div></details>}
     {priced.length > 1 && <section className="space-y-2 rounded-2xl bg-zinc-50 p-4" aria-label="추가 비용과 차이"><h3 className="font-semibold">추가 비용과 확인된 차이</h3>{priced.slice(1).map(item => {
-      const differences = item.checks?.filter(check => check.id !== "budget" && check.status === "MEETS" && cheapest.checks?.some(other => other.id === check.id && other.status === "BELOW")) ?? [];
-      const uncertain = [...(item.checks ?? []), ...(cheapest.checks ?? [])].some(check => check.status === "UNKNOWN");
-      return <div key={item.optionId} className="text-sm"><p>{options.find(option => option.id === item.optionId)?.name}: {options.find(option => option.id === cheapest.optionId)?.name}보다 {money(item.price! - cheapest.price!)} {item.price === cheapest.price ? "차이 · 같은 가격" : "추가"}</p><p className="text-zinc-600">{differences.length ? `선택한 조건 중 ${differences.map(check => check.label).join(" · ")}은 이 후보가 충족하고 기준 후보는 미달입니다. 근거와 확인 상태는 위에 표시합니다.` : "선택한 필수 조건에서는 추가 비용에 대응하는 지원 차이가 확인되지 않았습니다."}{uncertain && " 미확인 조건이 있어 차이가 없다는 뜻은 아닙니다."}</p></div>;
+      const { extra, samePrice, differences, uncertain } = priceDifference(item, cheapest);
+      return <div key={item.optionId} className="text-sm"><p>{options.find(option => option.id === item.optionId)?.name}: {options.find(option => option.id === cheapest.optionId)?.name}보다 {money(extra)} {samePrice ? "차이 · 같은 가격" : "추가"}</p><p className="text-zinc-600">{differences.length ? `선택한 조건 중 ${differences.map(check => check.label).join(" · ")}은 이 후보가 충족하고 기준 후보는 미달입니다. 근거와 확인 상태는 위에 표시합니다.` : "선택한 필수 조건에서는 추가 비용에 대응하는 지원 차이가 확인되지 않았습니다."}{uncertain && " 미확인 조건이 있어 차이가 없다는 뜻은 아닙니다."}</p></div>;
     })}<p className="text-xs text-zinc-500">가격이 확인된 비교 중 후보끼리만 계산합니다. 추가 비용의 가치와 음질·착용감의 우열은 단정하지 않습니다.</p></section>}
     {(data.settings?.deferredOptionIds?.length ?? 0) > 0 && <div className="space-y-2 border-t pt-3"><h3 className="font-medium">보류한 후보</h3>{options.filter(option => data.settings?.deferredOptionIds?.includes(option.id!)).map(option => <div key={option.id} className="flex items-center justify-between gap-3 text-sm"><span>{option.name} · 후보와 확인 기록 보존</span>{onDefer && <button className={button} onClick={() => onDefer(option.id!)}>비교 복원</button>}</div>)}</div>}
   </div>;

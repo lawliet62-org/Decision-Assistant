@@ -4,7 +4,7 @@ import org.junit.jupiter.api.Test;
 import static org.assertj.core.api.Assertions.assertThat;
 
 class BoseQcSpecificationTest {
-    private static final String HTML = """
+    static final String HTML = """
             <link rel='canonical' href='%s'>
             <h1 class='product-name'>Bose QuietComfort Earbuds</h1>
             <input class='color-attribute' data-color='Ice Blue' id='iceblue-qcearb24-headphonein-ddpmnt-ww'>

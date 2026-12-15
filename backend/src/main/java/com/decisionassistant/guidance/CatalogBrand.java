@@ -15,6 +15,8 @@ final class CatalogBrand {
             Pattern.compile("(^|[^a-z0-9])(marshall|마샬)([^a-z0-9]|$)"),
             Pattern.compile("(^|[^a-z0-9])(sennheiser|젠하이저)([^a-z0-9]|$)"),
             Pattern.compile("(^|[^a-z0-9])(sony|소니)([^a-z0-9]|$)"),
+            // V24 catalog_known_brand와 같은 표식을 유지한다.
+            Pattern.compile("(^|[^a-z0-9])(jbl)([^a-z0-9]|$)"),
             Pattern.compile("(^|[^a-z0-9])(samsung|삼성)([^a-z0-9]|$)"),
             Pattern.compile("(^|[^a-z0-9])(lg|엘지)([^a-z0-9]|$)")
     };

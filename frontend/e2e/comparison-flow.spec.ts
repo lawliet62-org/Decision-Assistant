@@ -72,3 +72,22 @@ test("저장 장애에서 입력을 지키고 모든 후보 보류를 복원할 
   await page.getByRole("button", { name: "비교 복원", exact: true }).first().click();
   await expect(page.getByRole("article", { name: "가상 Alpha 조건 비교" })).toBeVisible();
 });
+
+// 변경 결과는 후보 순서대로 바뀐 판정, 해제한 조건, 먼저 볼 정보 순으로 나열한다. 문구 계산은 comparison-summary.test.ts가 검증한다.
+// fixture 가격: 가상 Alpha 50,000원, 가상 Beta 90,000원. 예산 7만원이면 Beta만 미달이 된다.
+test("조건 적용 후 변경 결과를 후보·조건 순서대로 모두 표시하고 보낸 조건을 저장한다", async ({ page }) => {
+  await page.getByLabel("비교 예산 상한", { exact: true }).fill("7");
+  await page.getByLabel("ANC 지원 필수", { exact: true }).uncheck();
+  await page.getByLabel("먼저 볼 정보", { exact: true }).selectOption("배터리");
+  const saved = page.waitForRequest(r => r.method() === "PUT" && r.url().endsWith("/comparison"));
+  await page.getByRole("button", { name: "조건 적용", exact: true }).click();
+  expect((await saved).postDataJSON().settings).toEqual({ maxBudget: 70000, ancRequired: false, compatibility: "iOS", focus: "배터리", deferredOptionIds: [] });
+  await expect(page.getByRole("status").filter({ hasText: "변경 결과" }).getByRole("listitem")).toHaveText([
+    "가상 Alpha · 최대 예산: 충족 → 충족 (70000원)",
+    "가상 Alpha · ANC 지원: 비교 조건에서 해제",
+    "가상 Beta · 최대 예산: 충족 → 미달 (70000원)",
+    "가상 Beta · ANC 지원: 비교 조건에서 해제",
+    "먼저 볼 정보: 가격 → 배터리. 사양 표시 순서만 바뀌며 점수와 지원 판정은 바뀌지 않습니다.",
+  ]);
+  await expect(page.getByText("저장 조건:", { exact: false })).toHaveText("저장 조건: 70,000원 이하 · ANC 조건 없음 · iOS");
+});

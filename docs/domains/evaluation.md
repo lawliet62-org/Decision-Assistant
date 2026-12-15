@@ -48,4 +48,4 @@ LLM에는 같은 input snapshot만 전달하며 algorithm result를 전달하지
 
 - 규칙: [BR-EVAL-01-04, BR-AI-01-04](../business-rules.md), [ADR 0002](../decisions/0002-independent-evaluation-snapshots.md).
 - 구현: [AlgorithmEvaluator](../../backend/src/main/java/com/decisionassistant/evaluation/AlgorithmEvaluator.java), [ReadinessAnalyzer](../../backend/src/main/java/com/decisionassistant/evaluation/ReadinessAnalyzer.java), [EvaluationService](../../backend/src/main/java/com/decisionassistant/evaluation/EvaluationService.java), [StructureService](../../backend/src/main/java/com/decisionassistant/ai/StructureService.java), [DecisionTaskWriter](../../backend/src/main/java/com/decisionassistant/decision/DecisionTaskWriter.java).
-- 검증: `AlgorithmEvaluatorTest`, `DecisionApiIntegrationTest`, `AiDeletionIntegrationTest`, `frontend/e2e/guided-decision.spec.ts`.
+- 검증: `AlgorithmEvaluatorTest`, `SnapshotFactoryTest`, `SnapshotLoaderTest`, `EvaluationServiceTest`, `StructureServiceTest`, `DecisionApiIntegrationTest`, `AiDeletionIntegrationTest`, `frontend/e2e/guided-decision.spec.ts`.

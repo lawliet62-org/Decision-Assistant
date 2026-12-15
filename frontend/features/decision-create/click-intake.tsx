@@ -8,6 +8,7 @@ import { DecisionCreateForm } from "./decision-create-form";
 import { problemMessage } from "@/features/product-lookup/product-picker";
 import { OfficialPolicyNotice } from "@/features/product-lookup/official-policy-notice";
 import { BudgetInput } from "@/shared/ui/budget-input";
+import { canSubmitDiscovery, discoveryCreateRequest, discoveryUnavailable, toggleRequirement, toggleUse } from "./intake-request";
 
 type Template = components["schemas"]["IntakeTemplate"];
 type Capabilities = components["schemas"]["LookupCapabilities"];
@@ -51,12 +52,7 @@ export function ClickIntake({ initialCategory }: { initialCategory?: string }) {
     if (inFlight.current || !template) return;
     inFlight.current = true; setPending(true); setError(undefined);
     try {
-      const { data, error } = await api.POST("/api/v1/decisions", { body: {
-        templateKey: template.key, intentText: note || undefined, title: title.trim() || undefined,
-        discovery: { templateVersion: template.version!, uses: (template.uses ?? []).filter(value => uses.includes(value)), maxBudget: budget, compatibility, minimumRequirements,
-          searchConsent: consents.search, collectionConsent: consents.collection,
-          aiConsent: consents.ai, sensitiveDataAcknowledged: consents.sensitive },
-      } });
+      const { data, error } = await api.POST("/api/v1/decisions", { body: discoveryCreateRequest({ template, uses, budget, compatibility, minimumRequirements, title, note, consents }) });
       if (error || !data?.id) { setError(problemMessage(error)); return; }
       router.push(`/decisions/${data.id}`);
     } catch { setError("연결이 끊겼습니다. 최근 비교에서 생성 여부를 확인하세요."); }
@@ -73,7 +69,7 @@ export function ClickIntake({ initialCategory }: { initialCategory?: string }) {
       <fieldset disabled={pending || !web || !template} className="space-y-7">
         <ChoiceGroup title="제품군" options={templates.map(item => ({ value: item.key!, label: item.label! }))} selected={template?.key ?? undefined} onSelect={value => { setCategory(value!); setUses([]); setBudget(50000); setCompatibility(undefined); setMinimumRequirements({}); }} />
         {template && <>
-          <ChoiceGroup title="주로 어떻게 쓰나요? (복수 선택)" options={[{ label: "아직 모르겠어요" }, ...(template.uses ?? []).map(value => ({ value, label: value }))]} selected={uses} onSelect={value => setUses(current => value === undefined ? [] : current.includes(value) ? current.filter(item => item !== value) : [...current, value])} />
+          <ChoiceGroup title="주로 어떻게 쓰나요? (복수 선택)" options={[{ label: "아직 모르겠어요" }, ...(template.uses ?? []).map(value => ({ value, label: value }))]} selected={uses} onSelect={value => setUses(current => toggleUse(current, value))} />
           <div className="max-w-md"><BudgetInput label="최대 예산" value={budget} onChange={setBudget} /></div>
           <ChoiceGroup title="필요한 호환성" options={[{ label: "상관없음" }, ...(template.compatibility ?? []).map(value => ({ value, label: value }))]} selected={compatibility} onSelect={setCompatibility} />
           <p className="text-xs text-zinc-500">선택한 호환성을 확인하지 못한 제품은 별도로 표시합니다.{template.key === "EARBUDS" && " Android·iOS는 기본 연결·음악·통화 사용을 뜻합니다. 전용 앱과 기기별 추가 기능은 근거가 있으면 따로 안내합니다."}</p>
@@ -82,11 +78,7 @@ export function ClickIntake({ initialCategory }: { initialCategory?: string }) {
             <p className="text-sm text-zinc-600">필요한 항목만 선택하세요. 조건 충족 제품은 판매가 낮은 순으로 보여드리며, 미달하거나 근거가 부족한 제품은 따로 표시합니다.</p>
             {template.minimumRequirements.map(item => <ChoiceGroup key={item.id} title={item.label!}
               options={[{ label: "상관없음" }, ...(item.choices ?? []).map(choice => ({ value: choice.id ?? undefined, label: choice.label! }))]}
-              selected={minimumRequirements[item.id!]} onSelect={value => setMinimumRequirements(current => {
-                const next = { ...current };
-                if (value === undefined || current[item.id!] === value) delete next[item.id!]; else next[item.id!] = value;
-                return next;
-              })} />)}
+              selected={minimumRequirements[item.id!]} onSelect={value => setMinimumRequirements(current => toggleRequirement(current, item.id!, value))} />)}
             {template.key === "TABLET" && <p className="text-xs text-zinc-500">전용 펜 지원은 능동형 펜과의 호환을 뜻하며, 펜 기본 포함 여부와는 다릅니다.</p>}
           </fieldset>}
           <details className="text-sm"><summary className="cursor-pointer text-zinc-600">상세 조건 (선택)</summary><div className="mt-3 space-y-3">
@@ -107,9 +99,9 @@ export function ClickIntake({ initialCategory }: { initialCategory?: string }) {
           <p className="text-xs text-zinc-500">제품 이미지는 공식 판매처의 이미지 서버에서 직접 불러옵니다. 이때 해당 서버에 IP 주소가 전달되며, 현재 페이지 주소는 전달하지 않습니다.</p>
         </fieldset>}
         {catalog && <p className="text-xs text-zinc-500">제품 이미지는 공식 판매처 서버에서 불러오며 해당 서버에 IP 주소가 전달됩니다.</p>}
-        {!catalog && web && ai && !(web.searchEnabled && web.importEnabled && ai.enabled) && <p role="status" className="text-sm text-amber-800">현재 추천 서비스가 꺼져 있습니다. 제품 직접 추가를 이용하세요.</p>}
+        {discoveryUnavailable(web, ai) && <p role="status" className="text-sm text-amber-800">현재 추천 서비스가 꺼져 있습니다. 제품 직접 추가를 이용하세요.</p>}
         {error && <p role="alert" className="text-sm text-red-700">{error}</p>}
-        <button disabled={!template || !web || (!catalog && (!web.searchEnabled || !web.importEnabled || !ai?.enabled || !Object.values(consents).every(Boolean)))} className="rounded-full bg-emerald-800 px-6 py-3 font-semibold text-white disabled:opacity-40">{pending ? "비교 준비 중…" : "추천 제품 보기"}</button>
+        <button disabled={!canSubmitDiscovery({ template, web, ai, consents })} className="rounded-full bg-emerald-800 px-6 py-3 font-semibold text-white disabled:opacity-40">{pending ? "비교 준비 중…" : "추천 제품 보기"}</button>
       </fieldset>
     </form>}
   </div>;

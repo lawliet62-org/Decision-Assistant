@@ -38,8 +38,12 @@ for (const [key, name, use] of [["LAPTOP", "노트북", "학업"], ["PHONE", "�
     await expect(page.getByRole("table")).toContainText("미확인");
     await expect(page.getByRole("table")).toContainText("사용자 확인 전");
     await expect(page.getByRole("button", { name: "검증된 평가 실행" })).not.toBeVisible();
-    await page.getByRole("region", { name: "제품 주요 정보 표" }).focus();
+    const factsTable = page.getByRole("region", { name: "제품 주요 정보 표" });
+    await factsTable.focus();
+    await expect(factsTable).toBeFocused();
     await page.keyboard.press("ArrowRight");
+    // 모바일 폭에서는 표가 넘치므로 키보드로 가로 스크롤할 수 있어야 한다.
+    if (key === "EARBUDS") await expect.poll(() => factsTable.evaluate(element => element.scrollLeft)).toBeGreaterThan(0);
     if (key === "EARBUDS") await page.screenshot({ path: test.info().outputPath("mobile-comparison.png"), fullPage: true });
     await page.getByRole("button", { name: "실제 선택 기록으로 이동" }).click();
     await page.getByLabel("실제로 선택한 후보").selectOption({ label: name + " Alpha" });

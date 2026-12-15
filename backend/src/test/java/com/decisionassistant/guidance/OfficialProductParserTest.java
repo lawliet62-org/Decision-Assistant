@@ -2,7 +2,9 @@ package com.decisionassistant.guidance;
 
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.ValueSource;
+import static com.decisionassistant.guidance.OfficialProductParser.Rejection.*;
 import java.time.Instant;
 import java.util.*;
 import static org.assertj.core.api.Assertions.*;
@@ -15,6 +17,12 @@ class OfficialProductParserTest {
     private OfficialProduct parse(String data) { return parse(data, URL); }
     private OfficialProduct parse(String data, String resolved) {
         return OfficialProductParser.parse(URL, new WebEvidenceProvider.Page("Buds", "Buds ANC 지원", "<script type='application/ld+json'>" + data + "</script>" + PURCHASE, resolved), Instant.now());
+    }
+    private OfficialProductParser.Result inspect(String data) {
+        return inspect(data, PURCHASE);
+    }
+    private OfficialProductParser.Result inspect(String data, String purchase) {
+        return OfficialProductParser.inspect(URL, new WebEvidenceProvider.Page("", "", "<script type='application/ld+json'>" + data + "</script>" + purchase, URL), Instant.now());
     }
     private String product(String offer) { return "{\"@type\":\"Product\",\"name\":\"Buds\",\"sku\":\"buds-1\",\"image\":\"/web/product/buds.jpg\"," + offer + "}"; }
 
@@ -35,11 +43,18 @@ class OfficialProductParserTest {
         var result = OfficialProductParser.inspect(url, new WebEvidenceProvider.Page("", "", html, url), Instant.now(), true);
         assertThat(result.product().offer().price()).isEqualByComparingTo("159000");
         assertThat(OfficialProductParser.inspect(url, new WebEvidenceProvider.Page("", "", html, url), Instant.now()).product()).isNull();
-        for (var invalid : List.of(html.replace("159,000", "회원 159,000"), html.replace("prd_select_box", "color_select"),
-                html.replace("/order/sheet", "/other"), html.replace("바로 구매", "일시품절"), html.replace("Float Run</p>", "다른 모델</p>"),
-                html.replace("159,000</strong>", "159,000</strong><b class='price'>140,000</b>")))
-            assertThat(OfficialProductParser.inspect(url, new WebEvidenceProvider.Page("", "", invalid, url), Instant.now(), true).product()).isNull();
-        assertThat(OfficialProductParser.inspect(url, new WebEvidenceProvider.Page("", "", html, url + "2"), Instant.now(), true).product()).isNull();
+        assertThat(result.product().identity()).isEqualTo("sony-kr:109871591");
+        assertThat(result.product().priceQuote()).isEqualTo("판매가 159,000원");
+        assertThat(OfficialProductParser.inspect(url, new WebEvidenceProvider.Page("", "", html, url), Instant.now()).rejection()).isEqualTo(UNREGISTERED_STORE);
+        var invalid = Map.of(html.replace("159,000", "회원 159,000"), CONDITIONAL_PRICE, html.replace("prd_select_box", "color_select"), VARIANT_UNSUPPORTED,
+                html.replace("/order/sheet", "/other"), UNAVAILABLE, html.replace("바로 구매", "일시품절"), UNAVAILABLE,
+                html.replace("class='direct'", "class='direct' disabled"), UNAVAILABLE,
+                html.replace("Float Run</p>", "다른 모델</p>"), IDENTITY_INVALID,
+                html.replace("<title>플로트 런 Float Run : 소니</title>", ""), IDENTITY_INVALID,
+                html.replace("159,000</strong>", "159,000</strong><b class='price'>140,000</b>"), PRICE_CONTEXT_MISSING);
+        invalid.forEach((page, reason) -> assertThat(OfficialProductParser.inspect(url, new WebEvidenceProvider.Page("", "", page, url), Instant.now(), true).rejection())
+                .as(reason.name()).isEqualTo(reason));
+        assertThat(OfficialProductParser.inspect(url, new WebEvidenceProvider.Page("", "", html, url + "2"), Instant.now(), true).rejection()).isEqualTo(RESOLVED_URL_MISMATCH);
         assertThat(OfficialStorePolicy.store(url + "?option=other")).isEmpty();
         assertThat(OfficialProductParser.inspect(url, new WebEvidenceProvider.Page("", "", "<title>소니</title>", url), Instant.now(), true).rejection())
                 .isEqualTo(OfficialProductParser.Rejection.PRODUCT_MISSING);
@@ -110,7 +125,45 @@ class OfficialProductParserTest {
         assertThat(product.offer().imageUrl()).isEqualTo("https://qcystore.co.kr/web/product/buds.jpg");
         assertThat(product.offer().purchaseUrl()).isEqualTo(URL);
         assertThat(product.offer().policyVersion()).isEqualTo(OfficialStorePolicy.VERSION);
+        assertThat(product.identity()).isEqualTo("qcy-kr:buds-1");
+        assertThat(product.offer().seller()).isEqualTo("QCY 공식몰");
+        assertThat(product.offer().currency()).isEqualTo("KRW");
+        assertThat(product.offer().priceBasis()).isEqualTo("상품 구조화 데이터·구매 영역을 대조한 판매가");
+        assertThat(product.priceQuote()).contains("21,900");
         assertThat(parse(product(OFFER).replace("/web/product/buds.jpg", "https://unverified.example/image.jpg")).offer().imageUrl()).isNull();
+    }
+
+    @Test void resultFieldsUseNormalizedNameIdentityCleanDescriptionAndFirstImage() {
+        var at = Instant.parse("2026-11-01T00:00:00Z");
+        var data = "{\"@type\":\"Product\",\"name\":\"Buds\",\"description\":\"<p>좋은 <b>소리</b></p>\",\"image\":[\"/a.jpg\",\"/b.jpg\"]," + OFFER + "}";
+        var product = OfficialProductParser.inspect(URL, new WebEvidenceProvider.Page("", "", "<script type='application/ld+json'>" + data + "</script>" + PURCHASE, URL), at).product();
+        assertThat(product.identity()).as("sku가 없으면 판매처와 정규화한 이름").isEqualTo("qcy-kr:buds");
+        assertThat(product.description()).isEqualTo("좋은 소리");
+        assertThat(product.offer().imageUrl()).isEqualTo("https://qcystore.co.kr/a.jpg");
+        assertThat(product.offer().fetchedAt()).isEqualTo(at);
+        var objectImage = inspect(data.replace("[\"/a.jpg\",\"/b.jpg\"]", "{\"url\":\"/c.jpg\"}")).product();
+        assertThat(objectImage.offer().imageUrl()).isEqualTo("https://qcystore.co.kr/c.jpg");
+        assertThat(inspect(data.replace(",\"image\":[\"/a.jpg\",\"/b.jpg\"]", "")).product().offer().imageUrl()).isNull();
+        var longDescription = inspect(data.replace("<p>좋은 <b>소리</b></p>", "가".repeat(1600))).product();
+        assertThat(longDescription.description()).hasSize(1500);
+    }
+
+    @ParameterizedTest(name = "{0}") @ValueSource(strings = {"\"21900.00\"", "21900.0", "\"21900\""})
+    void acceptsWholeKrwPricesWrittenWithZeroDecimals(String price) {
+        var result = inspect(product("\"offers\":{\"@type\":\"Offer\",\"price\":" + price + ",\"priceCurrency\":\"KRW\"}"));
+        assertThat(result.rejection()).isNull();
+        assertThat(result.product().offer().price()).isEqualByComparingTo("21900");
+    }
+
+    @ParameterizedTest(name = "{0}") @ValueSource(strings = {
+            "\"offers\":{\"@type\":\"Offer\",\"price\":21900,\"priceCurrency\":\"KRW\",\"availability\":\"https://schema.org/OnlineOnly\"}",
+            "\"offers\":{\"@type\":\"Offer\",\"price\":21900,\"priceCurrency\":\"KRW\",\"availability\":\"https://schema.org/InStock\",\"itemCondition\":\"https://schema.org/NewCondition\"}",
+            "\"offers\":{\"@type\":\"Offer\",\"price\":21900,\"priceCurrency\":\"KRW\",\"priceValidUntil\":\"2999-12-31\"}",
+            "\"offers\":{\"@type\":\"Offer\",\"price\":21900,\"priceCurrency\":\"KRW\",\"url\":\"https://qcystore.co.kr/product/detail.html?product_no=1033\"}",
+            "\"offers\":[{\"@type\":\"Offer\",\"price\":21900,\"priceCurrency\":\"KRW\"},{\"@type\":\"Offer\",\"price\":\"21900\",\"priceCurrency\":\"KRW\"}]",
+            "\"offers\":{\"@type\":[\"Offer\",\"Thing\"],\"price\":21900,\"priceCurrency\":\"KRW\"}"})
+    void acceptsUnconditionalNewInStockOffersForThisPage(String offer) {
+        assertThat(inspect(product(offer)).rejection()).isNull();
     }
 
     @Test void reportsRejectionWithoutChangingAcceptanceOrRetainingPageContent() {
@@ -126,19 +179,130 @@ class OfficialProductParserTest {
         assertThat(OfficialProductParser.inspect(URL, new WebEvidenceProvider.Page("", "", html.replace("KRW", "USD"), URL), Instant.now()).rejection())
                 .isEqualTo(OfficialProductParser.Rejection.CURRENCY_UNSUPPORTED);
     }
-    @ParameterizedTest @ValueSource(strings = {
-            "\"offers\":{\"@type\":\"AggregateOffer\",\"lowPrice\":1,\"priceCurrency\":\"KRW\"}",
-            "\"offers\":{\"@type\":\"Offer\",\"price\":1,\"priceCurrency\":\"USD\"}",
-            "\"offers\":{\"@type\":\"Offer\",\"price\":-1,\"priceCurrency\":\"KRW\"}",
-            "\"offers\":{\"@type\":\"Offer\",\"price\":1,\"priceCurrency\":\"KRW\",\"availability\":\"https://schema.org/OutOfStock\"}",
-            "\"offers\":{\"@type\":\"Offer\",\"price\":1,\"priceCurrency\":\"KRW\",\"eligibleCustomerType\":\"Member\"}",
-            "\"offers\":{\"@type\":\"Offer\",\"price\":1,\"priceCurrency\":\"KRW\",\"priceSpecification\":{\"name\":\"카드 혜택가\"}}",
-            "\"offers\":{\"@type\":\"Offer\",\"price\":1,\"priceCurrency\":\"KRW\",\"url\":\"https://unverified.example/buds\"}",
-            "\"offers\":{\"@type\":\"Offer\",\"price\":1,\"priceCurrency\":\"KRW\",\"priceValidUntil\":\"2020-01-01\"}", "\"offers\":null"
-    }) void rejectsNonComparablePrices(String offer) { assertThat(parse(product(offer))).isNull(); }
+    // 구매 영역 금액(21,900원)과 같은 가격을 사용해 각 변형이 겨냥한 검증으로만 거절되는지 사유까지 확인한다.
+    @ParameterizedTest(name = "{1}: {0}") @CsvSource(delimiter = '|', textBlock = """
+            {"@type":"AggregateOffer","lowPrice":21900,"highPrice":21900,"priceCurrency":"KRW"}                       | OFFER_TYPE_UNSUPPORTED
+            {"price":21900,"priceCurrency":"KRW"}                                                                       | OFFER_TYPE_UNSUPPORTED
+            {"@type":"Offer","price":21900,"priceCurrency":"USD"}                                                       | CURRENCY_UNSUPPORTED
+            {"@type":"Offer","price":21900}                                                                             | CURRENCY_UNSUPPORTED
+            {"@type":"Offer","price":21900,"priceCurrency":"KRW","eligibleCustomerType":"Member"}                       | CONDITIONAL_PRICE
+            {"@type":"Offer","price":21900,"priceCurrency":"KRW","priceSpecification":{"name":"카드 혜택가"}}            | CONDITIONAL_PRICE
+            {"@type":"Offer","price":21900,"priceCurrency":"KRW","eligibleQuantity":{"value":2}}                        | CONDITIONAL_PRICE
+            {"@type":"Offer","price":21900,"priceCurrency":"KRW","validForMemberTier":"gold"}                           | CONDITIONAL_PRICE
+            {"@type":"Offer","price":21900,"priceCurrency":"KRW","businessFunction":"http://purl.org/goodrelations/v1#LeaseOut"} | CONDITIONAL_PRICE
+            {"@type":"Offer","price":21900,"priceCurrency":"KRW","availability":"https://schema.org/OutOfStock"}        | UNAVAILABLE
+            {"@type":"Offer","price":21900,"priceCurrency":"KRW","availability":"https://schema.org/PreOrder"}          | UNAVAILABLE
+            {"@type":"Offer","price":21900,"priceCurrency":"KRW","availability":"InStock"}                              | UNAVAILABLE
+            {"@type":"Offer","price":21900,"priceCurrency":"KRW","itemCondition":"https://schema.org/UsedCondition"}   | NOT_NEW
+            {"@type":"Offer","price":21900,"priceCurrency":"KRW","itemCondition":"https://schema.org/RefurbishedCondition"} | NOT_NEW
+            {"@type":"Offer","price":21900,"priceCurrency":"KRW","url":"https://unverified.example/buds"}              | OFFER_URL_MISMATCH
+            {"@type":"Offer","price":21900,"priceCurrency":"KRW","url":"https://qcystore.co.kr/product/detail.html?product_no=999"} | OFFER_URL_MISMATCH
+            {"@type":"Offer","price":21900,"priceCurrency":"KRW","priceValidUntil":"2020-01-01"}                       | PRICE_EXPIRED
+            {"@type":"Offer","price":21900,"priceCurrency":"KRW","priceValidUntil":"2999/12/31"}                       | PRICE_INVALID
+            {"@type":"Offer","price":-21900,"priceCurrency":"KRW"}                                                      | PRICE_INVALID
+            {"@type":"Offer","price":0,"priceCurrency":"KRW"}                                                           | PRICE_INVALID
+            {"@type":"Offer","price":"","priceCurrency":"KRW"}                                                          | PRICE_INVALID
+            {"@type":"Offer","price":"21,900","priceCurrency":"KRW"}                                                    | PRICE_INVALID
+            {"@type":"Offer","price":"21900.50","priceCurrency":"KRW"}                                                  | PRICE_INVALID
+            {"@type":"Offer","price":100000001,"priceCurrency":"KRW"}                                                   | PRICE_INVALID
+            [{"@type":"Offer","price":21900,"priceCurrency":"KRW"},{"@type":"Offer","price":12900,"priceCurrency":"KRW"}] | PRICE_AMBIGUOUS
+            []                                                                                                          | OFFER_MISSING
+            null                                                                                                        | OFFER_MISSING
+            """)
+    void rejectsNonComparablePrices(String offer, OfficialProductParser.Rejection reason) {
+        assertThat(inspect(product("\"offers\":" + offer)).rejection()).isEqualTo(reason);
+    }
+
+    @Test void productWithoutOffersHasNoPrice() {
+        assertThat(inspect("{\"@type\":\"Product\",\"name\":\"Buds\",\"sku\":\"buds-1\"}").rejection()).isEqualTo(OFFER_MISSING);
+    }
+
+    @Test void catalogPriceValidUntilMustCoverTheWholeSeventyTwoHourLifetime() {
+        // 확인 시각 + 72시간의 UTC 날짜까지 유효해야 한다(2026-11-01T00:00Z + 72h = 2026-11-04).
+        for (var at : List.of(Instant.parse("2026-11-01T00:00:00Z"), Instant.parse("2026-11-01T23:59:59Z"))) {
+            assertThat(inspectCatalog("2026-11-04", at).rejection()).as(at + " 같은 날").isNull();
+            assertThat(inspectCatalog("2026-11-03", at).rejection()).as(at + " 하루 전").isEqualTo(PRICE_EXPIRED);
+        }
+        assertThat(inspectCatalog("2026-11-05", Instant.parse("2026-11-02T00:00:00Z")).rejection()).isNull();
+        assertThat(inspectCatalog("2026-11-04", Instant.parse("2026-11-02T00:00:00Z")).rejection()).isEqualTo(PRICE_EXPIRED);
+    }
+    private OfficialProductParser.Result inspectCatalog(String validUntil, Instant at) {
+        var offer = "\"offers\":{\"@type\":\"Offer\",\"price\":21900,\"priceCurrency\":\"KRW\",\"priceValidUntil\":\"" + validUntil + "\"}";
+        var html = "<script type='application/ld+json'>" + product(offer) + "</script>" + PURCHASE;
+        return OfficialProductParser.inspect(URL, new WebEvidenceProvider.Page("", "", html, URL), at, true);
+    }
+
+    @Test void pageAndProductPreconditionsReportTheirOwnReasons() {
+        var html = "<script type='application/ld+json'>" + product(OFFER) + "</script>" + PURCHASE;
+        assertThat(OfficialProductParser.inspect("https://evil.example/product/1033", new WebEvidenceProvider.Page("", "", html, URL), Instant.now()).rejection())
+                .isEqualTo(UNREGISTERED_STORE);
+        assertThat(OfficialProductParser.inspect(URL, new WebEvidenceProvider.Page("", "", html, " "), Instant.now()).rejection()).isEqualTo(RESOLVED_URL_MISSING);
+        assertThat(OfficialProductParser.inspect(URL, new WebEvidenceProvider.Page("", "", html, URL.replace("1033", "999")), Instant.now()).rejection())
+                .isEqualTo(RESOLVED_URL_MISMATCH);
+        assertThat(OfficialProductParser.inspect(URL, new WebEvidenceProvider.Page("", "", html, "https://evil.example/product/1033"), Instant.now()).rejection())
+                .isEqualTo(RESOLVED_URL_MISMATCH);
+        var padded = html + "<!--" + "x".repeat(2_000_000 - html.length() - 7) + "-->";
+        assertThat(padded).hasSize(2_000_000);
+        assertThat(OfficialProductParser.inspect(URL, new WebEvidenceProvider.Page("", "", padded, URL), Instant.now()).rejection()).isNull();
+        assertThat(OfficialProductParser.inspect(URL, new WebEvidenceProvider.Page("", "", padded + " ", URL), Instant.now()).rejection()).isEqualTo(HTML_TOO_LARGE);
+        assertThat(inspect(product(OFFER).replace("\"name\":\"Buds\"", "\"name\":\" \"")).rejection()).isEqualTo(PRODUCT_NAME_INVALID);
+        assertThat(inspect(product(OFFER).replace("\"name\":\"Buds\",", "")).rejection()).isEqualTo(PRODUCT_NAME_INVALID);
+        var longest = "B".repeat(200);
+        assertThat(inspect(product(OFFER).replace("\"Buds\"", "\"" + longest + "\""), PURCHASE.replace(">Buds<", ">" + longest + "<")).rejection()).isNull();
+        assertThat(inspect(product(OFFER).replace("\"Buds\"", "\"" + longest + "B\""), PURCHASE.replace(">Buds<", ">" + longest + "B<")).rejection())
+                .isEqualTo(PRODUCT_NAME_INVALID);
+        assertThat(inspect(product(OFFER).replace("buds-1", "s".repeat(301))).rejection()).isEqualTo(IDENTITY_INVALID);
+    }
+
+    @Test void jsonLdDiscoveryFollowsGraphMainEntityAndTypeArraysWithinLimits() {
+        var item = product(OFFER);
+        for (var data : List.of("{\"@context\":\"https://schema.org\",\"@graph\":[{\"@type\":\"WebPage\"}," + item + "]}",
+                "{\"@type\":\"WebPage\",\"mainEntity\":" + item + "}", item.replace("\"@type\":\"Product\"", "\"@type\":[\"Thing\",\"Product\"]"),
+                "[" + item + "]"))
+            assertThat(inspect(data).rejection()).as(data).isNull();
+        var html = "<script type='application/ld+json'>{broken</script><script type='application/ld+json'>" + item + "</script>" + PURCHASE;
+        assertThat(OfficialProductParser.inspect(URL, new WebEvidenceProvider.Page("", "", html, URL), Instant.now()).rejection()).isNull();
+        var oversized = item.replace("\"name\":\"Buds\"", "\"name\":\"Buds\",\"description\":\"" + "x".repeat(200_000) + "\"");
+        assertThat(inspect(oversized).rejection()).isEqualTo(PRODUCT_MISSING);
+        assertThat(inspect(nest(item, 8)).rejection()).isNull();
+        assertThat(inspect(nest(item, 9)).rejection()).isEqualTo(PRODUCT_MISSING);
+    }
+    private static String nest(String item, int depth) {
+        var data = item;
+        for (int i = 0; i < depth; i++) data = "{\"@graph\":" + data + "}";
+        return data;
+    }
+
+    @Test void productLinkedToThisPageIsChosenAmongRelatedProducts() {
+        var current = product(OFFER).replace("\"name\":\"Buds\"", "\"name\":\"Buds\",\"url\":\"" + URL + "\"");
+        var related = product(OFFER.replace("21900", "9900")).replace("\"Buds\"", "\"Case\"").replace("buds-1", "case-1")
+                .replace("\"name\":\"Case\"", "\"name\":\"Case\",\"url\":\"https://qcystore.co.kr/product/detail.html?product_no=2000\"");
+        var chosen = inspect("[" + related + "," + current + "]");
+        assertThat(chosen.rejection()).isNull();
+        assertThat(chosen.product().name()).isEqualTo("Buds");
+        assertThat(chosen.product().offer().price()).isEqualByComparingTo("21900");
+        var byId = current.replace("\"url\":", "\"@id\":");
+        assertThat(inspect("[" + related + "," + byId + "]").product().name()).isEqualTo("Buds");
+        assertThat(inspect("[" + current + "," + current.replace("buds-1", "buds-2") + "]").rejection()).isEqualTo(PRODUCT_AMBIGUOUS);
+        assertThat(inspect("[" + product(OFFER) + "," + related + "]").rejection()).isEqualTo(PRODUCT_AMBIGUOUS);
+    }
+
+    @Test void appleOfferSkuMustBeSingleAndMatchTheProduct() {
+        var url = "https://www.apple.com/kr/shop/buy-airpods/airpods-pro-3";
+        var data = "<title>AirPods Pro 3</title><script type='application/ld+json'>{\"@type\":\"Product\",\"name\":\"AirPods Pro 3\",\"url\":\"" + url + "\",\"offers\":{\"@type\":\"Offer\",\"sku\":\"MFHP4KH/A\",\"price\":369000,\"priceCurrency\":\"KRW\"}}</script>";
+        var purchase = "<div class='product-selection-area'><a data-slot-name='productSelection' href='" + url + "?product=mfhp4kh/a&amp;step=select'><span class='current_price'>₩369,000</span></a></div>";
+        assertThat(OfficialProductParser.inspect(url, new WebEvidenceProvider.Page("", "", data.replace("\"name\":\"AirPods Pro 3\",", "\"name\":\"AirPods Pro 3\",\"sku\":\"mfhp4kh/a\",") + purchase, url), Instant.now())
+                .rejection()).as("대소문자만 다른 상품 SKU").isNull();
+        for (var invalid : List.of(data.replace("\"sku\":\"MFHP4KH/A\",", ""), data.replace("\"sku\":\"MFHP4KH/A\",", "\"sku\":\" \","),
+                data.replace("\"name\":\"AirPods Pro 3\",", "\"name\":\"AirPods Pro 3\",\"sku\":\"OTHER/A\","),
+                data.replace("\"offers\":{\"@type\":\"Offer\",\"sku\":\"MFHP4KH/A\",\"price\":369000,\"priceCurrency\":\"KRW\"}",
+                        "\"offers\":[{\"@type\":\"Offer\",\"sku\":\"MFHP4KH/A\",\"price\":369000,\"priceCurrency\":\"KRW\"},{\"@type\":\"Offer\",\"sku\":\"MFHQ4KH/A\",\"price\":369000,\"priceCurrency\":\"KRW\"}]")))
+            assertThat(OfficialProductParser.inspect(url, new WebEvidenceProvider.Page("", "", invalid + purchase, url), Instant.now()).rejection())
+                    .isEqualTo(IDENTITY_INVALID);
+    }
 
     @Test void rejectsAmbiguousProductsRedirectsAndUnverifiedStores() {
-        assertThat(parse("[" + product(OFFER) + "," + product(OFFER).replace("Buds", "Case") + "]")).isNull();
+        assertThat(inspect("[" + product(OFFER) + "," + product(OFFER).replace("Buds", "Case") + "]").rejection()).isEqualTo(PRODUCT_AMBIGUOUS);
         assertThat(parse(product(OFFER), "https://evil.example/product/1033")).isNull();
         assertThat(parse(product(OFFER), null)).isNull();
         assertThat(parse(product(OFFER), URL.replace("1033", "999"))).isNull();
@@ -149,8 +313,14 @@ class OfficialProductParserTest {
     @Test void acceptsSamePriceColorVariantsButNotCapacityOrDifferentPrices() {
         var variants = "{\"@type\":\"ProductGroup\",\"name\":\"Buds\",\"productGroupID\":\"model-a\",\"variesBy\":[\"color\"],\"hasVariant\":[" + product(OFFER) + "," + product(OFFER) + "]}";
         assertThat(parse(variants).offer().price()).isEqualByComparingTo("21900");
-        assertThat(parse(variants.replace("color", "size"))).isNull();
-        assertThat(parse(variants.replaceFirst("21900", "12900"))).isNull();
+        assertThat(inspect(variants.replace("color", "size")).rejection()).isEqualTo(VARIANT_UNSUPPORTED);
+        assertThat(inspect(variants.replaceFirst("21900", "12900")).rejection()).isEqualTo(PRICE_AMBIGUOUS);
+        for (var dimension : List.of("\"color\"", "\"https://schema.org/color\"", "[\"http://schema.org/color\"]"))
+            assertThat(inspect(variants.replace("[\"color\"]", dimension)).rejection()).as(dimension).isNull();
+        assertThat(inspect(variants.replace("\"variesBy\":[\"color\"],", "")).rejection()).isEqualTo(VARIANT_UNSUPPORTED);
+        assertThat(inspect(variants.replace("[\"color\"]", "[]")).rejection()).isEqualTo(VARIANT_UNSUPPORTED);
+        assertThat(inspect(variants.replace("[\"color\"]", "[\"color\",\"size\"]")).rejection()).isEqualTo(VARIANT_UNSUPPORTED);
+        assertThat(inspect(variants.substring(0, variants.indexOf("\"hasVariant\"")) + "\"hasVariant\":[]}").rejection()).isEqualTo(OFFER_MISSING);
         assertThat(OfficialProductParser.samePage(URL, "https://qcystore.co.kr/product/이어폰/1033/category/1/")).isTrue();
     }
     @Test void ht20OnlyAcceptsKnownColorOptionsWithMatchingPrices() {
@@ -166,14 +336,6 @@ class OfficialProductParserTest {
                 html.replaceFirst("InStock", "OutOfStock"), html.replace("퍼플", "블랙")))
             assertThat(OfficialProductParser.inspect(url, new WebEvidenceProvider.Page("", "", invalid, url), Instant.now(), true).product()).isNull();
         assertThat(OfficialProductParser.inspect(URL, new WebEvidenceProvider.Page("", "", html, URL), Instant.now(), true).product()).isNull();
-    }
-    @Test void categoriesHaveSearchScopesAndSourceKindsDoNotCertifyLegacyPages() {
-        for (var key : com.decisionassistant.decision.DecisionTypes.TemplateKey.values()) {
-            if (key != com.decisionassistant.decision.DecisionTypes.TemplateKey.CUSTOM) assertThat(OfficialStorePolicy.searchScope(key)).contains("site:");
-        }
-        assertThat(OfficialStorePolicy.sourceKind(URL, false)).isEqualTo(OfficialStorePolicy.SourceKind.WEB);
-        assertThat(OfficialStorePolicy.sourceKind("https://youtu.be/abc", false)).isEqualTo(OfficialStorePolicy.SourceKind.VIDEO);
-        assertThat(OfficialStorePolicy.sourceKind("https://review.tistory.com/1", false)).isEqualTo(OfficialStorePolicy.SourceKind.BLOG);
     }
     @Test void rankingUsesPriceAndSeparatesMissingRequirementsAndBudget() {
         var cheap = parse(product(OFFER)).offer();

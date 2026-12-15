@@ -4,6 +4,7 @@ import { useEffect, useState } from "react";
 import { api } from "@/shared/api/client";
 import type { components } from "@/shared/api/schema";
 import { koreaDate } from "@/shared/format/korea-time";
+import { editedInsightNote, insightNote } from "./decision-reasons-state";
 
 type View = components["schemas"]["InsightView"];
 type Response = components["schemas"]["InsightResponse"];
@@ -73,14 +74,14 @@ export function MemoryInsight({ decisionId, resolutionId, hasUnsavedChanges, onA
       <p className="text-xs">위의 ‘당시 기록 보기’에서 근거를 확인할 수 있습니다. 적용하면 이번 결정의 메모에 추가되며 변경 저장으로 보존합니다.</p>
       <div className="flex flex-wrap gap-2">
         <button type="button" className={button} disabled={hasUnsavedChanges || !!action} onClick={() => {
-          onApply(`과거 기록 참고 (${result.sourceDecisionId}/${resolutionId}) · AI 해석을 이번 결정에서 확인함: ${insight.relevance} 확인 조건: ${insight.conditions?.join(" · ")}`);
+          onApply(insightNote(result.sourceDecisionId, resolutionId, insight.relevance, insight.conditions));
           setAction("이번 결정에서 중요하게 참고합니다.");
         }}>이번에도 중요함</button>
         <button type="button" className={button} disabled={!!action} onClick={() => setAction("이번에는 해당하지 않는 것으로 표시했습니다.")}>이번에는 해당 없음</button>
         <button type="button" className={button} disabled={hasUnsavedChanges || !!action} onClick={() => { setNote(insight.relevance ?? ""); setEditing(true); }}>해석 수정</button>
       </div>
       {editing && !action && <label className="block">이번 결정에서 참고할 내용<textarea aria-label="과거 이유 해석 수정" className="mt-2 w-full rounded-xl border p-2" maxLength={2000} value={note} onChange={e => setNote(e.target.value)} />
-        <button type="button" className={button} disabled={hasUnsavedChanges || !note.trim()} onClick={() => { onApply(`과거 기록 참고 (${result.sourceDecisionId}/${resolutionId}) · 사용자가 수정한 해석: ${note.trim()}`); setAction("수정한 내용을 이번 메모에 추가했습니다."); }}>수정한 내용 참고</button>
+        <button type="button" className={button} disabled={hasUnsavedChanges || !note.trim()} onClick={() => { onApply(editedInsightNote(result.sourceDecisionId, resolutionId, note)); setAction("수정한 내용을 이번 메모에 추가했습니다."); }}>수정한 내용 참고</button>
       </label>}
       {action && <p role="status">{action}</p>}
     </>}

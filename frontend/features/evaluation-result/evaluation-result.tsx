@@ -1,8 +1,9 @@
 import type { EvaluationResponse } from "@/shared/api/types";
+import { llmConclusion, llmMissingText, scoreText, sortByScore } from "./evaluation-display";
 
 export function EvaluationResultView({ evaluation }: { evaluation: EvaluationResponse }) {
   const algorithm = evaluation.algorithmResult;
-  const sorted = [...(algorithm?.options ?? [])].sort((left, right) => (right.score ?? 0) - (left.score ?? 0));
+  const sorted = sortByScore(algorithm?.options);
 
   return (
     <section className="space-y-5 rounded-3xl border border-zinc-200 bg-white p-6 shadow-sm">
@@ -17,7 +18,7 @@ export function EvaluationResultView({ evaluation }: { evaluation: EvaluationRes
             <article key={option.optionId} className={`rounded-2xl border p-4 ${option.optionId === algorithm?.recommendedOptionId ? "border-emerald-500 bg-emerald-50" : "border-zinc-200"}`}>
               <div className="flex items-center justify-between">
                 <strong>{option.optionName}</strong>
-                <span className="text-xl font-semibold">{option.feasible ? option.score?.toFixed(2) : "제외"}</span>
+                <span className="text-xl font-semibold">{scoreText(option)}</span>
               </div>
               {option.usesEstimatedValues && <p className="mt-1 text-xs text-amber-700">추정값 포함</p>}
               {(option.failedConstraints?.length ?? 0) > 0 && <p className="mt-1 text-xs text-red-700">Constraint: {option.failedConstraints?.join(", ")}</p>}
@@ -33,7 +34,7 @@ export function EvaluationResultView({ evaluation }: { evaluation: EvaluationRes
         {evaluation.llmAssessment ? (
           <div className="mt-3 rounded-2xl bg-zinc-950 p-5 text-zinc-100">
             <p>{evaluation.llmAssessment.summary}</p>
-            <p className="mt-3 text-sm text-zinc-300">{evaluation.llmAssessment.abstained ? "결론 보류" : `추천 Option: ${evaluation.llmAssessment.recommendedOptionId}`}</p>
+            <p className="mt-3 text-sm text-zinc-300">{llmConclusion(evaluation.llmAssessment)}</p>
             <div className="mt-4 grid gap-4 text-sm sm:grid-cols-2">
               <ResultList title="핵심 요인" items={evaluation.llmAssessment.decisiveFactors} />
               <ResultList title="Trade-off" items={evaluation.llmAssessment.tradeOffs} />
@@ -42,7 +43,7 @@ export function EvaluationResultView({ evaluation }: { evaluation: EvaluationRes
             </div>
           </div>
         ) : (
-          <p className="mt-2 text-sm text-zinc-600">{evaluation.llmError ?? "LLM 평가를 요청하지 않았습니다."}</p>
+          <p className="mt-2 text-sm text-zinc-600">{llmMissingText(evaluation.llmError)}</p>
         )}
       </div>
     </section>

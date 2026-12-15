@@ -76,3 +76,65 @@ test("psql에는 접속 정보를 인자가 아닌 환경 변수로 넘기고 �
     && !/catalog_reader|ep-example/.test(error.message));
   assert.throws(() => runExport({ url: "", run }), /없습니다/);
 });
+
+test("TLS 검증 단계·port·options·인코딩된 이름을 해석하고 TLS를 끄는 mode는 거절한다", () => {
+  const full = connectionEnv("postgres://u%40x:p%2Fw@db.example:6543/my%20db?sslmode=verify-full&options=-c%20search_path%3Dpublic");
+  assert.equal(full.PGPORT, "6543");
+  assert.equal(full.PGUSER, "u@x");
+  assert.equal(full.PGPASSWORD, "p/w");
+  assert.equal(full.PGDATABASE, "my db");
+  assert.equal(full.PGSSLMODE, "verify-full");
+  assert.equal(full.PGOPTIONS, "-c search_path=public");
+  assert.equal(full.PGCHANNELBINDING, undefined);
+  assert.equal(full.PGCONNECT_TIMEOUT, "15");
+  assert.equal(full.PGAPPNAME, "catalog-claude-review-export");
+  assert.equal(connectionEnv("postgres://u:p@h/db").PGPORT, "5432");
+  assert.equal(connectionEnv("postgres://u:p@h/db?sslmode=verify-ca").PGSSLMODE, "verify-ca");
+  for (const mode of ["prefer", "allow", "disable", "REQUIRE", ""]) {
+    assert.throws(() => connectionEnv(`postgres://u:secretpw@h/db?sslmode=${mode}`), error => /TLS/.test(error.message) && !error.message.includes("secretpw"), mode);
+  }
+  assert.throws(() => connectionEnv("postgres://u@h/db"), /형식/, "비밀번호 없는 URL");
+});
+
+test("행 단위 형식 오류는 어느 항목인지 알리고 값은 내보내지 않는다", () => {
+  const mutate = change => { const data = JSON.parse(raw); change(data); return JSON.stringify(data); };
+  const cases = [
+    [data => { data.exportedAt = "어제"; }, /exportedAt/],
+    [data => { data.products = {}; }, /products/],
+    [data => { data.products[0].revision = 1.5; }, /product qcy-ct06/],
+    [data => { data.products[0].active = "true"; }, /product qcy-ct06/],
+    [data => { data.products[0].next_attempt_at = null; }, /product qcy-ct06/],
+    [data => { data.products[0].id = 7; }, /product \?/],
+    [data => { data.products[0].fact_reviews = ["2026-12-01T00:00:00Z"]; }, /fact_reviews qcy-ct06/],
+    [data => { data.specAttempts[0].next_attempt_at = null; }, /specAttempts/],
+    [data => { data.observations[0].price = "46900"; }, /observations/],
+    [data => { data.observations[0].completed_at = "invalid"; }, /observations/],
+    [data => { data.observations[0].currency = 1; }, /observations/],
+    [data => { data.monthlyUsage[0].month = "2026-1"; }, /monthlyUsage/],
+    [data => { data.monthlyUsage[0].calls = "120"; }, /monthlyUsage/],
+  ];
+  for (const [change, pattern] of cases) assert.throws(() => shapeExport(mutate(change)), pattern, String(change));
+  assert.throws(() => shapeExport("null"), /exportedAt/);
+});
+
+test("선택 필드의 빈 값은 null·빈 객체로 정규화하고 기본 출처는 scheduled다", () => {
+  const shaped = shapeExport(JSON.stringify({ exportedAt: "2026-12-08T09:23:00Z",
+    products: [{ id: "p", revision: 2, active: false, price_status: "UNKNOWN", last_attempt_at: null, next_attempt_at: "2026-12-09T00:00:00Z" }],
+    specAttempts: [], observations: [], monthlyUsage: [] }));
+  assert.equal(shaped.exportedBy, "scheduled");
+  assert.equal(shaped.observationWindowDays, 35);
+  assert.equal(shaped.observationLimit, 2000);
+  assert.deepEqual(shaped.products, [{ id: "p", revision: 2, active: false, brandStatus: null, brandName: null, priceStatus: "UNKNOWN",
+    lastAttemptAt: null, nextAttemptAt: "2026-12-09T00:00:00Z", factReviews: {} }]);
+});
+
+test("psql 실행 실패는 오류 code만 알리고 접속 정보와 기본 환경을 섞지 않는다", () => {
+  const error = Object.assign(new Error("spawn psql ENOENT at /home/user with PGPASSWORD=s3cr@t"), { code: "ENOENT" });
+  assert.throws(() => runExport({ url, run: () => ({ error }), baseEnv: {} }), e => e.message === "psql을 실행하지 못했습니다(ENOENT)");
+  let env;
+  runExport({ url, run: (command, args, options) => { env = options.env; return { status: 0, stdout: raw }; },
+    baseEnv: { PATH: "/bin", PGHOST: "other-host", PGPASSWORD: "old" } });
+  assert.equal(env.PATH, "/bin");
+  assert.equal(env.PGHOST, "ep-example-pooler.region.aws.neon.tech", "상속된 PG 환경 변수보다 URL 값을 쓴다");
+  assert.equal(env.PGPASSWORD, "s3cr@t");
+});

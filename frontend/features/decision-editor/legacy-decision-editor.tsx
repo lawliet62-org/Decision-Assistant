@@ -3,14 +3,15 @@
 import { useEffect, useState } from "react";
 import { useFieldArray, useForm, useWatch } from "react-hook-form";
 import { api } from "@/shared/api/client";
+import { problemMessage } from "@/shared/api/problem";
 import type { AiCapabilitiesResponse, DecisionResponse, EvaluationResponse, StructureRunResponse, UpdateDraftRequest } from "@/shared/api/types";
 import { EvaluationResultView } from "@/features/evaluation-result/evaluation-result";
 import { DecisionEditor } from "./decision-editor";
 import { ReasonPicker, PastDecisions } from "./decision-reasons";
 import { ResolutionSnapshots } from "./comparison-workspace";
 import { koreaDate } from "@/shared/format/korea-time";
+import { activateConstraintResults, addCriterionValues, addOptionCells, ensureCellValue, needsManualResult, newOption, removeConstraintResults, removeCriterionReferences, removeOptionCells } from "./legacy-draft";
 
-type Problem = { detail?: string; violations?: string[] };
 
 export function LegacyDecisionEditor({ initialDecision }: { initialDecision: DecisionResponse }) {
   const [decision, setDecision] = useState(initialDecision);
@@ -71,70 +72,61 @@ export function LegacyDecisionEditor({ initialDecision }: { initialDecision: Dec
     reset(toDraft(next));
   }
 
+  const newId = () => crypto.randomUUID();
+
   function addOption() {
-    const id = crypto.randomUUID();
-    optionsArray.append({ id, name: `Option ${options.length + 1}`, description: "", sourceUrl: "", sourceText: "" });
-    const nextValues = [...getValues("values")];
-    for (const criterion of getValues("criteria")) {
-      nextValues.push(emptyValue(id, criterion.id!));
-    }
-    setValue("values", nextValues, { shouldDirty: true });
-    const nextResults = [...getValues("constraintResults")];
-    for (const constraint of getValues("constraints").filter((item) => item.active && !item.kind.startsWith("NUMERIC"))) {
-      nextResults.push(emptyConstraintResult(id, constraint.id!));
-    }
-    setValue("constraintResults", nextResults, { shouldDirty: true });
+    const id = newId();
+    optionsArray.append(newOption(id, options.length));
+    const next = addOptionCells(getValues("values"), getValues("constraintResults"), getValues("criteria"), getValues("constraints"), id, newId);
+    setValue("values", next.values, { shouldDirty: true });
+    setValue("constraintResults", next.constraintResults, { shouldDirty: true });
   }
 
   function removeOption(index: number) {
     const optionId = getValues(`options.${index}.id`);
     optionsArray.remove(index);
-    setValue("values", getValues("values").filter((value) => value.optionId !== optionId), { shouldDirty: true });
-    setValue("constraintResults", getValues("constraintResults").filter((result) => result.optionId !== optionId), { shouldDirty: true });
+    const next = removeOptionCells(getValues("values"), getValues("constraintResults"), optionId);
+    setValue("values", next.values, { shouldDirty: true });
+    setValue("constraintResults", next.constraintResults, { shouldDirty: true });
   }
 
   function addCriterion() {
-    const id = crypto.randomUUID();
+    const id = newId();
     criteriaArray.append({ id, name: "새 Criterion", kind: "RATING_1_TO_5", direction: "NOT_APPLICABLE", weight: 1, active: true });
-    setValue("values", [
-      ...getValues("values"),
-      ...getValues("options").map((option) => emptyValue(option.id!, id)),
-    ], { shouldDirty: true });
+    setValue("values", addCriterionValues(getValues("values"), getValues("options"), id, newId), { shouldDirty: true });
   }
 
   function removeCriterion(index: number) {
     const criterionId = getValues(`criteria.${index}.id`);
     criteriaArray.remove(index);
-    setValue("values", getValues("values").filter((value) => value.criterionId !== criterionId), { shouldDirty: true });
-    setValue("constraints", getValues("constraints").map((constraint) => constraint.criterionId === criterionId ? { ...constraint, criterionId: undefined, active: false } : constraint), { shouldDirty: true });
+    const next = removeCriterionReferences(getValues("values"), getValues("constraints"), criterionId);
+    setValue("values", next.values, { shouldDirty: true });
+    setValue("constraints", next.constraints, { shouldDirty: true });
   }
 
   function addConstraint() {
-    const id = crypto.randomUUID();
+    const id = newId();
     constraintsArray.append({ id, name: "새 Constraint", kind: "MANUAL", description: "", active: false });
   }
 
   function removeConstraint(index: number) {
     const constraintId = getValues(`constraints.${index}.id`);
     constraintsArray.remove(index);
-    setValue("constraintResults", getValues("constraintResults").filter((result) => result.constraintId !== constraintId), { shouldDirty: true });
+    setValue("constraintResults", removeConstraintResults(getValues("constraintResults"), constraintId), { shouldDirty: true });
   }
 
   function setConstraintActive(index: number, active: boolean) {
     setValue(`constraints.${index}.active`, active, { shouldDirty: true });
     const constraint = getValues(`constraints.${index}`);
-    if (active && !constraint.kind.startsWith("NUMERIC")) {
-      const existing = getValues("constraintResults");
-      const additions = getValues("options")
-        .filter((option) => !existing.some((result) => result.optionId === option.id && result.constraintId === constraint.id))
-        .map((option) => emptyConstraintResult(option.id!, constraint.id!));
-      setValue("constraintResults", [...existing, ...additions], { shouldDirty: true });
+    if (active && needsManualResult(constraint)) {
+      setValue("constraintResults", activateConstraintResults(getValues("constraintResults"), getValues("options"), constraint, active, newId), { shouldDirty: true });
     }
   }
 
   function ensureValue(optionId: string, criterionId: string) {
-    if (getValues("values").some((value) => value.optionId === optionId && value.criterionId === criterionId)) return;
-    setValue("values", [...getValues("values"), emptyValue(optionId, criterionId)], { shouldDirty: true });
+    const current = getValues("values");
+    const next = ensureCellValue(current, optionId, criterionId, newId);
+    if (next !== current) setValue("values", next, { shouldDirty: true });
   }
 
   async function requestStructure() {
@@ -359,15 +351,3 @@ function toDraft(decision: DecisionResponse): UpdateDraftRequest {
   };
 }
 
-function emptyValue(optionId: string, criterionId: string) {
-  return { id: crypto.randomUUID(), optionId, criterionId, certainty: "CONFIRMED" as const };
-}
-
-function emptyConstraintResult(optionId: string, constraintId: string) {
-  return { id: crypto.randomUUID(), optionId, constraintId, status: "UNKNOWN" as const, note: "" };
-}
-
-function problemMessage(error: unknown): string {
-  const problem = error as Problem | undefined;
-  return problem?.violations?.join(" · ") ?? problem?.detail ?? "요청을 처리하지 못했습니다.";
-}

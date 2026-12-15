@@ -68,4 +68,65 @@ class DiscoveryPageCollectorTest {
         assertThat(DiscoveryEvidence.belongsToProduct(excerpt, "Buds A", "적응형 ANC 탑재", List.of("Buds A", "Buds B"))).isTrue();
         assertThat(DiscoveryEvidence.belongsToProduct(excerpt, "Buds A", "ANC 미지원", List.of("Buds A", "Buds B"))).isFalse();
     }
+
+    private static WebEvidenceProvider recording(List<String> calls, java.util.function.Function<String, WebEvidenceProvider.Page> pages) {
+        return new WebEvidenceProvider() {
+            public String name() { return "recording-fixture"; }
+            public Page scrape(String url) { synchronized (calls) { calls.add(url); } return pages.apply(url); }
+        };
+    }
+
+    @Test void onlyPublicHttpUrlsReachTheCollectionProvider() {
+        var calls = new ArrayList<String>();
+        var collector = new DiscoveryPageCollector(recording(calls, url -> new WebEvidenceProvider.Page("p", "ANC 지원")), new PublicUrlPolicy());
+        try {
+            var results = java.util.stream.Stream.of("http://localhost/a", "ftp://example.com/b", "https://user:pw@example.com/c",
+                    "http://10.0.0.1/d", "https://example.com/ok").map(url -> new WebSearchProvider.SearchResult("p", url, "")).toList();
+            var result = collector.collect(UUID.randomUUID(), results, List.of("ANC 지원"));
+            assertThat(calls).containsExactly("https://example.com/ok");
+            assertThat(result.pages()).extracting(DiscoveryContracts.SourcePage::url).containsExactly("https://example.com/ok");
+            assertThat(result.failures()).hasSize(4).allSatisfy(failure -> assertThat(failure.stage()).isEqualTo(DiscoveryFailure.Stage.COLLECTION));
+        } finally { collector.close(); }
+    }
+
+    @Test void missingOrBlankPageContentIsAnEmptyCollectionFailure() {
+        var calls = new ArrayList<String>();
+        var collector = new DiscoveryPageCollector(recording(calls, url -> switch (url.charAt(url.length() - 1)) {
+            case '0' -> null;
+            case '1' -> new WebEvidenceProvider.Page("p", null);
+            default -> new WebEvidenceProvider.Page("p", " \n ");
+        }), new PublicUrlPolicy());
+        try {
+            var results = java.util.stream.IntStream.range(0, 3).mapToObj(i -> new WebSearchProvider.SearchResult("p", "https://example.com/" + i, "")).toList();
+            var result = collector.collect(UUID.randomUUID(), results, List.of());
+            assertThat(result.pages()).isEmpty();
+            assertThat(result.failures()).extracting(DiscoveryFailure::code).containsOnly(DiscoveryFailure.Code.COLLECTION_EMPTY).hasSize(3);
+            assertThat(calls).hasSize(3);
+        } finally { collector.close(); }
+    }
+
+    @Test void officialProductBlocksArePrioritizedLimitedToRequestedFactsAndDescriptionIsNotStored() {
+        var url = "https://qcystore.co.kr/product/buds-a/1/";
+        var html = "<script type='application/ld+json'>{\"@type\":\"Product\",\"name\":\"Buds A\",\"sku\":\"Buds A\",\"url\":\"" + url
+                + "\",\"description\":\"홍보 문구\",\"offers\":{\"@type\":\"Offer\",\"priceCurrency\":\"KRW\",\"price\":100000}}</script>"
+                + "<article itemscope itemtype='https://schema.org/Product'><h1 itemprop='name'>Buds A</h1><table><tr><th>판매가</th><td>100000원</td></tr>"
+                + "<tr><th>방수</th><td>IPX4</td></tr><tr><th>호환성</th><td>Android</td></tr><tr><th>ANC 지원</th><td>지원</td></tr></table></article>";
+        var collector = new DiscoveryPageCollector(recording(new ArrayList<>(), ignored -> new WebEvidenceProvider.Page("Buds A", "Buds A 상세", html, url)), new PublicUrlPolicy());
+        try {
+            var page = collector.collect(UUID.randomUUID(), List.of(new WebSearchProvider.SearchResult("p", url, "")), List.of("방수", "ANC 지원"), List.of("ANC 지원"))
+                    .pages().getFirst();
+            assertThat(page.officialProduct()).isNotNull();
+            assertThat(page.officialProduct().description()).isEmpty();
+            assertThat(page.officialProduct().offer().price()).isEqualByComparingTo("100000");
+            assertThat(page.evidenceBlocks()).extracting(DiscoveryContracts.EvidenceBlock::factName).containsExactly("ANC 지원", "방수");
+            assertThat(page.excerpt()).startsWith("# Buds A\n").contains("<!-- evidence boundary -->", "Buds A 상세");
+            assertThat(page.excerpt().length()).isLessThanOrEqualTo(6000);
+        } finally { collector.close(); }
+    }
+
+    @org.junit.jupiter.params.ParameterizedTest
+    @org.junit.jupiter.params.provider.CsvSource({"메모리,memory", "OS,compatibility", "연결 단자,compatibility", "화면,display", "가격,price", "음질,other"})
+    void logFieldKeysAreFixedAndUnknownFieldsAreGrouped(String field, String key) {
+        assertThat(DiscoveryPageCollector.fieldKey(field)).isEqualTo(key);
+    }
 }
