@@ -83,7 +83,7 @@ final class AnkerProductVerifier {
             } catch (RuntimeException ignored) { return rejected(product, "OFFER_URL_OR_VALIDITY_PARSE"); }
         }
         if (prices.size() != 1) return rejected(product, "OFFER_PRICE_AMBIGUOUS");
-        var regular = prices.iterator().next();
+        var jsonLdPrice = prices.iterator().next();
         var selections = doc.select(".xans-product-detail select[product_type=product_option]");
         if (selections.size() != 1 || !product.number().equals(selections.first().attr("option_product_no"))
                 || !product.option().equals(selections.first().attr("option_title")) || selections.first().hasAttr("disabled")) return rejected(product, "OPTION_SELECT");
@@ -104,12 +104,15 @@ final class AnkerProductVerifier {
                 || row.text().matches("(?is).*(회원|쿠폰|카드|구독|월\\s*납|member|coupon).*")) return rejected(product, "SALE_ROW");
         var regularRaw = regulars.first().ownText().strip(); var saleRaw = sales.first().ownText().strip();
         if (!regularRaw.matches("[0-9,]+원") || !saleRaw.matches("[0-9,]+원")) return rejected(product, "DISPLAYED_PRICE_FORMAT");
-        BigDecimal sale;
+        BigDecimal regular, sale;
         try {
-            if (regular.compareTo(new BigDecimal(regularRaw.replace(",", "").replace("원", ""))) != 0) return rejected(product, "DISPLAYED_REGULAR_PRICE");
+            regular = new BigDecimal(regularRaw.replace(",", "").replace("원", ""));
             sale = new BigDecimal(saleRaw.replace(",", "").replace("원", ""));
-            if (sale.signum() <= 0 || sale.compareTo(regular) > 0) return rejected(product, "DISPLAYED_SALE_PRICE");
         } catch (NumberFormatException ignored) { return rejected(product, "DISPLAYED_PRICE_FORMAT"); }
+        // 기존 구조는 JSON-LD 가격 = 화면 정상가, 2026-12-02 이후 구조는 JSON-LD 가격 = 화면 할인가다(#151).
+        // 둘 다 아니면 거절한다. 할인가 상한과 option_price 대조는 두 구조 모두 JSON-LD가 아니라 화면 정상가를 기준으로 한다.
+        if (jsonLdPrice.compareTo(regular) != 0 && jsonLdPrice.compareTo(sale) != 0) return rejected(product, "DISPLAYED_REGULAR_PRICE");
+        if (sale.signum() <= 0 || sale.compareTo(regular) > 0) return rejected(product, "DISPLAYED_SALE_PRICE");
         String stock = null; var saleValues = new ArrayList<String>();
         for (var script : doc.select("script:not([src])")) {
             var source = script.data(); var prefix = "var option_stock_data = '"; var start = source.indexOf(prefix);

@@ -55,7 +55,7 @@ final class AnkerP41iVerifier {
                 || offer.has("priceSpecification") || offer.has("eligibleCustomerType") || offer.has("eligibleQuantity")
                 || offer.has("validForMemberTier") || offer.has("businessFunction")
                 || offer.has("itemCondition") && !"https://schema.org/NewCondition".equals(offer.path("itemCondition").asText(""))) return rejected("OFFER");
-        BigDecimal regular;
+        BigDecimal jsonLdPrice;
         try {
             var offerUrl = URI.create(offer.path("url").asText(""));
             if (offerUrl.getRawQuery() != null || offerUrl.getFragment() != null) return rejected("OFFER_URL");
@@ -63,7 +63,7 @@ final class AnkerP41iVerifier {
             if (expiry.atZone(ZoneId.of("Asia/Seoul")).toInstant().isBefore(now.plus(Duration.ofHours(72)))) return rejected("PRICE_VALID_UNTIL");
             var raw = offer.path("price").asText("");
             if (!raw.matches("[1-9][0-9]{0,7}")) return rejected("OFFER_PRICE_FORMAT");
-            regular = new BigDecimal(raw);
+            jsonLdPrice = new BigDecimal(raw);
         } catch (RuntimeException ignored) { return rejected("OFFER_URL_OR_VALIDITY_PARSE"); }
         var doc = Jsoup.parse(html, URL);
         if (!doc.select(".xans-product-detail select[product_type=product_option]").isEmpty()) return rejected("OPTION_PRESENT");
@@ -77,12 +77,15 @@ final class AnkerP41iVerifier {
                 || row.text().matches("(?is).*(회원|쿠폰|카드|구독|월\\s*납|member|coupon).*")) return rejected("SALE_ROW");
         var reg = regulars.first().ownText().strip(); var rawSale = sales.first().ownText().strip();
         if (!reg.matches("[0-9,]+원") || !rawSale.matches("[0-9,]+원")) return rejected("DISPLAYED_PRICE_FORMAT");
-        BigDecimal sale;
+        BigDecimal regular, sale;
         try {
-            if (regular.compareTo(new BigDecimal(reg.replace(",", "").replace("원", ""))) != 0) return rejected("DISPLAYED_REGULAR_PRICE");
+            regular = new BigDecimal(reg.replace(",", "").replace("원", ""));
             sale = new BigDecimal(rawSale.replace(",", "").replace("원", ""));
-            if (sale.signum() <= 0 || sale.compareTo(regular) > 0) return rejected("DISPLAYED_SALE_PRICE");
         } catch (RuntimeException ignored) { return rejected("DISPLAYED_PRICE_FORMAT"); }
+        // 기존 구조는 JSON-LD 가격 = 화면 정상가, 2026-12-02 이후 구조는 JSON-LD 가격 = 화면 할인가다(#151).
+        // 둘 다 아니면 거절한다. 할인가 상한은 두 구조 모두 JSON-LD가 아니라 화면 정상가를 기준으로 한다.
+        if (jsonLdPrice.compareTo(regular) != 0 && jsonLdPrice.compareTo(sale) != 0) return rejected("DISPLAYED_REGULAR_PRICE");
+        if (sale.signum() <= 0 || sale.compareTo(regular) > 0) return rejected("DISPLAYED_SALE_PRICE");
         var stockPattern = Pattern.compile("\\bvar\\s+single_option_stock_data\\s*=\\s*'([^']*)'\\s*;");
         var salePattern = Pattern.compile("\\bvar\\s+product_sale_price\\s*=\\s*([0-9]+)\\s*;");
         var productCode = Pattern.compile("\\bvar\\s+product_code\\s*=\\s*'([^']*)'\\s*;");
